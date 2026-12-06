@@ -1,0 +1,65 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle Liquid Glass inner tile inside safe-zone -->
+    <path android:pathData="M34,26H74A8,8 0 0 1 82,34V74A8,8 0 0 1 74,82H34A8,8 0 0 1 26,74V34A8,8 0 0 1 34,26Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="26"
+                android:endX="80"
+                android:endY="82">
+                <item android:color="#33FFFFFF" android:offset="0.0" />
+                <item android:color="#0FFFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="1.2"
+        android:pathData="M34,26.6H74A7.4,7.4 0 0 1 81.4,34V74A7.4,7.4 0 0 1 74,81.4H34A7.4,7.4 0 0 1 26.6,74V34A7.4,7.4 0 0 1 34,26.6Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="26"
+                android:endX="80"
+                android:endY="82">
+                <item android:color="#88FFFFFF" android:offset="0.0" />
+                <item android:color="#22FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top-left: + -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:pathData="M41.5,35.5V47.5 M35.5,41.5H47.5" />
+    <!-- Top-right: − -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFDCE8FF"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:pathData="M60.5,41.5H72.5" />
+    <!-- Bottom-left: × -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFDCE8FF"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:pathData="M36.8,61.8L46.2,71.2 M46.2,61.8L36.8,71.2" />
+    <!-- Bottom-right: = pill highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF8CB4FF"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M60.5,63H72.5 M60.5,70H72.5" />
+</vector>

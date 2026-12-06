@@ -1,0 +1,569 @@
+package com.mathflow.app.engine
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.cbrt
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+sealed interface NumericValue {
+    data class Exact(val value: Rational) : NumericValue
+    data class Approximate(val value: Double) : NumericValue {
+        init { if (!value.isFinite()) throw NumericOverflow("Результат не является конечным числом") }
+    }
+}
+
+object NumericExpressionEngine {
+    fun parse(source: String): ExpressionNode = ExpressionParser(source).parse()
+
+    fun evaluateValue(
+        source: String,
+        angleMode: AngleMode = AngleMode.DEG,
+        lastAnswer: String? = null
+    ): NumericValue = evaluateTreeValue(parse(source), angleMode, parseAnsValue(lastAnswer))
+
+    fun evaluateTreeValue(
+        tree: ExpressionNode,
+        angleMode: AngleMode = AngleMode.DEG,
+        ansValue: NumericValue? = null
+    ): NumericValue = Evaluator(angleMode, ansValue).evaluate(tree)
+
+    fun evaluate(request: NumericRequest): MathResult = try {
+        evaluateTree(parse(request.expression), request)
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Ошибка вычисления", error.sourceRange?.start, error.sourceRange)
+    }
+
+    fun evaluateTree(tree: ExpressionNode, request: NumericRequest): MathResult = try {
+        if (request.precision !in 0..15) throw DomainError("Точность должна быть от 0 до 15 знаков", SourceRange(0, 0))
+        val unwrapped = unwrapGroup(tree)
+        val ansVal = parseAnsValue(request.lastAnswer)
+        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "int", "defint", "limit")) {
+            CalculusEngine.evaluateCalculusCall(unwrapped, request.angleMode)
+        } else if (VectorEngine.usesVectorSemantics(tree)) {
+            VectorEngine.evaluate(tree, request.angleMode, request.precision, ansVal)
+        } else if (MatrixExpressionEngine.usesMatrixSemantics(tree)) {
+            MatrixExpressionEngine.evaluate(tree, request.angleMode, request.precision, ansVal)
+        } else if (ComplexExpressionEngine.usesComplexSemantics(tree)) {
+            ComplexExpressionEngine.evaluate(tree, request.angleMode, request.precision)
+        } else {
+            when (val value = evaluateTreeValue(tree, request.angleMode, ansVal)) {
+                is NumericValue.Exact -> MathResult.ExactScalar(value.value.toString())
+                is NumericValue.Approximate -> MathResult.ApproximateScalar(
+                    value.value,
+                    formatApproximation(value.value, request.precision),
+                    request.precision
+                )
+            }
+        }
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Ошибка вычисления", error.sourceRange?.start, error.sourceRange)
+    }
+
+    private fun unwrapGroup(node: ExpressionNode): ExpressionNode =
+        if (node is GroupExpression) unwrapGroup(node.expression) else node
+
+    fun parseAnsValue(lastAnswer: String?): NumericValue? {
+        val trimmed = lastAnswer?.trim()
+            ?.removePrefix("≈")
+            ?.removeSuffix("…")
+            ?.trim()
+            ?.replace('−', '-')
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val parts = trimmed.split('/')
+        if (parts.size == 2) {
+            val rational = runCatching {
+                Rational.of(parts[0].trim().toBigInteger(), parts[1].trim().toBigInteger())
+            }.getOrNull()
+            if (rational != null) return NumericValue.Exact(rational)
+        }
+        val decimal = runCatching { Rational.fromDecimalLiteral(trimmed.replace(',', '.')) }.getOrNull()
+        if (decimal != null) return NumericValue.Exact(decimal)
+        val approx = trimmed.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+        return approx?.let { NumericValue.Approximate(it) }
+    }
+
+    fun formatApproximation(value: Double, precision: Int): String {
+        if (abs(value) < 0.5 * 10.0.pow(-precision.coerceAtLeast(1)) || value == 0.0) return "0"
+        return BigDecimal.valueOf(value)
+            .setScale(precision, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toPlainString()
+    }
+
+    private class Evaluator(
+        private val angleMode: AngleMode,
+        private val ansValue: NumericValue? = null
+    ) {
+        fun evaluate(node: ExpressionNode): NumericValue = try {
+            eval(node, null)
+        } catch (error: DivisionByZero) {
+            throw DivisionByZero(error.sourceRange.takeIf { it.endExclusive > 0 } ?: node.sourceRange)
+        } catch (error: NumericOverflow) {
+            if (error.sourceRange == null) throw NumericOverflow(error.message ?: "Переполнение", node.sourceRange)
+            throw error
+        }
+
+        private fun eval(node: ExpressionNode, percentBase: NumericValue?): NumericValue = when (node) {
+            is NumberLiteral -> NumericValue.Exact(node.value)
+            is Constant -> {
+                PhysicalConstants.find(node.name)?.let { spec ->
+                    return@eval if (spec.exactRational != null) {
+                        NumericValue.Exact(spec.exactRational)
+                    } else {
+                        NumericValue.Approximate(spec.approxValue)
+                    }
+                }
+                when (node.name) {
+                    "pi", "π" -> NumericValue.Approximate(PI)
+                    "e" -> NumericValue.Approximate(kotlin.math.E)
+                    "ans" -> ansValue ?: throw DomainError("Нет предыдущего результата Ans", node.sourceRange)
+                    else -> throw UnsupportedOperation("Переменная «${node.name}» пока не поддерживается", node.sourceRange)
+                }
+            }
+            is GroupExpression -> eval(node.expression, percentBase)
+            is UnaryExpression -> unary(node, percentBase)
+            is BinaryExpression -> binary(node)
+            is PostfixExpression -> postfix(node, percentBase)
+            is FunctionCall -> function(node)
+        }
+
+        private fun unary(node: UnaryExpression, percentBase: NumericValue? = null): NumericValue {
+            val value = eval(node.operand, percentBase)
+            return when (node.operator) {
+                UnaryOperator.PLUS -> value
+                UnaryOperator.MINUS -> when (value) {
+                    is NumericValue.Exact -> NumericValue.Exact(-value.value)
+                    is NumericValue.Approximate -> NumericValue.Approximate(-value.value)
+                }
+                UnaryOperator.SQUARE_ROOT -> squareRoot(value, node.sourceRange)
+            }
+        }
+
+        private fun binary(node: BinaryExpression): NumericValue {
+            val left = eval(node.left, null)
+            val right = eval(node.right, if ((node.operator == BinaryOperator.ADD || node.operator == BinaryOperator.SUBTRACT) && hasDirectPercent(node.right)) left else null)
+            if (node.operator == BinaryOperator.DIVIDE && isZero(right)) throw DivisionByZero(node.sourceRange)
+            if (node.operator == BinaryOperator.POWER) return power(left, right, node.sourceRange)
+            if (left is NumericValue.Exact && right is NumericValue.Exact) {
+                return try {
+                    NumericValue.Exact(when (node.operator) {
+                        BinaryOperator.ADD -> left.value + right.value
+                        BinaryOperator.SUBTRACT -> left.value - right.value
+                        BinaryOperator.MULTIPLY -> left.value * right.value
+                        BinaryOperator.DIVIDE -> left.value / right.value
+                        BinaryOperator.POWER -> error("Handled above")
+                    })
+                } catch (error: DivisionByZero) {
+                    throw DivisionByZero(node.sourceRange)
+                } catch (error: NumericOverflow) {
+                    throw NumericOverflow(error.message ?: "Число слишком велико", node.sourceRange)
+                }
+            }
+            val a = asDouble(left, node.sourceRange)
+            val b = asDouble(right, node.sourceRange)
+            val result = when (node.operator) {
+                BinaryOperator.ADD -> a + b
+                BinaryOperator.SUBTRACT -> a - b
+                BinaryOperator.MULTIPLY -> a * b
+                BinaryOperator.DIVIDE -> a / b
+                BinaryOperator.POWER -> error("Handled above")
+            }
+            return approximate(result, node.sourceRange)
+        }
+
+        private fun postfix(node: PostfixExpression, percentBase: NumericValue?): NumericValue {
+            val value = eval(node.operand, null)
+            return when (node.operator) {
+                PostfixOperator.PERCENT -> {
+                    val base = percentBase ?: NumericValue.Exact(Rational.ONE)
+                    multiply(value, divide(base, NumericValue.Exact(Rational.of(100)), node.sourceRange), node.sourceRange)
+                }
+                PostfixOperator.FACTORIAL -> factorial(value, node.sourceRange)
+            }
+        }
+
+        private fun function(node: FunctionCall): NumericValue {
+            val args = node.arguments.map { eval(it, null) }
+            fun one(): NumericValue {
+                if (args.size != 1) throw DomainError("Функция ${node.name} принимает один аргумент", node.sourceRange)
+                return args[0]
+            }
+            fun two(): Pair<NumericValue, NumericValue> {
+                if (args.size != 2) throw DomainError("Функция ${node.name} принимает два аргумента", node.sourceRange)
+                return args[0] to args[1]
+            }
+            fun radians(value: Double) = if (angleMode == AngleMode.DEG) value * PI / 180.0 else value
+            fun angle(value: Double) = if (angleMode == AngleMode.DEG) value * 180.0 / PI else value
+
+            return when (node.name) {
+                "sin" -> approximate(sin(radians(asDouble(one(), node.sourceRange))), node.sourceRange)
+                "cos" -> approximate(cos(radians(asDouble(one(), node.sourceRange))), node.sourceRange)
+                "tan" -> {
+                    val r = radians(asDouble(one(), node.sourceRange))
+                    if (abs(cos(r)) < 1e-14) throw DomainError("Тангенс не определён", node.sourceRange)
+                    approximate(tan(r), node.sourceRange)
+                }
+                "asin" -> inverseTrig(one(), node.sourceRange) { if (it !in -1.0..1.0) throw DomainError("Аргумент asin должен быть от −1 до 1", node.sourceRange); angle(asin(it)) }
+                "acos" -> inverseTrig(one(), node.sourceRange) { if (it !in -1.0..1.0) throw DomainError("Аргумент acos должен быть от −1 до 1", node.sourceRange); angle(acos(it)) }
+                "atan" -> approximate(angle(atan(asDouble(one(), node.sourceRange))), node.sourceRange)
+                "sqrt" -> squareRoot(one(), node.sourceRange)
+                "cbrt" -> cubeRoot(one(), node.sourceRange)
+                "root" -> two().let { (degree, radicand) -> nthRoot(degree, radicand, node.sourceRange) }
+                "abs" -> when (val value = one()) {
+                    is NumericValue.Exact -> NumericValue.Exact(value.value.abs())
+                    is NumericValue.Approximate -> NumericValue.Approximate(abs(value.value))
+                }
+                "ln" -> logarithm(one(), node.sourceRange, "ln") { ln(it) }
+                "log" -> if (args.size == 2) {
+                    logarithmWithBase(args[0], args[1], node.sourceRange)
+                } else {
+                    logarithm(one(), node.sourceRange, "log") { log10(it) }
+                }
+                "log10" -> logarithm(one(), node.sourceRange, "log") { log10(it) }
+                "exp" -> approximate(exp(asDouble(one(), node.sourceRange)), node.sourceRange)
+                "floor" -> integralRound(one(), node.sourceRange, RoundMode.FLOOR)
+                "ceil" -> integralRound(one(), node.sourceRange, RoundMode.CEIL)
+                "round" -> integralRound(one(), node.sourceRange, RoundMode.HALF_EVEN)
+                "min", "max" -> {
+                    if (args.isEmpty()) throw DomainError("Функция ${node.name} требует хотя бы один аргумент", node.sourceRange)
+                    args.reduce { best, next ->
+                        val comparison = compare(best, next, node.sourceRange)
+                        if ((node.name == "min" && comparison <= 0) || (node.name == "max" && comparison >= 0)) best else next
+                    }
+                }
+                "pow" -> two().let { (a, b) -> power(a, b, node.sourceRange) }
+                else -> throw UnsupportedOperation("Функция «${node.name}» пока не поддерживается", node.sourceRange)
+            }
+        }
+
+        private fun inverseTrig(value: NumericValue, range: SourceRange, block: (Double) -> Double): NumericValue =
+            approximate(block(asDouble(value, range)), range)
+
+        private fun logarithm(value: NumericValue, range: SourceRange, name: String, block: (Double) -> Double): NumericValue {
+            val number = asDouble(value, range)
+            if (number <= 0.0) throw DomainError("Аргумент $name должен быть больше нуля", range)
+            return approximate(block(number), range)
+        }
+
+        private fun logarithmWithBase(base: NumericValue, arg: NumericValue, range: SourceRange): NumericValue {
+            val baseDouble = asDouble(base, range)
+            val argDouble = asDouble(arg, range)
+            if (baseDouble <= 0.0 || baseDouble == 1.0) {
+                throw DomainError("Основание логарифма должно быть > 0 и ≠ 1", range)
+            }
+            if (argDouble <= 0.0) {
+                throw DomainError("Аргумент log должен быть больше нуля", range)
+            }
+            if (base is NumericValue.Exact && arg is NumericValue.Exact) {
+                RadicalMath.exactRationalLog(base.value, arg.value)?.let { return NumericValue.Exact(it) }
+            }
+            return approximate(ln(argDouble) / ln(baseDouble), range)
+        }
+
+        private fun nthRoot(degree: NumericValue, radicand: NumericValue, range: SourceRange): NumericValue {
+            val nInt = when (degree) {
+                is NumericValue.Exact -> if (degree.value.isInteger() && degree.value.numerator.bitLength() < 16) degree.value.numerator.toInt() else null
+                is NumericValue.Approximate -> if (degree.value % 1.0 == 0.0 && abs(degree.value) <= 1000.0) degree.value.toInt() else null
+            } ?: throw DomainError("Степень корня должна быть целым числом ≠ 0", range)
+            if (nInt <= 0) throw DomainError("Степень корня должна быть положительным целым числом", range)
+            if (radicand is NumericValue.Exact) {
+                if (radicand.value.numerator.signum() < 0 && nInt % 2 == 0) {
+                    throw DomainError("Корень чётной степени из отрицательного числа не определён", range)
+                }
+                val numRoot = RadicalMath.exactIntegerNthRoot(radicand.value.numerator, nInt)
+                val denRoot = RadicalMath.exactIntegerNthRoot(radicand.value.denominator, nInt)
+                if (numRoot != null && denRoot != null) {
+                    return NumericValue.Exact(Rational.of(numRoot, denRoot))
+                }
+            }
+            val x = asDouble(radicand, range)
+            if (x < 0.0 && nInt % 2 == 0) {
+                throw DomainError("Корень чётной степени из отрицательного числа не определён", range)
+            }
+            return if (x < 0.0) approximate(-(-x).pow(1.0 / nInt.toDouble()), range)
+            else approximate(x.pow(1.0 / nInt.toDouble()), range)
+        }
+
+        private fun squareRoot(value: NumericValue, range: SourceRange): NumericValue {
+            if (value is NumericValue.Exact) {
+                if (value.value.numerator.signum() < 0) throw DomainError("Корень из отрицательного числа не определён в вещественном режиме", range)
+                val numeratorRoot = Rational.integerSquareRoot(value.value.numerator)
+                val denominatorRoot = Rational.integerSquareRoot(value.value.denominator)
+                if (numeratorRoot.multiply(numeratorRoot) == value.value.numerator && denominatorRoot.multiply(denominatorRoot) == value.value.denominator) {
+                    return NumericValue.Exact(Rational.of(numeratorRoot, denominatorRoot))
+                }
+            }
+            val number = asDouble(value, range)
+            if (number < 0.0) throw DomainError("Корень из отрицательного числа не определён в вещественном режиме", range)
+            return approximate(sqrt(number), range)
+        }
+
+        private fun cubeRoot(value: NumericValue, range: SourceRange): NumericValue {
+            if (value is NumericValue.Exact) {
+                val numRoot = exactIntegerCubeRoot(value.value.numerator)
+                val denRoot = exactIntegerCubeRoot(value.value.denominator)
+                if (numRoot != null && denRoot != null) {
+                    return NumericValue.Exact(Rational.of(numRoot, denRoot))
+                }
+            }
+            return approximate(cbrt(asDouble(value, range)), range)
+        }
+
+        private fun exactIntegerCubeRoot(value: java.math.BigInteger): java.math.BigInteger? {
+            if (value == java.math.BigInteger.ZERO || value == java.math.BigInteger.ONE) return value
+            val negative = value.signum() < 0
+            val absVal = value.abs()
+            var low = java.math.BigInteger.ONE
+            var high = java.math.BigInteger.ONE.shiftLeft((absVal.bitLength() + 2) / 3)
+            while (low <= high) {
+                val mid = low.add(high).shiftRight(1)
+                val cube = mid.pow(3)
+                val cmp = cube.compareTo(absVal)
+                when {
+                    cmp == 0 -> return if (negative) mid.negate() else mid
+                    cmp < 0 -> low = mid.add(java.math.BigInteger.ONE)
+                    else -> high = mid.subtract(java.math.BigInteger.ONE)
+                }
+            }
+            return null
+        }
+
+        private fun power(base: NumericValue, exponent: NumericValue, range: SourceRange): NumericValue {
+            if (exponent is NumericValue.Exact && exponent.value.isInteger()) {
+                val integer = exponent.value.numerator
+                if (integer.bitLength() > 31) throw ExpressionTooComplex("Показатель степени превышает допустимый диапазон", range)
+                return when (base) {
+                    is NumericValue.Exact -> try {
+                        NumericValue.Exact(base.value.pow(integer.toInt()))
+                    } catch (error: DivisionByZero) {
+                        throw DivisionByZero(range)
+                    } catch (error: ExpressionTooComplex) {
+                        throw ExpressionTooComplex(error.message ?: "Слишком большая степень", range)
+                    } catch (error: NumericOverflow) {
+                        throw NumericOverflow(error.message ?: "Ошибка степени", range)
+                    }
+                    is NumericValue.Approximate -> approximate(base.value.pow(integer.toInt()), range)
+                }
+            }
+            val a = asDouble(base, range)
+            val b = asDouble(exponent, range)
+            if (a < 0.0 && b % 1.0 != 0.0) throw DomainError("Дробная степень отрицательного числа не определена в вещественном режиме", range)
+            return approximate(a.pow(b), range)
+        }
+
+        private fun factorial(value: NumericValue, range: SourceRange): NumericValue {
+            val integer = when (value) {
+                is NumericValue.Exact -> if (value.value.isInteger()) value.value.numerator else null
+                is NumericValue.Approximate -> if (value.value.isFinite() && value.value % 1.0 == 0.0 && value.value <= Rational.MAX_POWER) value.value.toLong().toBigInteger() else null
+            } ?: throw DomainError("Факториал определён только для целых неотрицательных чисел", range)
+            if (integer.signum() < 0 || integer > Rational.MAX_POWER.toBigInteger()) throw ExpressionTooComplex("Аргумент факториала должен быть от 0 до ${Rational.MAX_POWER}", range)
+            var result = Rational.ONE
+            var i = 2
+            while (i <= integer.toInt()) {
+                result = try { result * Rational.of(i.toLong()) } catch (error: MathEngineError) {
+                    throw NumericOverflow("Факториал превышает ограничение точности", range)
+                }
+                i++
+            }
+            return NumericValue.Exact(result)
+        }
+
+        private enum class RoundMode { FLOOR, CEIL, HALF_EVEN }
+
+        private fun integralRound(value: NumericValue, range: SourceRange, mode: RoundMode): NumericValue = when (value) {
+            is NumericValue.Exact -> NumericValue.Exact(when (mode) {
+                RoundMode.FLOOR -> value.value.floor()
+                RoundMode.CEIL -> value.value.ceil()
+                RoundMode.HALF_EVEN -> value.value.roundHalfEven()
+            })
+            is NumericValue.Approximate -> {
+                val result = when (mode) {
+                    RoundMode.FLOOR -> floor(value.value)
+                    RoundMode.CEIL -> ceil(value.value)
+                    RoundMode.HALF_EVEN -> kotlin.math.round(value.value)
+                }
+                approximate(result, range)
+            }
+        }
+
+        private fun addLike(left: NumericValue, right: NumericValue, range: SourceRange, operator: (Rational, Rational) -> Rational, approximateOperation: (Double, Double) -> Double): NumericValue {
+            if (left is NumericValue.Exact && right is NumericValue.Exact) return NumericValue.Exact(operator(left.value, right.value))
+            return approximate(approximateOperation(asDouble(left, range), asDouble(right, range)), range)
+        }
+
+        private fun multiply(left: NumericValue, right: NumericValue, range: SourceRange): NumericValue =
+            addLike(left, right, range, Rational::times, Double::times)
+
+        private fun divide(left: NumericValue, right: NumericValue, range: SourceRange): NumericValue {
+            if (isZero(right)) throw DivisionByZero(range)
+            return addLike(left, right, range, Rational::div, Double::div)
+        }
+
+        private fun compare(left: NumericValue, right: NumericValue, range: SourceRange): Int =
+            if (left is NumericValue.Exact && right is NumericValue.Exact) left.value.compareTo(right.value)
+            else asDouble(left, range).compareTo(asDouble(right, range))
+
+        private fun asDouble(value: NumericValue, range: SourceRange): Double = when (value) {
+            is NumericValue.Exact -> try { value.value.toDoubleChecked() } catch (error: NumericOverflow) { throw NumericOverflow(error.message ?: "Переполнение", range) }
+            is NumericValue.Approximate -> value.value
+        }
+
+        private fun approximate(value: Double, range: SourceRange): NumericValue {
+            if (!value.isFinite()) throw NumericOverflow("Результат не является конечным числом", range)
+            return NumericValue.Approximate(value)
+        }
+
+        private fun isZero(value: NumericValue): Boolean = when (value) {
+            is NumericValue.Exact -> value.value.numerator.signum() == 0
+            is NumericValue.Approximate -> value.value == 0.0
+        }
+
+        private fun hasDirectPercent(node: ExpressionNode): Boolean = when (node) {
+            is GroupExpression -> hasDirectPercent(node.expression)
+            is UnaryExpression -> hasDirectPercent(node.operand)
+            is PostfixExpression -> node.operator == PostfixOperator.PERCENT
+            else -> false
+        }
+    }
+}
+
+/** Local numeric adapter. Symbolic capabilities deliberately remain unavailable. */
+object LocalMathEngine : MathEngine {
+    fun evaluateImmediate(request: NumericRequest): MathResult = NumericExpressionEngine.evaluate(request)
+    fun evaluateTreeImmediate(tree: ExpressionNode, request: NumericRequest): MathResult =
+        NumericExpressionEngine.evaluateTree(tree, request)
+    fun simplifyTreeImmediate(tree: ExpressionNode): MathResult = try {
+        val unwrapped = if (tree is GroupExpression) tree.expression else tree
+        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "int", "defint", "limit")) {
+            CalculusEngine.evaluateCalculusCall(unwrapped, AngleMode.RAD)
+        } else {
+            val result = SymbolicAlgebra.simplifyAst(tree)
+            MathResult.Expression(result.text, result.text)
+        }
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось упростить выражение", error.sourceRange?.start, error.sourceRange)
+    }
+    fun solveParsedImmediate(source: String, left: Polynomial, right: Polynomial, variable: String? = null): MathResult = try {
+        equationToMathResult(EquationSolver.solvePolynomials(source, left, right, variable))
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось решить уравнение", error.sourceRange?.start, error.sourceRange)
+    }
+    fun solveEquationImmediate(source: String, variable: String? = null): MathResult = try {
+        equationToMathResult(EquationSolver.solve(source, variable))
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось решить уравнение", error.sourceRange?.start, error.sourceRange)
+    }
+    fun solveInequalityImmediate(source: String, variable: String? = null): MathResult = try {
+        val solved = InequalitySolver.solve(source, variable)
+        MathResult.Inequality(
+            summary = solved.intervalNotation,
+            inequalityForm = solved.inequalityNotation,
+            variable = solved.variable,
+            normalizedExpression = solved.normalizedExpression,
+            domainRestrictions = solved.domainRestrictions
+        )
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось решить неравенство", error.sourceRange?.start, error.sourceRange)
+    }
+    fun solveSystemImmediate(source: String): MathResult = try {
+        val solved = LinearSystemSolver.solve(source)
+        val map = when (val set = solved.solutions) {
+            is SystemSolutionSet.Unique -> set.values.mapValues { (_, r) -> r.toString() }
+            else -> emptyMap()
+        }
+        MathResult.LinearSystem(
+            summary = solved.summary,
+            values = map,
+            parametricHint = solved.parametricHint,
+            equationCount = solved.equationCount
+        )
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось решить систему", error.sourceRange?.start, error.sourceRange)
+    }
+    override suspend fun evaluate(request: NumericRequest): MathResult = evaluateImmediate(request)
+    override suspend fun simplify(request: SymbolicRequest): MathResult = try {
+        val result = SymbolicAlgebra.simplify(request.expression)
+        MathResult.Expression(result.text, result.text)
+    } catch (error: MathEngineError) {
+        MathResult.Failure(error.message ?: "Не удалось упростить выражение", error.sourceRange?.start, error.sourceRange)
+    }
+    override suspend fun solve(request: SolveRequest): MathResult {
+        if (request.equations.size != 1) return MathResult.Unsupported("Пока поддерживается одно уравнение за раз")
+        return try {
+            equationToMathResult(EquationSolver.solve(request.equations.single(), request.variable))
+        } catch (error: MathEngineError) {
+            MathResult.Failure(error.message ?: "Не удалось решить уравнение", error.sourceRange?.start, error.sourceRange)
+        }
+    }
+    private fun equationToMathResult(result: EquationSolveResult): MathResult.Equation {
+        val status: EquationStatus
+        val roots: List<EquationAnswer>
+        val discriminant: String?
+        when (val solutions = result.solutions) {
+            is EquationSolutionSet.Roots -> {
+                status = EquationStatus.ROOTS
+                roots = solutions.roots.map { root -> when (root) {
+                    is EquationRoot.Exact -> EquationAnswer(root.value.toString(), runCatching { root.value.toDoubleChecked() }.getOrNull(), null, root.multiplicity)
+                    is EquationRoot.Approximate -> EquationAnswer(null, root.value, root.exactForm, root.multiplicity)
+                } }
+                discriminant = solutions.discriminant?.toString()
+            }
+            is EquationSolutionSet.InfiniteSolutions -> { status = EquationStatus.INFINITE_SOLUTIONS; roots = emptyList(); discriminant = null }
+            EquationSolutionSet.NoSolutions -> { status = EquationStatus.NO_SOLUTIONS; roots = emptyList(); discriminant = null }
+            is EquationSolutionSet.NoRealSolutions -> {
+                status = EquationStatus.NO_REAL_SOLUTIONS
+                roots = solutions.complexRoots.map { form -> EquationAnswer(null, null, form, 1) }
+                discriminant = solutions.discriminant.toString()
+            }
+        }
+        return MathResult.Equation(
+            summary = result.summary,
+            variable = result.variable,
+            normalizedEquation = result.normalizedPolynomial?.let { "${it} = 0" },
+            discriminant = discriminant,
+            roots = roots,
+            factorizedForm = result.factorizedForm,
+            status = status,
+            domainRestrictions = result.domainRestrictions,
+            availableVariables = result.availableVariables,
+            alternateVariableSolutions = result.alternateVariableSolutions
+        )
+    }
+    override suspend fun differentiate(request: CalculusRequest): MathResult =
+        CalculusEngine.evaluateCalculusCall(
+            FunctionCall("diff", listOf(NumericExpressionEngine.parse(request.expression), Constant(request.variable, SourceRange(0, 0))), SourceRange(0, 0))
+        )
+    override suspend fun integrate(request: CalculusRequest): MathResult =
+        CalculusEngine.evaluateCalculusCall(
+            FunctionCall("int", listOf(NumericExpressionEngine.parse(request.expression), Constant(request.variable, SourceRange(0, 0))), SourceRange(0, 0))
+        )
+    override suspend fun calculateLimit(request: LimitRequest): MathResult =
+        CalculusEngine.evaluateCalculusCall(
+            FunctionCall(
+                "limit",
+                listOf(
+                    NumericExpressionEngine.parse(request.expression),
+                    Constant(request.variable, SourceRange(0, 0)),
+                    NumericExpressionEngine.parse(request.approaches)
+                ),
+                SourceRange(0, 0)
+            )
+        )
+}

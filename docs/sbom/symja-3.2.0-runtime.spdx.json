@@ -1,0 +1,1700 @@
+{
+  "creationInfo": {
+    "creators": [
+      "Tool: Gradle 8.13 runtime inventory exporter"
+    ],
+    "created": "2026-12-04T21:01:50Z"
+  },
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "comment": "Draft software inventory for the isolated POC releaseRuntimeClasspath only. NOASSERTION is deliberate; this is not legal approval. See docs/CAS_LICENSE_AUDIT.md. Main MathFlow app does not depend on Symja.",
+  "dataLicense": "CC0-1.0",
+  "packages": [
+    {
+      "checksums": [
+        {
+          "checksumValue": "91ddeaba0b24adce72291c618c00bbdce1c884755f6c4dba9c5c46e871c69ed6",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-1",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/args4j/args4j/2.33/args4j-2.33.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/args4j/args4j@2.33",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file args4j-2.33.jar (155379 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "args4j:args4j",
+      "filesAnalyzed": false,
+      "versionInfo": "2.33",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "4e8b1d2f4977187af8a51a957329722dc1cdc56a7c94fbb5a791e82897629cff",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-2",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/esotericsoftware/kryo/5.6.2/kryo-5.6.2.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.esotericsoftware/kryo@5.6.2",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file kryo-5.6.2.jar (373885 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.esotericsoftware:kryo",
+      "filesAnalyzed": false,
+      "versionInfo": "5.6.2",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "5d4d632cfbebfe0a7644501cc303570b691406181bee65e9916b921c767d7c72",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-3",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/esotericsoftware/minlog/1.3.1/minlog-1.3.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.esotericsoftware/minlog@1.3.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file minlog-1.3.1.jar (5923 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.esotericsoftware:minlog",
+      "filesAnalyzed": false,
+      "versionInfo": "1.3.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "712b44da79a5b7f47a28cbfcb3d8ecfc872fae349c48aa4d3e38a5d69956afce",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-4",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/esotericsoftware/reflectasm/1.11.9/reflectasm-1.11.9.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.esotericsoftware/reflectasm@1.11.9",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file reflectasm-1.11.9.jar (72265 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.esotericsoftware:reflectasm",
+      "filesAnalyzed": false,
+      "versionInfo": "1.11.9",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-5",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.21/jackson-annotations-2.21.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.21",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jackson-annotations-2.21.jar (82104 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.fasterxml.jackson.core:jackson-annotations",
+      "filesAnalyzed": false,
+      "versionInfo": "2.21",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "baf8b739e9d9b93bcdb33f25046bfdb8dbd74c97de2a8698539fbe0c7eeac0bb",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-6",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.21.3/jackson-core-2.21.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.21.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jackson-core-2.21.3.jar (594142 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.fasterxml.jackson.core:jackson-core",
+      "filesAnalyzed": false,
+      "versionInfo": "2.21.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "f397563d8e67630c10cab8c2334ca0e55af832fa3ebde160a379c2c96d43bf25",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-7",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.21.3/jackson-databind-2.21.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jackson-databind-2.21.3.jar (1702259 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.fasterxml.jackson.core:jackson-databind",
+      "filesAnalyzed": false,
+      "versionInfo": "2.21.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "119cd2c4f400e9ec81348aa9ebb5e0d202e3c7427c9b37b261c84b434d8c11a7",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-8",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/github/freva/ascii-table/1.9.0/ascii-table-1.9.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.github.freva/ascii-table@1.9.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file ascii-table-1.9.0.jar (26442 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.github.freva:ascii-table",
+      "filesAnalyzed": false,
+      "versionInfo": "1.9.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "5364bc6f22e72e98195e406a58d3ba1c09ffa11dea0729592cb870dc2de4056d",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-9",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.47.0/error_prone_annotations-2.47.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.google.errorprone/error_prone_annotations@2.47.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file error_prone_annotations-2.47.0.jar (20254 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.google.errorprone:error_prone_annotations",
+      "filesAnalyzed": false,
+      "versionInfo": "2.47.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "9532ca9ba8aceb4cd2067171f981c799988b7f5844e3e274811a3bb757034bc4",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-10",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.6.0-jre/guava-33.6.0-android.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.google.guava/guava@33.6.0-jre",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file guava-33.6.0-android.jar (2978210 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.google.guava:guava",
+      "filesAnalyzed": false,
+      "versionInfo": "33.6.0-jre",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-11",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.google.guava/failureaccess@1.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file failureaccess-1.0.3.jar (10763 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.google.guava:failureaccess",
+      "filesAnalyzed": false,
+      "versionInfo": "1.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-12",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar (2199 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.google.guava:listenablefuture",
+      "filesAnalyzed": false,
+      "versionInfo": "9999.0-empty-to-avoid-conflict-with-guava",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-13",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.google.j2objc/j2objc-annotations@3.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file j2objc-annotations-3.1.jar (16762 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.google.j2objc:j2objc-annotations",
+      "filesAnalyzed": false,
+      "versionInfo": "3.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "fa77bd6436340394ffd913d3528775522afd2dcd836eb7057f1f7605cc608bae",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-14",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/j2html/j2html/1.6.0/j2html-1.6.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.j2html/j2html@1.6.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file j2html-1.6.0.jar (202624 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.j2html:j2html",
+      "filesAnalyzed": false,
+      "versionInfo": "1.6.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "4c7517e848a71b36d069d12bb3bf46a70fd4cda3105d822b0ed2e19c00b69291",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-15",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.13.0/javapoet-1.13.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.squareup/javapoet@1.13.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file javapoet-1.13.0.jar (106068 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.squareup:javapoet",
+      "filesAnalyzed": false,
+      "versionInfo": "1.13.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "31685122d5e392e98672ed6009a95a4c1623ca1185567bd44ee94527d454e5c3",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-16",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/com/univocity/univocity-parsers/2.9.1/univocity-parsers-2.9.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/com.univocity/univocity-parsers@2.9.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file univocity-parsers-2.9.1.jar (447005 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "com.univocity:univocity-parsers",
+      "filesAnalyzed": false,
+      "versionInfo": "2.9.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "d164fe79f262c32d9b18a0b5b2d317d1c27653d5e98fd2b998c24bf901c72ce4",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-17",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.22.0/commons-codec-1.22.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/commons-codec/commons-codec@1.22.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-codec-1.22.0.jar (420480 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "commons-codec:commons-codec",
+      "filesAnalyzed": false,
+      "versionInfo": "1.22.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-18",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/commons-io/commons-io/2.22.0/commons-io-2.22.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/commons-io/commons-io@2.22.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-io-2.22.0.jar (609182 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "commons-io:commons-io",
+      "filesAnalyzed": false,
+      "versionInfo": "2.22.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "fd81ba24a82e29e12670076015a931b9d8dd201924d54a27574b39cc1dbc0a07",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-19",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/de/labathome/AdaptiveQuadrature/1.0.2/AdaptiveQuadrature-1.0.2.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/de.labathome/AdaptiveQuadrature@1.0.2",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file AdaptiveQuadrature-1.0.2.jar (10092 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "de.labathome:AdaptiveQuadrature",
+      "filesAnalyzed": false,
+      "versionInfo": "1.0.2",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "a24475f6ccfe1cc7a4fe9e34e05ce687b0ce0c6e8cb781e0eced3b186482c61e",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-20",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/dk/brics/automaton/automaton/1.11-8/automaton-1.11-8.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/dk.brics.automaton/automaton@1.11-8",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file automaton-1.11-8.jar (176285 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "dk.brics.automaton:automaton",
+      "filesAnalyzed": false,
+      "versionInfo": "1.11-8",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "3b1ceff69a50cefa135c71e88f69f305a370c2460e15e97cd7572ddb37824b47",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-21",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/io/pebbletemplates/pebble/4.1.1/pebble-4.1.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/io.pebbletemplates/pebble@4.1.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file pebble-4.1.1.jar (332969 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "io.pebbletemplates:pebble",
+      "filesAnalyzed": false,
+      "versionInfo": "4.1.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "edae1dc6de09e46ab7646616125cc0575a6810f17ed6298bfc6e8dc85f9c4258",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-22",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/it/unimi/dsi/fastutil-core/8.5.18/fastutil-core-8.5.18.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/it.unimi.dsi/fastutil-core@8.5.18",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file fastutil-core-8.5.18.jar (6644023 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "it.unimi.dsi:fastutil-core",
+      "filesAnalyzed": false,
+      "versionInfo": "8.5.18",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "b01f55552284cfb149411e64eabca75e942d26d2e1786b32914250e4330afaa2",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-23",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/jakarta/annotation/jakarta.annotation-api/3.0.0/jakarta.annotation-api-3.0.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/jakarta.annotation/jakarta.annotation-api@3.0.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jakarta.annotation-api-3.0.0.jar (26378 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "jakarta.annotation:jakarta.annotation-api",
+      "filesAnalyzed": false,
+      "versionInfo": "3.0.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "3c8616203d61a12a7e3487e8b34f3c198c2b5ba9e90da0c7ea32d99cd4958012",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-24",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/net/sf/trove4j/trove4j/3.0.3/trove4j-3.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/net.sf.trove4j/trove4j@3.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file trove4j-3.0.3.jar (2523218 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "net.sf.trove4j:trove4j",
+      "filesAnalyzed": false,
+      "versionInfo": "3.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-25",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.2/antlr4-runtime-4.13.2.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.antlr/antlr4-runtime@4.13.2",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file antlr4-runtime-4.13.2.jar (326307 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.antlr:antlr4-runtime",
+      "filesAnalyzed": false,
+      "versionInfo": "4.13.2",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "32be0e1e76673092f5d12cb790bd2acb6c2ab04c4ea6efc69ea5ee17911c24fe",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-26",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-csv/1.14.1/commons-csv-1.14.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apache.commons/commons-csv@1.14.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-csv-1.14.1.jar (60964 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.apache.commons:commons-csv",
+      "filesAnalyzed": false,
+      "versionInfo": "1.14.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-27",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apache.commons/commons-lang3@3.20.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-lang3-3.20.0.jar (713862 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.apache.commons:commons-lang3",
+      "filesAnalyzed": false,
+      "versionInfo": "3.20.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "58d2da30f058512a1e7f914e39241deca4dff5c27a085b4ed2faa9e7208067f6",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-28",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apache.commons/commons-text@1.15.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-text-1.15.0.jar (264873 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.apache.commons:commons-text",
+      "filesAnalyzed": false,
+      "versionInfo": "1.15.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "c4b642a7f047275215de117e0e3847eb2c7711d84a0aa7433e7b3c096daf341d",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-29",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.25.4/log4j-api-2.25.4.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apache.logging.log4j/log4j-api@2.25.4",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file log4j-api-2.25.4.jar (351127 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.apache.logging.log4j:log4j-api",
+      "filesAnalyzed": false,
+      "versionInfo": "2.25.4",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "c80cb4c15dfc061684c51655fc7a29e573d2ab4baae4d2f239b2bb315faa6e3d",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-30",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/apfloat/apfloat/1.16.0/apfloat-1.16.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apfloat/apfloat@1.16.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file apfloat-1.16.0.jar (738551 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.apfloat:apfloat",
+      "filesAnalyzed": false,
+      "versionInfo": "1.16.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "9e68af328fbfd5ba809eb737266c65737f795a06f44f26af4cf84ae3bcdcc3dd",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-31",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/choco-solver/choco-solver/5.0.1/choco-solver-5.0.1.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.choco-solver/choco-solver@5.0.1",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file choco-solver-5.0.1.jar (2177610 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.choco-solver:choco-solver",
+      "filesAnalyzed": false,
+      "versionInfo": "5.0.1",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "17ea25d860225f4b59d0a512b4995f2e4711bdae5e15736cbcd5f6ce4dda8f7c",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-32",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/codehaus/janino/commons-compiler/3.1.12/commons-compiler-3.1.12.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.codehaus.janino/commons-compiler@3.1.12",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file commons-compiler-3.1.12.jar (171943 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.codehaus.janino:commons-compiler",
+      "filesAnalyzed": false,
+      "versionInfo": "3.1.12",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "5699878c31e71c9a94cf472f95a2dad52ca7b0449c099276b8bd7e992a43595b",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-33",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/codehaus/janino/janino/3.1.12/janino-3.1.12.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.codehaus.janino/janino@3.1.12",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file janino-3.1.12.jar (956369 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.codehaus.janino:janino",
+      "filesAnalyzed": false,
+      "versionInfo": "3.1.12",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "8cd2aaf80a6bbf14d58fa9fca7ca6c1925c29636d63f6475a6ec0be826ebcbd9",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-34",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/ehcache/sizeof/0.4.3/sizeof-0.4.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.ehcache/sizeof@0.4.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file sizeof-0.4.3.jar (75210 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.ehcache:sizeof",
+      "filesAnalyzed": false,
+      "versionInfo": "0.4.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "d79935a567f876b411b72aa7a7b9e222fb611c0fddf63c84a7f2014740dea12c",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-35",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/gavaghan/geodesy/1.1.3/geodesy-1.1.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.gavaghan/geodesy@1.1.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file geodesy-1.1.3.jar (12069 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.gavaghan:geodesy",
+      "filesAnalyzed": false,
+      "versionInfo": "1.1.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "db6151ff50727bf2f38125f71978ba177b568d67fe291b6cf9e175d1d79636b3",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-36",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-clustering/4.0.3/hipparchus-clustering-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-clustering@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-clustering-4.0.3.jar (40399 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-clustering",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "5af54dc3c21b8d85e1264157ee91d93fa67e68c825cfb38834dc2bbb9b0f6583",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-37",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-core/4.0.3/hipparchus-core-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-core@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-core-4.0.3.jar (1959795 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-core",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "8f40734facb2e1661cef25660da72b1df85d513399b5d12d985af5eab80b6e37",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-38",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-fft/4.0.3/hipparchus-fft-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-fft@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-fft-4.0.3.jar (29476 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-fft",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "3712c3b4f43d9c12bf7b7aad187764f4b3c09cc962504899d8951eb310b1e4be",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-39",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-fitting/4.0.3/hipparchus-fitting-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-fitting@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-fitting-4.0.3.jar (31076 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-fitting",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "19594d5106ec6a46951e859e2924bfcade02a834c06c56bd3d2130a74f0fbb7e",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-40",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-geometry/4.0.3/hipparchus-geometry-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-geometry@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-geometry-4.0.3.jar (276264 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-geometry",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "75f0f0b3fdcd99d13e9c394b7ae809cce5a9c22f1c14b1b90a5109ed951467fe",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-41",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-ode/4.0.3/hipparchus-ode-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-ode@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-ode-4.0.3.jar (282008 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-ode",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "4bc0dbb5c6d5fefda5db9d92141c6cbb807174a1d491a85df46bcc57a67b8992",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-42",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-optim/4.0.3/hipparchus-optim-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-optim@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-optim-4.0.3.jar (228802 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-optim",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "8b066e3060dc119efcce241fb0720a3b9e59c026d0f5fe9e70abfd5e22d3817b",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-43",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/hipparchus/hipparchus-stat/4.0.3/hipparchus-stat-4.0.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.hipparchus/hipparchus-stat@4.0.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file hipparchus-stat-4.0.3.jar (222980 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.hipparchus:hipparchus-stat",
+      "filesAnalyzed": false,
+      "versionInfo": "4.0.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "6558a3d233da56a20934b32159f9db5f86ed5816ef098f78a2c223dc6abb79dd",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-44",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.2.21",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file kotlin-stdlib-2.2.21.jar (1761445 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib",
+      "filesAnalyzed": false,
+      "versionInfo": "2.2.21",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-45",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jetbrains/annotations@23.0.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file annotations-23.0.0.jar (29371 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jetbrains:annotations",
+      "filesAnalyzed": false,
+      "versionInfo": "23.0.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "a026a34523286e1bf510e4bd4625935e3c97ce0fc40e1891f4262309f3b64c3e",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-46",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jgrapht/jgrapht-core/1.5.3/jgrapht-core-1.5.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jgrapht/jgrapht-core@1.5.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jgrapht-core-1.5.3.jar (1307308 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jgrapht:jgrapht-core",
+      "filesAnalyzed": false,
+      "versionInfo": "1.5.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "d7ad328656e6e64498ef1d6b3cce243a2c08bb3db23ab729ea39a35132f26a7a",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-47",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jgrapht/jgrapht-io/1.5.3/jgrapht-io-1.5.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jgrapht/jgrapht-io@1.5.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jgrapht-io-1.5.3.jar (368924 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jgrapht:jgrapht-io",
+      "filesAnalyzed": false,
+      "versionInfo": "1.5.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "49a9898da3758659388f1333c53ccadb6fbd142a7d18aa7b1a33577090684279",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-48",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jheaps/jheaps/0.14/jheaps-0.14.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jheaps/jheaps@0.14",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jheaps-0.14.jar (153258 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jheaps:jheaps",
+      "filesAnalyzed": false,
+      "versionInfo": "0.14",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-49",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.jspecify/jspecify@1.0.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file jspecify-1.0.0.jar (3819 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.jspecify:jspecify",
+      "filesAnalyzed": false,
+      "versionInfo": "1.0.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "1aa81a2b10b39a05310bbbaa970462f7c78b0e23b8dedf9e114601507bd777d9",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-50",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/logicng/logicng/2.6.0/logicng-2.6.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.logicng/logicng@2.6.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file logicng-2.6.0.jar (799503 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.logicng:logicng",
+      "filesAnalyzed": false,
+      "versionInfo": "2.6.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "4eab353a0da1644def06c08caa1a386320592f46009401b76f32b820e269e061",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-51",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/matheclipse/matheclipse-core/3.2.0/matheclipse-core-3.2.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.matheclipse/matheclipse-core@3.2.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file matheclipse-core-3.2.0.jar (8525723 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.matheclipse:matheclipse-core",
+      "filesAnalyzed": false,
+      "versionInfo": "3.2.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "b08123f36ae0fe4a7fafb8fdf72e0fa616855a4c24da3e11272284b32aae9e83",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-52",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/matheclipse/matheclipse-external/3.2.0/matheclipse-external-3.2.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.matheclipse/matheclipse-external@3.2.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file matheclipse-external-3.2.0.jar (2824484 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.matheclipse:matheclipse-external",
+      "filesAnalyzed": false,
+      "versionInfo": "3.2.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "e6db016e8f1be6aac5231bfd0cd742f25419a5b705aa3997eb18653278eea156",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-53",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/matheclipse/matheclipse-parser/3.2.0/matheclipse-parser-3.2.0.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.matheclipse/matheclipse-parser@3.2.0",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file matheclipse-parser-3.2.0.jar (224334 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.matheclipse:matheclipse-parser",
+      "filesAnalyzed": false,
+      "versionInfo": "3.2.0",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "95488102feaf2e2858adf6b299353677dac6c15294006f8ed1c5556f8e3cd251",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-54",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/objenesis/objenesis/3.4/objenesis-3.4.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.objenesis/objenesis@3.4",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file objenesis-3.4.jar (49076 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.objenesis:objenesis",
+      "filesAnalyzed": false,
+      "versionInfo": "3.4",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "fd4cbd7ce24351eca10d359476a65fc50073dbd093944936f22fcb036ecfb421",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-55",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/organicdesign/Paguro/3.10.3/Paguro-3.10.3.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.organicdesign/Paguro@3.10.3",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file Paguro-3.10.3.jar (271571 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.organicdesign:Paguro",
+      "filesAnalyzed": false,
+      "versionInfo": "3.10.3",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-56",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.slf4j/slf4j-api@2.0.17",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file slf4j-api-2.0.17.jar (69908 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.slf4j:slf4j-api",
+      "filesAnalyzed": false,
+      "versionInfo": "2.0.17",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "597cf87d5b1a4f385b9d1cec974b7b483abb3ee85fc5b3f8b62af8e4bec95c2c",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-57",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.unbescape/unbescape@1.1.6.RELEASE",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file unbescape-1.1.6.RELEASE.jar (173935 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "org.unbescape:unbescape",
+      "filesAnalyzed": false,
+      "versionInfo": "1.1.6.RELEASE",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "checksums": [
+        {
+          "checksumValue": "e8b82c3b9165f9f9d540133cdafedc867a927e6c773c817a6f30de2e3ea494a8",
+          "algorithm": "SHA256"
+        }
+      ],
+      "SPDXID": "SPDXRef-Package-58",
+      "downloadLocation": "https://repo.maven.apache.org/maven2/us/hebi/matlab/mat/mfl-core/0.5.15/mfl-core-0.5.15.jar",
+      "licenseConcluded": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/us.hebi.matlab.mat/mfl-core@0.5.15",
+          "referenceCategory": "PACKAGE-MANAGER"
+        }
+      ],
+      "sourceInfo": "Selected artifact file mfl-core-0.5.15.jar (166692 bytes) from Gradle releaseRuntimeClasspath. SHA-256 covers the exact JAR. License evidence and unresolved review items are in docs/CAS_LICENSE_AUDIT.md.",
+      "copyrightText": "NOASSERTION",
+      "name": "us.hebi.matlab.mat:mfl-core",
+      "filesAnalyzed": false,
+      "versionInfo": "0.5.15",
+      "licenseDeclared": "NOASSERTION"
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-1"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-2"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-3"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-4"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-5"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-6"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-7"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-8"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-9"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-10"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-11"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-12"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-13"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-14"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-15"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-16"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-17"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-18"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-19"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-20"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-21"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-22"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-23"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-24"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-25"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-26"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-27"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-28"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-29"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-30"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-31"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-32"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-33"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-34"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-35"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-36"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-37"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-38"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-39"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-40"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-41"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-42"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-43"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-44"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-45"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-46"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-47"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-48"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-49"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-50"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-51"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-52"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-53"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-54"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-55"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-56"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-57"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-58"
+    }
+  ],
+  "spdxVersion": "SPDX-2.3",
+  "name": "MathFlow isolated Symja 3.2.0 POC runtime",
+  "documentNamespace": "https://mathflow.example/spdx/MathFlow-Symja-3.2.0-2026-12-05"
+}

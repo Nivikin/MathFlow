@@ -1,0 +1,236 @@
+package com.mathflow.core
+
+data class SourceRange(val start: Int, val endExclusive: Int) {
+    init { require(start >= 0 && endExclusive >= start) }
+}
+
+sealed class MathEngineError(message: String, open val sourceRange: SourceRange? = null) : IllegalArgumentException(message)
+class SyntaxError(message: String, override val sourceRange: SourceRange) : MathEngineError(message, sourceRange)
+class DivisionByZero(override val sourceRange: SourceRange) : MathEngineError("Деление на ноль", sourceRange)
+class DomainError(message: String, override val sourceRange: SourceRange) : MathEngineError(message, sourceRange)
+class UnsupportedOperation(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
+class ExpressionTooComplex(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
+class NumericOverflow(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
+
+enum class TokenKind {
+    NUMBER, IDENTIFIER, PLUS, MINUS, MULTIPLY, DIVIDE, POWER,
+    LEFT_PAREN, RIGHT_PAREN, ARGUMENT_SEPARATOR, PERCENT, FACTORIAL, SQUARE_ROOT, EOF
+}
+
+data class Token(val kind: TokenKind, val text: String, val sourceRange: SourceRange)
+
+object ExpressionTokenizer {
+    const val MAX_SOURCE_LENGTH = 512
+    const val MAX_TOKENS = 512
+    fun tokenize(source: String): List<Token> {
+        if (source.length > MAX_SOURCE_LENGTH) throw ExpressionTooComplex("Выражение длиннее $MAX_SOURCE_LENGTH символов")
+        val raw = mutableListOf<Token>()
+        var index = 0
+        while (index < source.length) {
+            val c = source[index]
+            when {
+                c.isWhitespace() -> index++
+                isAsciiDigit(c) || c == '.' || c == ',' -> {
+                    val start = index
+                    var decimalSeparator: Char? = null
+                    if (c == '.' || c == ',') decimalSeparator = c.also { index++ }
+                    while (index < source.length && isAsciiDigit(source[index])) index++
+                    if (index < source.length && (source[index] == '.' || source[index] == ',')) {
+                        if (decimalSeparator != null) syntax("В числе больше одного десятичного разделителя", index, index + 1)
+                        decimalSeparator = source[index++]
+                        while (index < source.length && isAsciiDigit(source[index])) index++
+                    }
+                    if (index == start || ((c == '.' || c == ',') && index == start + 1 && (index >= source.length || !isAsciiDigit(source[index - 1])))) {
+                        syntax("Некорректное число", start, (start + 1).coerceAtMost(source.length))
+                    }
+                    if (index < source.length && (source[index] == 'e' || source[index] == 'E')) {
+                        val marker = index
+                        var cursor = index + 1
+                        if (cursor < source.length && (source[cursor] == '+' || source[cursor] == '-' || source[cursor] == '−')) cursor++
+                        val digitsStart = cursor
+                        while (cursor < source.length && isAsciiDigit(source[cursor])) cursor++
+                        if (cursor > digitsStart) index = cursor else if (cursor > marker + 1) syntax("Неполный показатель степени", marker, cursor)
+                    }
+                    val spelling = source.substring(start, index).replace(',', '.').replace('−', '-')
+                    raw += Token(TokenKind.NUMBER, spelling, SourceRange(start, index))
+                }
+                c.isLetter() || c == 'π' -> {
+                    val start = index++
+                    while (index < source.length && (source[index].isLetter() || source[index] == 'π')) index++
+                    raw += Token(TokenKind.IDENTIFIER, source.substring(start, index), SourceRange(start, index))
+                }
+                else -> {
+                    val start = index
+                    val pairPower = c == '*' && index + 1 < source.length && source[index + 1] == '*'
+                    val kind = when (c) {
+                        '+', '＋' -> TokenKind.PLUS
+                        '-', '−', '﹣', '－' -> TokenKind.MINUS
+                        '*', '×', '·', '⋅', '∙', '∗' -> TokenKind.MULTIPLY
+                        '/' , '÷', '∕' -> TokenKind.DIVIDE
+                        '^' -> TokenKind.POWER
+                        '(' , '（' -> TokenKind.LEFT_PAREN
+                        ')', '）' -> TokenKind.RIGHT_PAREN
+                        ';' -> TokenKind.ARGUMENT_SEPARATOR
+                        '%' -> TokenKind.PERCENT
+                        '!' -> TokenKind.FACTORIAL
+                        '√' -> TokenKind.SQUARE_ROOT
+                        else -> syntax("Недопустимый символ: $c", start, start + 1)
+                    }
+                    index += if (pairPower) 2 else 1
+                    raw += Token(if (pairPower) TokenKind.POWER else kind, if (pairPower) "**" else source.substring(start, index), SourceRange(start, index))
+                }
+            }
+            if (raw.size > MAX_TOKENS) throw ExpressionTooComplex("В выражении больше $MAX_TOKENS токенов")
+        }
+
+        val expanded = ArrayList<Token>(raw.size * 2 + 1)
+        raw.forEach { current ->
+            val previous = expanded.lastOrNull()
+            if (previous != null && previous.kind != TokenKind.MULTIPLY && previous.kind != TokenKind.DIVIDE &&
+                previous.kind != TokenKind.PLUS && previous.kind != TokenKind.MINUS && previous.kind != TokenKind.POWER &&
+                previous.kind != TokenKind.LEFT_PAREN && previous.kind != TokenKind.ARGUMENT_SEPARATOR) {
+                val previousEndsValue = previous.kind in setOf(TokenKind.NUMBER, TokenKind.RIGHT_PAREN, TokenKind.FACTORIAL, TokenKind.PERCENT) ||
+                    (previous.kind == TokenKind.IDENTIFIER && !FunctionRegistry.isFunction(previous.text))
+                val currentStartsValue = current.kind in setOf(TokenKind.NUMBER, TokenKind.IDENTIFIER, TokenKind.LEFT_PAREN, TokenKind.SQUARE_ROOT)
+                val isFunctionCall = previous.kind == TokenKind.IDENTIFIER && FunctionRegistry.isFunction(previous.text) && current.kind == TokenKind.LEFT_PAREN
+                if (previousEndsValue && currentStartsValue && !isFunctionCall) {
+                    val at = current.sourceRange.start
+                    expanded += Token(TokenKind.MULTIPLY, "*", SourceRange(at, at))
+                }
+            }
+            expanded += current
+        }
+        val eofAt = source.length
+        expanded += Token(TokenKind.EOF, "", SourceRange(eofAt, eofAt))
+        if (expanded.size > MAX_TOKENS + 1) throw ExpressionTooComplex("В выражении больше $MAX_TOKENS токенов")
+        return expanded
+    }
+
+    private fun isAsciiDigit(c: Char): Boolean = c in '0'..'9'
+    private fun syntax(message: String, start: Int, end: Int): Nothing = throw SyntaxError(message, SourceRange(start, end))
+}
+
+sealed interface ExpressionNode { val sourceRange: SourceRange }
+data class NumberLiteral(val value: Rational, val lexeme: String, override val sourceRange: SourceRange) : ExpressionNode
+data class Constant(val name: String, override val sourceRange: SourceRange) : ExpressionNode
+data class UnaryExpression(val operator: UnaryOperator, val operand: ExpressionNode, override val sourceRange: SourceRange) : ExpressionNode
+data class BinaryExpression(val operator: BinaryOperator, val left: ExpressionNode, val right: ExpressionNode, override val sourceRange: SourceRange) : ExpressionNode
+data class FunctionCall(val name: String, val arguments: List<ExpressionNode>, override val sourceRange: SourceRange) : ExpressionNode
+data class PostfixExpression(val operator: PostfixOperator, val operand: ExpressionNode, override val sourceRange: SourceRange) : ExpressionNode
+data class GroupExpression(val expression: ExpressionNode, override val sourceRange: SourceRange) : ExpressionNode
+
+enum class UnaryOperator { PLUS, MINUS, SQUARE_ROOT }
+enum class BinaryOperator { ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER }
+enum class PostfixOperator { PERCENT, FACTORIAL }
+
+class ExpressionParser(private val source: String, private val tokens: List<Token> = ExpressionTokenizer.tokenize(source)) {
+    private var position = 0
+    private var depth = 0
+
+    fun parse(): ExpressionNode {
+        if (peek().kind == TokenKind.EOF) throw SyntaxError("Введите выражение", peek().sourceRange)
+        val result = expression(0)
+        if (peek().kind != TokenKind.EOF) throw SyntaxError("Лишний символ: ${peek().text}", peek().sourceRange)
+        return result
+    }
+
+    private fun expression(minBindingPower: Int): ExpressionNode = nested {
+        var left = prefix()
+        while (true) {
+            val token = peek()
+            if (token.kind == TokenKind.PERCENT || token.kind == TokenKind.FACTORIAL) {
+                if (40 < minBindingPower) break
+                advance()
+                left = PostfixExpression(
+                    if (token.kind == TokenKind.PERCENT) PostfixOperator.PERCENT else PostfixOperator.FACTORIAL,
+                    left,
+                    SourceRange(left.sourceRange.start, token.sourceRange.endExclusive)
+                )
+                continue
+            }
+            val (leftPower, rightPower, operator) = when (token.kind) {
+                TokenKind.PLUS -> Triple(10, 11, BinaryOperator.ADD)
+                TokenKind.MINUS -> Triple(10, 11, BinaryOperator.SUBTRACT)
+                TokenKind.MULTIPLY -> Triple(20, 21, BinaryOperator.MULTIPLY)
+                TokenKind.DIVIDE -> Triple(20, 21, BinaryOperator.DIVIDE)
+                TokenKind.POWER -> Triple(30, 30, BinaryOperator.POWER)
+                else -> break
+            }
+            if (leftPower < minBindingPower) break
+            advance()
+            val right = expression(rightPower)
+            left = BinaryExpression(operator, left, right, SourceRange(left.sourceRange.start, right.sourceRange.endExclusive))
+        }
+        left
+    }
+
+    private fun prefix(): ExpressionNode {
+        val token = advance()
+        return when (token.kind) {
+            TokenKind.NUMBER -> {
+                val value = try { Rational.fromDecimalLiteral(token.text) } catch (error: MathEngineError) {
+                    when (error) {
+                        is NumericOverflow -> throw NumericOverflow(error.message ?: "Число вне диапазона", token.sourceRange)
+                        is ExpressionTooComplex -> throw ExpressionTooComplex(error.message ?: "Литерал слишком сложен", token.sourceRange)
+                        else -> throw error
+                    }
+                }
+                NumberLiteral(value, token.text, token.sourceRange)
+            }
+            TokenKind.PLUS, TokenKind.MINUS, TokenKind.SQUARE_ROOT -> {
+                val operand = expression(25)
+                val operator = when (token.kind) {
+                    TokenKind.PLUS -> UnaryOperator.PLUS
+                    TokenKind.MINUS -> UnaryOperator.MINUS
+                    else -> UnaryOperator.SQUARE_ROOT
+                }
+                UnaryExpression(operator, operand, SourceRange(token.sourceRange.start, operand.sourceRange.endExclusive))
+            }
+            TokenKind.LEFT_PAREN -> {
+                val inner = expression(0)
+                val close = expect(TokenKind.RIGHT_PAREN, "Не закрыта скобка")
+                GroupExpression(inner, SourceRange(token.sourceRange.start, close.sourceRange.endExclusive))
+            }
+            TokenKind.IDENTIFIER -> identifier(token)
+            else -> throw SyntaxError("Неожиданный символ: ${token.text.ifEmpty { "конец выражения" }}", token.sourceRange)
+        }
+    }
+
+    private fun identifier(token: Token): ExpressionNode {
+        val functionName = FunctionRegistry.canonicalFunctionName(token.text)
+        if (peek().kind == TokenKind.LEFT_PAREN && functionName != null) {
+            advance()
+            val args = mutableListOf<ExpressionNode>()
+            if (peek().kind != TokenKind.RIGHT_PAREN) {
+                args += expression(0)
+                while (peek().kind == TokenKind.ARGUMENT_SEPARATOR) {
+                    advance()
+                    args += expression(0)
+                }
+            }
+            val close = expect(TokenKind.RIGHT_PAREN, "Не закрыта скобка функции")
+            return FunctionCall(functionName, args, SourceRange(token.sourceRange.start, close.sourceRange.endExclusive))
+        }
+        return Constant(FunctionRegistry.canonicalConstantName(token.text) ?: token.text.lowercase(), token.sourceRange)
+    }
+
+    private fun expect(kind: TokenKind, message: String): Token {
+        if (peek().kind != kind) throw SyntaxError(message, peek().sourceRange)
+        return advance()
+    }
+
+    private fun peek(): Token = tokens[position]
+    private fun advance(): Token = tokens[position++]
+
+    private inline fun <T> nested(block: () -> T): T {
+        depth++
+        if (depth > MAX_PARSE_DEPTH) {
+            depth--
+            throw ExpressionTooComplex("Вложенность выражения превышает $MAX_PARSE_DEPTH уровней", peek().sourceRange)
+        }
+        try { return block() } finally { depth-- }
+    }
+
+    companion object { const val MAX_PARSE_DEPTH = 64 }
+}
+
