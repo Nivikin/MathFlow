@@ -45,7 +45,11 @@ object SymbolicAlgebra {
         is SymbolicExpression.Number -> expression.value.toString()
         is SymbolicExpression.Variable -> expression.name
         is SymbolicExpression.NamedConstant -> if (expression.name == "pi") "π" else expression.name
-        is SymbolicExpression.Function -> "${expression.name}(${expression.arguments.joinToString(";", transform = ::render)})"
+        is SymbolicExpression.Function -> if (expression.name == "polar" && expression.arguments.size == 2) {
+            "${render(expression.arguments[0])} ∠ ${render(expression.arguments[1])}"
+        } else {
+            "${expression.name}(${expression.arguments.joinToString(";", transform = ::render)})"
+        }
         is SymbolicExpression.Postfix -> renderWithParens(expression.operand) + if (expression.operator == PostfixOperator.PERCENT) "%" else "!"
         is SymbolicExpression.Unary -> when (expression.operator) {
             UnaryOperator.PLUS -> "+${renderWithParens(expression.operand)}"

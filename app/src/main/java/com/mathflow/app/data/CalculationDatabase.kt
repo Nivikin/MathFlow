@@ -47,5 +47,6 @@ abstract class CalculationDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE calculations ADD COLUMN encodedDocument TEXT")
             }
         }
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

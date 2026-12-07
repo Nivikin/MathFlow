@@ -1,10 +1,13 @@
 package com.mathflow.app.ui
 
+import android.content.Context
 import android.graphics.RuntimeShader
 import android.os.Build
+import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,11 +31,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +55,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,8 +64,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -79,21 +90,149 @@ internal fun resolveLiquidLensTargetTab(
     }
 }
 
+@Stable
+class LiquidPagerNavigator(
+    val pagerState: PagerState,
+    private val scope: CoroutineScope,
+    var reduceMotion: Boolean = false,
+    private val onBeforeNavigate: (Int) -> Unit = {}
+) {
+    private var activeJob: Job? = null
+    private var generation: Long = 0L
+
+    fun progressFraction(): Float {
+        val maxFrac = (pagerState.pageCount - 1).coerceAtLeast(0).toFloat()
+        return (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, maxFrac)
+    }
+
+    fun animateToTab(targetIndex: Int) {
+        val maxIdx = (pagerState.pageCount - 1).coerceAtLeast(0)
+        val clamped = targetIndex.coerceIn(0, maxIdx)
+        onBeforeNavigate(clamped)
+        val myGen = ++generation
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            if (reduceMotion) {
+                pagerState.scrollToPage(clamped)
+            } else {
+                try {
+                    pagerState.animateScrollToPage(
+                        page = clamped,
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+                    )
+                } finally {
+                    if (generation == myGen && abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+                        withContext(NonCancellable) {
+                            if (generation == myGen) {
+                                pagerState.scrollToPage(clamped)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs the entire drag + spring settle in ONE sequential coroutine so scroll and settle never
+     * race over PagerState's MutatorMutex.
+     */
+    fun startDragSession(startTab: Int): DragSession {
+        val maxIdx = (pagerState.pageCount - 1).coerceAtLeast(0)
+        val maxFrac = maxIdx.toFloat()
+        val myGen = ++generation
+        activeJob?.cancel()
+        val session = DragSession(startTab = startTab.coerceIn(0, maxIdx))
+        activeJob = scope.launch {
+            var lastKnownTab = session.startTab
+            try {
+                pagerState.scroll(MutatePriority.UserInput) {
+                    val pageSpanPx = (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing)
+                        .toFloat()
+                    if (pageSpanPx > 1f) {
+                        while (session.settledTab == null) {
+                            val desiredFrac = session.pendingFraction
+                            if (!desiredFrac.isNaN()) {
+                                session.pendingFraction = Float.NaN
+                                val clamped = desiredFrac.coerceIn(0f, maxFrac)
+                                val currentFrac = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(0f, maxFrac)
+                                val deltaPx = (clamped - currentFrac) * pageSpanPx
+                                if (abs(deltaPx) > 0.2f) {
+                                    scrollBy(deltaPx)
+                                }
+                                lastKnownTab = clamped.roundToInt().coerceIn(0, maxIdx)
+                            }
+                            withFrameNanos { }
+                        }
+                    } else {
+                        while (session.settledTab == null) {
+                            withFrameNanos { }
+                        }
+                    }
+                }
+            } finally {
+                val targetPage = (session.settledTab
+                    ?: (session.lastFraction.takeUnless { it.isNaN() }?.roundToInt() ?: lastKnownTab))
+                    .coerceIn(0, maxIdx)
+                onBeforeNavigate(targetPage)
+                if (generation == myGen) {
+                    if (reduceMotion) {
+                        withContext(NonCancellable) {
+                            if (generation == myGen) pagerState.scrollToPage(targetPage)
+                        }
+                    } else {
+                        try {
+                            pagerState.animateScrollToPage(
+                                page = targetPage,
+                                animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+                            )
+                        } finally {
+                            if (generation == myGen && abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+                                withContext(NonCancellable) {
+                                    if (generation == myGen) pagerState.scrollToPage(targetPage)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return session
+    }
+
+    class DragSession(val startTab: Int) {
+        @Volatile var pendingFraction: Float = Float.NaN
+        @Volatile var lastFraction: Float = Float.NaN
+        @Volatile var settledTab: Int? = null
+    }
+}
+
+internal fun isSystemReduceMotionEnabled(context: Context): Boolean = try {
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    ) == 0f
+} catch (_: Exception) {
+    false
+}
+
 @Composable
 fun LiquidGlassNavBar(
-    pagerProgressProvider: () -> Float,
+    navigator: LiquidPagerNavigator,
     isDark: Boolean,
     isAmoled: Boolean,
-    onSelectTab: (Int) -> Unit,
-    onScrubToFraction: suspend (Float) -> Unit,
-    onSettleToTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabCount = 3
+    val tabCount = navigator.pagerState.pageCount.coerceAtLeast(3)
     val maxFraction = (tabCount - 1).toFloat()
     val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val reduceMotion = remember(context) { isSystemReduceMotionEnabled(context) }
+    navigator.reduceMotion = reduceMotion
 
     val surfaceColor = remember(colorScheme, isDark, isAmoled) {
         liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.84f else 0.92f)
@@ -107,16 +246,105 @@ fun LiquidGlassNavBar(
     }
 
     var pillWidthPx by remember { mutableFloatStateOf(1f) }
+    var liveStretch by remember { mutableFloatStateOf(0f) }
     val stretchAnim = remember { Animatable(0f) }
-    val scrubChannel = remember { Channel<Float>(Channel.CONFLATED) }
+    var stretchSettleJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(onScrubToFraction) {
-        for (frac in scrubChannel) {
-            onScrubToFraction(frac)
+    // Ensure pager never remains stranded on a fractional page after any indirect gesture/scroll.
+    LaunchedEffect(navigator.pagerState.isScrollInProgress) {
+        if (!navigator.pagerState.isScrollInProgress && abs(navigator.pagerState.currentPageOffsetFraction) > 0.01f) {
+            val nearest = navigator.progressFraction().roundToInt().coerceIn(0, tabCount - 1)
+            navigator.animateToTab(nearest)
         }
     }
 
-    val stretchProvider: () -> Float = remember { { stretchAnim.value } }
+    // Lazy AGSL shader compilation after the very first frame is drawn (zero startup overhead).
+    var api33Shader by remember { mutableStateOf<Any?>(null) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !reduceMotion) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            api33Shader = RuntimeShader(LIQUID_GLASS_LENS_AGSL)
+        }
+    }
+
+    val fractionProvider: () -> Float = remember(navigator) { { navigator.progressFraction() } }
+    val stretchProvider: () -> Float = remember {
+        { if (reduceMotion) 0f else if (liveStretch > 0f) liveStretch else stretchAnim.value }
+    }
+
+    val dragModifier = if (reduceMotion) {
+        Modifier
+    } else {
+        Modifier.pointerInput(navigator, tabCount) {
+            var startTab = 0
+            var startFrac = 0f
+            var cumulativeDx = 0f
+            var activeSession: LiquidPagerNavigator.DragSession? = null
+            val velocityTracker = VelocityTracker()
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    stretchSettleJob?.cancel()
+                    liveStretch = 0f
+                    velocityTracker.resetTracking()
+                    startFrac = navigator.progressFraction()
+                    startTab = startFrac.roundToInt().coerceIn(0, tabCount - 1)
+                    cumulativeDx = 0f
+                    activeSession = navigator.startDragSession(startTab)
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                    val tabSpan = (pillWidthPx / tabCount.toFloat()).coerceAtLeast(1f)
+                    cumulativeDx += dragAmount
+                    val targetFraction = (startFrac + cumulativeDx / tabSpan).coerceIn(0f, maxFraction)
+                    val targetStretch = (abs(dragAmount) / 36f).coerceIn(0f, 0.7f)
+                    liveStretch = liveStretch * 0.5f + targetStretch * 0.5f
+                    activeSession?.let { s ->
+                        s.lastFraction = targetFraction
+                        s.pendingFraction = targetFraction
+                    }
+                },
+                onDragEnd = {
+                    val session = activeSession
+                    activeSession = null
+                    val currentFrac = (session?.lastFraction?.takeUnless { it.isNaN() }
+                        ?: navigator.progressFraction()).coerceIn(0f, maxFraction)
+                    val velX = velocityTracker.calculateVelocity().x
+                    val targetTab = resolveLiquidLensTargetTab(currentFrac, velX, startTab, tabCount)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    session?.settledTab = targetTab
+                    val startStretch = liveStretch
+                    liveStretch = 0f
+                    stretchSettleJob?.cancel()
+                    stretchSettleJob = scope.launch {
+                        stretchAnim.snapTo(startStretch)
+                        stretchAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+                        )
+                    }
+                },
+                onDragCancel = {
+                    val session = activeSession
+                    activeSession = null
+                    val currentFrac = (session?.lastFraction?.takeUnless { it.isNaN() }
+                        ?: navigator.progressFraction()).coerceIn(0f, maxFraction)
+                    val fallbackTab = currentFrac.roundToInt().coerceIn(0, tabCount - 1)
+                    session?.settledTab = fallbackTab
+                    val startStretch = liveStretch
+                    liveStretch = 0f
+                    stretchSettleJob?.cancel()
+                    stretchSettleJob = scope.launch {
+                        stretchAnim.snapTo(startStretch)
+                        stretchAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+                        )
+                    }
+                }
+            )
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -136,62 +364,16 @@ fun LiquidGlassNavBar(
                 .onSizeChanged { sz ->
                     pillWidthPx = sz.width.toFloat().coerceAtLeast(1f)
                 }
-                .pointerInput(Unit) {
-                    var startTab = 0
-                    var startFrac = 0f
-                    var cumulativeDx = 0f
-                    val velocityTracker = VelocityTracker()
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            velocityTracker.resetTracking()
-                            startFrac = pagerProgressProvider().coerceIn(0f, maxFraction)
-                            startTab = startFrac.roundToInt().coerceIn(0, tabCount - 1)
-                            cumulativeDx = 0f
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            val tabSpan = (pillWidthPx / tabCount.toFloat()).coerceAtLeast(1f)
-                            cumulativeDx += dragAmount
-                            val targetFraction = (startFrac + cumulativeDx / tabSpan).coerceIn(0f, maxFraction)
-                            val targetStretch = (abs(dragAmount) / 36f).coerceIn(0f, 0.7f)
-                            scrubChannel.trySend(targetFraction)
-                            scope.launch {
-                                stretchAnim.snapTo(stretchAnim.value * 0.5f + targetStretch * 0.5f)
-                            }
-                        },
-                        onDragEnd = {
-                            val currentFrac = pagerProgressProvider().coerceIn(0f, maxFraction)
-                            val velX = velocityTracker.calculateVelocity().x
-                            val targetTab = resolveLiquidLensTargetTab(currentFrac, velX, startTab, tabCount)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSettleToTab(targetTab)
-                            scope.launch {
-                                stretchAnim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
-                                )
-                            }
-                        },
-                        onDragCancel = {
-                            val fallbackTab = pagerProgressProvider().roundToInt().coerceIn(0, tabCount - 1)
-                            onSettleToTab(fallbackTab)
-                            scope.launch {
-                                stretchAnim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
-                                )
-                            }
-                        }
-                    )
-                }
+                .then(dragModifier)
                 .liquidGlassLensBackground(
                     tabCount = tabCount,
-                    fractionProvider = pagerProgressProvider,
+                    fractionProvider = fractionProvider,
                     stretchProvider = stretchProvider,
                     lensTint = lensTintColor,
                     accentColor = colorScheme.primary,
-                    isDark = isDark
+                    isDark = isDark,
+                    reduceMotion = reduceMotion,
+                    precompiledShader = api33Shader
                 )
         ) {
             Row(
@@ -206,10 +388,11 @@ fun LiquidGlassNavBar(
                     index = 0,
                     selectedTint = activeTint,
                     unselectedTint = idleTint,
-                    fractionProvider = pagerProgressProvider,
+                    fractionProvider = fractionProvider,
+                    reduceMotion = reduceMotion,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectTab(0)
+                        navigator.animateToTab(0)
                     },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
@@ -219,10 +402,11 @@ fun LiquidGlassNavBar(
                     index = 1,
                     selectedTint = activeTint,
                     unselectedTint = idleTint,
-                    fractionProvider = pagerProgressProvider,
+                    fractionProvider = fractionProvider,
+                    reduceMotion = reduceMotion,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectTab(1)
+                        navigator.animateToTab(1)
                     },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
@@ -232,10 +416,11 @@ fun LiquidGlassNavBar(
                     index = 2,
                     selectedTint = activeTint,
                     unselectedTint = idleTint,
-                    fractionProvider = pagerProgressProvider,
+                    fractionProvider = fractionProvider,
+                    reduceMotion = reduceMotion,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectTab(2)
+                        navigator.animateToTab(2)
                     },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
@@ -250,9 +435,18 @@ private fun Modifier.liquidGlassLensBackground(
     stretchProvider: () -> Float,
     lensTint: Color,
     accentColor: Color,
-    isDark: Boolean
-): Modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    isDark: Boolean,
+    reduceMotion: Boolean,
+    precompiledShader: Any?
+): Modifier = if (reduceMotion) {
+    liquidGlassLensFlat(
+        tabCount = tabCount,
+        fractionProvider = fractionProvider,
+        lensTint = lensTint
+    )
+} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && precompiledShader is RuntimeShader) {
     liquidGlassLensApi33(
+        shader = precompiledShader,
         tabCount = tabCount,
         fractionProvider = fractionProvider,
         stretchProvider = stretchProvider,
@@ -272,6 +466,7 @@ private fun Modifier.liquidGlassLensBackground(
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Modifier.liquidGlassLensApi33(
+    shader: RuntimeShader,
     tabCount: Int,
     fractionProvider: () -> Float,
     stretchProvider: () -> Float,
@@ -279,7 +474,6 @@ private fun Modifier.liquidGlassLensApi33(
     accentColor: Color,
     isDark: Boolean
 ): Modifier = drawWithCache {
-    val shader = RuntimeShader(LIQUID_GLASS_LENS_AGSL)
     val shaderBrush = ShaderBrush(shader)
     val darkFlag = if (isDark) 1f else 0f
     val maxFrac = (tabCount - 1).toFloat()
@@ -301,6 +495,27 @@ private fun Modifier.liquidGlassLensApi33(
         shader.setFloatUniform("uIsDark", darkFlag)
 
         drawRect(brush = shaderBrush)
+    }
+}
+
+private fun Modifier.liquidGlassLensFlat(
+    tabCount: Int,
+    fractionProvider: () -> Float,
+    lensTint: Color
+): Modifier = drawWithCache {
+    val maxFrac = (tabCount - 1).toFloat()
+    onDrawBehind {
+        val fraction = fractionProvider().coerceIn(0f, maxFrac)
+        val tabW = size.width / tabCount.toFloat()
+        val centerX = tabW * (0.5f + fraction)
+        val halfW = (tabW * 0.5f - 1.dp.toPx()).coerceAtLeast(1f)
+        val halfH = (size.height * 0.5f).coerceAtLeast(1f)
+        drawRoundRect(
+            color = lensTint,
+            topLeft = Offset((centerX - halfW).coerceAtLeast(0f), 0f),
+            size = Size((halfW * 2f).coerceAtMost(size.width), size.height),
+            cornerRadius = CornerRadius(halfH, halfH)
+        )
     }
 }
 
@@ -366,6 +581,7 @@ private fun LiquidNavTab(
     selectedTint: Color,
     unselectedTint: Color,
     fractionProvider: () -> Float,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -378,10 +594,12 @@ private fun LiquidNavTab(
                 onClick = onClick
             )
             .graphicsLayer {
-                val closeness = (1f - abs(fractionProvider() - index)).coerceIn(0f, 1f)
-                val s = 1f + 0.04f * closeness
-                scaleX = s
-                scaleY = s
+                if (!reduceMotion) {
+                    val closeness = (1f - abs(fractionProvider() - index)).coerceIn(0f, 1f)
+                    val s = 1f + 0.04f * closeness
+                    scaleX = s
+                    scaleY = s
+                }
             },
         contentAlignment = Alignment.Center
     ) {

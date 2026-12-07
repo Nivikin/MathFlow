@@ -31,17 +31,23 @@ import com.mathflow.app.engine.NumericRequest
 import com.mathflow.app.engine.RationalDisplay
 import com.mathflow.app.engine.UnaryExpression
 import com.mathflow.app.engine.UnaryOperator
+import com.mathflow.app.engine.UserVariable
+import com.mathflow.app.engine.UserVariableEvaluation
+import com.mathflow.app.engine.UserVariableManager
 import com.mathflow.app.engine.ValidatedPlan
 import com.mathflow.app.engine.ValidationMode
 import com.mathflow.app.engine.VectorEngine
+import com.mathflow.app.engine.solutionSteps
 import com.mathflow.app.input.MathFieldController
 import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathFieldDocumentCodec
 import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.input.MathPlaceholder
 import com.mathflow.app.input.MathSlotRef
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 enum class CalculatorKeyboardMode(val label: String) {
     BASIC("Основные"),
@@ -55,8 +61,12 @@ data class AlternativeChip(
     val copyValue: String,
     val togglesFormat: Boolean = false,
     val preferDecimal: Boolean = false,
+    val togglesEng: Boolean = false,
     val opensGraph: Boolean = false,
-    val targetVariable: String? = null
+    val opensSteps: Boolean = false,
+    val evaluateComplexRealRoot: Boolean = false,
+    val targetVariable: String? = null,
+    val saveVariable: UserVariable? = null
 )
 
 data class CalculationInputSnapshot(
@@ -68,10 +78,11 @@ data class CalculationInputSnapshot(
     val decimalSeparator: Char,
     val keyboardMode: CalculatorKeyboardMode,
     val lastAnswer: String?,
-    val targetVariable: String? = null
+    val targetVariable: String? = null,
+    val userVariables: Map<String, UserVariable> = emptyMap(),
+    val isScrubbing: Boolean = false,
+    val suppressHistorySave: Boolean = false
 )
-
-private const val AUTO_SAVE_DELAY_MS = 800L
 
 @Stable
 class CalculatorViewModel(initialEncodedDocument: String = "") {
@@ -117,22 +128,36 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         private set
     var showDecimalPrimary by mutableStateOf(false)
         private set
+    var showEngPrimary by mutableStateOf(false)
+        private set
     var targetEquationVariable by mutableStateOf<String?>(null)
         private set
     var lastNumericAnswer by mutableStateOf<String?>(null)
         private set
+    var userVariables by mutableStateOf<Map<String, UserVariable>>(emptyMap())
+        private set
+    var isScrubbing by mutableStateOf(false)
+        private set
+    var suppressHistorySave by mutableStateOf(false)
+        private set
 
+    private var scrubBeforeDocument: MathFieldDocument? = null
     private var pendingRecord: CalculationRecord? = null
     private var lastSavedRecord: CalculationRecord? = null
 
     val effectiveLastAnswer: String?
         get() = lastNumericAnswer ?: lastHistoryAnswer
 
-    fun updateEnvironment(settings: AppSettings, lastHistoryAnswer: String?) {
+    fun updateEnvironment(
+        settings: AppSettings,
+        lastHistoryAnswer: String?,
+        userVariables: Map<String, UserVariable> = emptyMap()
+    ) {
         this.angleMode = settings.angleMode
         this.precision = settings.precision
         this.decimalSeparator = settings.decimalSeparatorChar
         this.lastHistoryAnswer = lastHistoryAnswer
+        this.userVariables = userVariables
     }
 
     fun moveCursor(path: List<MathSlotRef>, offset: Int) {
@@ -152,6 +177,24 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         syncAfterMutation(fieldController.mutate { MathFieldDocument() })
     }
 
+    fun setDemoHistorySuppression(suppress: Boolean) {
+        suppressHistorySave = suppress
+    }
+
+    fun loadOnboardingDemo() {
+        suppressHistorySave = true
+        lastSavedRecord = null
+        keyboardMode = CalculatorKeyboardMode.BASIC
+        syncAfterMutation(fieldController.loadFromText(OnboardingDemo.DEMO_EXPRESSION))
+    }
+
+    fun clearOnboardingDemo() {
+        suppressHistorySave = false
+        lastSavedRecord = null
+        keyboardMode = CalculatorKeyboardMode.BASIC
+        syncAfterMutation(fieldController.mutate { MathFieldDocument() })
+    }
+
     fun undo() {
         syncAfterMutation(fieldController.undo())
     }
@@ -162,6 +205,36 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
 
     fun mutate(transform: (MathFieldDocument) -> MathFieldDocument) {
         syncAfterMutation(fieldController.mutate(transform = transform))
+    }
+
+    fun beginNumberScrub() {
+        if (!isScrubbing) {
+            scrubBeforeDocument = document
+            isScrubbing = true
+        }
+    }
+
+    fun updateNumberScrub(
+        path: List<MathSlotRef>,
+        spanStart: Int,
+        spanEndExclusive: Int,
+        newRaw: String
+    ): Pair<Int, Int>? {
+        val replaced = document.replaceNumberSpanForScrub(path, spanStart, spanEndExclusive, newRaw) ?: return null
+        val updatedDoc = fieldController.mutate(recordUndo = false) { replaced.document }
+        syncAfterMutation(updatedDoc)
+        return replaced.spanStart to replaced.spanEndExclusive
+    }
+
+    fun endNumberScrub(commitUndo: Boolean = true) {
+        val before = scrubBeforeDocument
+        scrubBeforeDocument = null
+        isScrubbing = false
+        if (commitUndo && before != null) {
+            fieldController.pushUndoCheckpoint(before)
+            canUndo = fieldController.canUndo
+            canRedo = fieldController.canRedo
+        }
     }
 
     fun applyInputAfterEquals(isBinaryOperator: Boolean, transform: (MathFieldDocument) -> MathFieldDocument) {
@@ -207,10 +280,44 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         errorMessage = ""
         justCalculated = false
         showDecimalPrimary = prefersDecimalByDefault(document, serializedExpression)
+        showEngPrimary = false
     }
 
     fun selectDecimalFormat(preferDecimal: Boolean) {
         showDecimalPrimary = preferDecimal
+        showEngPrimary = false
+    }
+
+    fun selectEngFormat(enable: Boolean) {
+        showEngPrimary = enable
+    }
+
+    fun applyComplexRealRoot() {
+        val source = serializedExpression
+        if (source.isBlank()) return
+        val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+        val res = LocalMathEngine.evaluateComplexExpression(
+            expression = source,
+            angleMode = angle,
+            precision = precision,
+            userVariables = userVariables,
+            lastAnswer = effectiveLastAnswer
+        ) ?: return
+        val record = res.toCalculationRecord(source, angleMode, precision, decimalSeparator, keyboardMode.name, encodedDocument)
+        val primary = record?.result ?: res.primaryDisplay().orEmpty()
+        val secondary = record?.decimalResult ?: res.secondaryDisplay(decimalSeparator, precision).orEmpty()
+        evaluated = EvaluatedPreview(
+            validation = ExpressionValidation(ExpressionStatus.VALID_EXPRESSION),
+            result = res,
+            primary = primary,
+            secondary = secondary,
+            record = record
+        )
+        confirmedResult = primary
+        confirmedSecondary = secondary
+        errorMessage = ""
+        pendingRecord = null
+        justCalculated = true
     }
 
     fun selectTargetVariable(variable: String) {
@@ -233,7 +340,9 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         syncAfterMutation(fieldController.mutate { restoredDoc })
     }
 
-    suspend fun observeAndAutoSave(onSaveCalculation: (CalculationRecord) -> Unit) {
+    suspend fun observeAndAutoSave(
+        @Suppress("UNUSED_PARAMETER") onSaveCalculation: (CalculationRecord) -> Unit = {}
+    ) {
         snapshotFlow {
             CalculationInputSnapshot(
                 expression = serializedExpression,
@@ -244,7 +353,10 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 decimalSeparator = decimalSeparator,
                 keyboardMode = keyboardMode,
                 lastAnswer = effectiveLastAnswer,
-                targetVariable = targetEquationVariable
+                targetVariable = targetEquationVariable,
+                userVariables = userVariables,
+                isScrubbing = isScrubbing,
+                suppressHistorySave = suppressHistorySave
             )
         }.collectLatest { snap ->
             if (snap.expression.isBlank()) {
@@ -268,6 +380,11 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             } else {
                 ValidationMode.NUMERIC
             }
+            if (!LocalMathEngine.isWarmedUp) {
+                withContext(Dispatchers.Default) {
+                    LocalMathEngine.ensureWarmedUp()
+                }
+            }
             val outcome = AsyncCalculationExecutor.run {
                 validateAndEvaluate(
                     expression = snap.expression,
@@ -278,33 +395,36 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                     validationMode = valMode,
                     lastAnswer = snap.lastAnswer,
                     encodedDocument = snap.encodedDocument,
-                    targetVariable = snap.targetVariable
+                    targetVariable = snap.targetVariable,
+                    userVariables = snap.userVariables
                 )
             }
             evaluated = outcome
-
-            val record = outcome.record
-            if (outcome.validation.canEvaluate && record != null && record != lastSavedRecord) {
-                pendingRecord = record
-                delay(AUTO_SAVE_DELAY_MS)
-                onSaveCalculation(record)
-                lastSavedRecord = record
-                if (outcome.result is MathResult.ExactScalar || outcome.result is MathResult.ApproximateScalar) {
-                    lastNumericAnswer = record.result
-                }
-                pendingRecord = null
-            } else {
-                pendingRecord = null
-            }
+            // Never auto-save intermediate typing/scrubbing/mode toggles into Room; only '=' commits history.
+            pendingRecord = null
         }
     }
 
     suspend fun performCalculate(onSaveCalculation: (CalculationRecord) -> Unit) {
-        val source = serializedExpression
+        var source = serializedExpression
         if (source.isBlank()) return
         if (hasPlaceholders) {
             errorMessage = "Заполните все поля выражения"
             return
+        }
+        val openBalance = ExpressionValidator.parenthesisBalance(source)
+        if (openBalance > 0) {
+            val closedDoc = fieldController.mutate { it.closeUnclosedParentheses() }
+            if (closedDoc != document) {
+                syncAfterMutation(closedDoc)
+                source = serializedExpression
+            } else {
+                val fixedText = ExpressionValidator.autoCloseParentheses(source)
+                if (fixedText != source) {
+                    syncAfterMutation(fieldController.loadFromText(fixedText))
+                    source = serializedExpression
+                }
+            }
         }
         val mode = keyboardMode
         val valMode = if (mode == CalculatorKeyboardMode.ALGEBRA) ValidationMode.ALGEBRA else ValidationMode.NUMERIC
@@ -314,9 +434,15 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         val ans = effectiveLastAnswer
         val encoded = encodedDocument
         val targetVar = targetEquationVariable
+        val varsSnapshot = userVariables
 
+        if (!LocalMathEngine.isWarmedUp) {
+            withContext(Dispatchers.Default) {
+                LocalMathEngine.ensureWarmedUp()
+            }
+        }
         val outcome = AsyncCalculationExecutor.run {
-            validateAndEvaluate(source, currentAngle, currentPrecision, currentSep, mode, valMode, ans, encoded, targetVar)
+            validateAndEvaluate(source, currentAngle, currentPrecision, currentSep, mode, valMode, ans, encoded, targetVar, varsSnapshot)
         }
         evaluated = outcome
         if (!outcome.validation.canEvaluate) {
@@ -328,7 +454,9 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         }
         val record = outcome.record
         if (record == null) {
-            errorMessage = outcome.result?.userMessage() ?: "Проверьте выражение"
+            if (!outcome.validation.canEvaluate) {
+                errorMessage = outcome.result?.userMessage() ?: "Проверьте выражение"
+            }
             return
         }
         confirmedResult = record.result
@@ -339,19 +467,14 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         if (outcome.result is MathResult.ExactScalar || outcome.result is MathResult.ApproximateScalar) {
             lastNumericAnswer = record.result
         }
-        if (record != lastSavedRecord) {
+        if (!suppressHistorySave && !isScrubbing) {
             onSaveCalculation(record)
             lastSavedRecord = record
         }
     }
 
-    fun flushPendingRecord(onSaveCalculation: (CalculationRecord) -> Unit) {
-        val pending = pendingRecord
-        if (pending != null && pending != lastSavedRecord) {
-            onSaveCalculation(pending)
-            lastSavedRecord = pending
-            pendingRecord = null
-        }
+    fun flushPendingRecord(@Suppress("UNUSED_PARAMETER") onSaveCalculation: (CalculationRecord) -> Unit) {
+        pendingRecord = null
     }
 
     private fun syncCursorOnly(nextDoc: MathFieldDocument) {
@@ -373,13 +496,17 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         justCalculated = false
         targetEquationVariable = null
         showDecimalPrimary = prefersDecimalByDefault(nextDoc, serialized)
+        showEngPrimary = false
         pendingRecord = null
     }
 
     private fun prefersDecimalByDefault(doc: MathFieldDocument, serialized: String): Boolean =
-        ('÷' in serialized || '%' in serialized) && !doc.containsFractionOrCalculus()
+        ('%' in serialized || ('÷' in serialized && !CONTAINS_TRIG_REGEX.containsMatchIn(serialized))) &&
+            !doc.containsFractionOrCalculus()
 
     companion object {
+        private val CONTAINS_TRIG_REGEX = Regex("\\b(sin|cos|tan|cot|asin|acos|atan)\\b", RegexOption.IGNORE_CASE)
+
         fun secondaryFunctionFor(name: String): String? = when (name) {
             "sin" -> "asin"
             "cos" -> "acos"
@@ -404,12 +531,18 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             rawSecondary: String,
             serializedExpression: String = "",
             decimalSeparator: Char = ',',
-            activePrimaryDisplay: String = rawPrimary
+            activePrimaryDisplay: String = rawPrimary,
+            userVariables: Map<String, UserVariable> = emptyMap(),
+            angleMode: String = "DEG",
+            precision: Int = 8,
+            lastAnswer: String? = null,
+            showEngPrimary: Boolean = false
         ): List<AlternativeChip> {
             val pctAllowedByExpr = '%' in serializedExpression
             val list = when (result) {
                 is MathResult.ExactScalar -> {
                     val out = mutableListOf<AlternativeChip>()
+                    val numericVal = parseExactRatioAsDouble(result.value)
                     if ('/' in result.value) {
                         val formattedFrac = MathDisplayFormatter.format(result.value, decimalSeparator)
                         out += AlternativeChip(formattedFrac, formattedFrac, togglesFormat = true, preferDecimal = false)
@@ -420,22 +553,55 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                         if (rawSecondary.isNotBlank()) {
                             val formattedDec = MathDisplayFormatter.format(rawSecondary, decimalSeparator)
                             out += AlternativeChip(formattedDec, formattedDec, togglesFormat = true, preferDecimal = true)
+                            if ('(' in rawSecondary) {
+                                RationalDisplay.roundedDecimalFor(result.value, decimalSeparator)?.let { rounded ->
+                                    val cleanRounded = MathDisplayFormatter.format(rounded, decimalSeparator)
+                                    out += AlternativeChip(cleanRounded, cleanRounded)
+                                }
+                            }
                         }
-                        val numericVal = rawSecondary.replace(',', '.').toDoubleOrNull()
                         if (pctAllowedByExpr || (numericVal != null && numericVal != 0.0 && kotlin.math.abs(numericVal) <= 2.0)) {
                             MathDisplayFormatter.formatPercentage(result.value, decimalSeparator)?.let { pct ->
                                 out += AlternativeChip(pct, pct)
                             }
                         }
                     }
+                    if (numericVal != null) {
+                        MathDisplayFormatter.formatEngineeringSi(numericVal, decimalSeparator)?.let { eng ->
+                            out += AlternativeChip(
+                                label = if (showEngPrimary) "Обычн." else "ENG · $eng",
+                                copyValue = eng,
+                                togglesEng = true
+                            )
+                        }
+                    }
                     out
                 }
                 is MathResult.ApproximateScalar -> {
                     val out = mutableListOf<AlternativeChip>()
+                    val exact = result.exactDisplay
+                    if (exact != null) {
+                        val cleanExact = MathDisplayFormatter.format(exact, decimalSeparator)
+                        val rawApprox = MathDisplayFormatter.format(
+                            if (result.isExactDecimal) result.formatted else "≈ ${result.formatted}",
+                            decimalSeparator
+                        )
+                        if (rawApprox != cleanExact) {
+                            out += AlternativeChip(cleanExact, cleanExact, togglesFormat = true, preferDecimal = false)
+                            out += AlternativeChip(rawApprox, rawApprox.removePrefix("≈").trim(), togglesFormat = true, preferDecimal = true)
+                        }
+                    }
                     if (pctAllowedByExpr || (result.value != 0.0 && kotlin.math.abs(result.value) <= 2.0)) {
                         MathDisplayFormatter.formatPercentage(result.formatted, decimalSeparator)?.let { pct ->
                             out += AlternativeChip(pct, pct)
                         }
+                    }
+                    MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)?.let { eng ->
+                        out += AlternativeChip(
+                            label = if (showEngPrimary) "Обычн." else "ENG · $eng",
+                            copyValue = eng,
+                            togglesEng = true
+                        )
                     }
                     out
                 }
@@ -570,19 +736,109 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 else -> mutableListOf()
             }.toMutableList()
 
+            val stepsList = result?.solutionSteps().orEmpty()
+            var insertIdx = 0
+            UserVariableManager.parseAssignmentCandidate(serializedExpression)?.let { (varName, rhsText) ->
+                val engineAngle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+                val varEval = UserVariableManager.evaluateDefinition(
+                    name = varName,
+                    expression = rhsText,
+                    existingVariables = userVariables,
+                    angleMode = engineAngle,
+                    precision = precision,
+                    lastAnswer = lastAnswer
+                )
+                if (varEval is UserVariableEvaluation.Valid) {
+                    val existing = UserVariableManager.resolve(userVariables, varName)
+                    if (existing?.expression != rhsText || existing.name != varName) {
+                        val cleanVal = MathDisplayFormatter.format(varEval.displayValue, decimalSeparator)
+                        list.add(
+                            insertIdx++,
+                            AlternativeChip(
+                                label = "Запомнить $varName = $cleanVal",
+                                copyValue = "",
+                                saveVariable = UserVariable(
+                                    name = varName,
+                                    expression = rhsText,
+                                    displayValue = varEval.displayValue,
+                                    isComplex = varEval.isComplex
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+            if (stepsList.size >= 2) {
+                list.add(insertIdx++, AlternativeChip("Шаги", "", opensSteps = true))
+            }
             if (canShowGraphFor(serializedExpression, result)) {
-                list.add(0, AlternativeChip("График", "", opensGraph = true))
+                list.add(insertIdx, AlternativeChip("График", "", opensGraph = true))
             }
             val activeNorm = normalizeChipCompare(MathDisplayFormatter.format(activePrimaryDisplay, decimalSeparator))
             return list
                 .distinctBy { normalizeChipCompare(it.label) }
                 .filter { chip ->
-                    chip.opensGraph || normalizeChipCompare(chip.label) != activeNorm
+                    chip.opensGraph || chip.opensSteps || chip.togglesEng || chip.saveVariable != null || normalizeChipCompare(chip.label) != activeNorm
                 }
+        }
+
+        fun formatEngineeringForResult(result: MathResult?, decimalSeparator: Char): String? = when (result) {
+            is MathResult.ExactScalar -> parseExactRatioAsDouble(result.value)?.let {
+                MathDisplayFormatter.formatEngineeringSi(it, decimalSeparator)
+            }
+            is MathResult.ApproximateScalar -> MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)
+            else -> null
+        }
+
+        fun buildErrorAlternativeChips(
+            serializedExpression: String,
+            validation: ExpressionValidation,
+            angleMode: String,
+            precision: Int,
+            decimalSeparator: Char,
+            userVariables: Map<String, UserVariable> = emptyMap(),
+            lastAnswer: String? = null
+        ): List<AlternativeChip> {
+            if (validation.status != ExpressionStatus.DOMAIN_ERROR) return emptyList()
+            val msg = validation.message.orEmpty()
+            if (!msg.contains("вещественного корня", ignoreCase = true) &&
+                !msg.contains("корень из отриц", ignoreCase = true)
+            ) return emptyList()
+            val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+            val res = LocalMathEngine.evaluateComplexExpression(
+                expression = serializedExpression,
+                angleMode = angle,
+                precision = precision,
+                userVariables = userVariables,
+                lastAnswer = lastAnswer
+            ) ?: return emptyList()
+            val primaryRaw = res.primaryDisplay().orEmpty()
+            if (primaryRaw.isBlank()) return emptyList()
+            val formatted = MathDisplayFormatter.format(primaryRaw, decimalSeparator)
+            return listOf(
+                AlternativeChip(
+                    label = "Посчитать с i → $formatted",
+                    copyValue = formatted,
+                    evaluateComplexRealRoot = true
+                )
+            )
         }
 
         private fun normalizeChipCompare(text: String): String =
             text.trim().removePrefix("≈").replace(" ", "")
+
+        private fun parseExactRatioAsDouble(text: String): Double? {
+            val parts = text.trim().replace('−', '-').split('/')
+            return when (parts.size) {
+                1 -> parts[0].replace(',', '.').toDoubleOrNull()
+                2 -> {
+                    val n = parts[0].trim().toDoubleOrNull() ?: return null
+                    val d = parts[1].trim().toDoubleOrNull()?.takeIf { it != 0.0 } ?: return null
+                    n / d
+                }
+                else -> null
+            }
+        }
 
         private fun canShowGraphFor(serializedExpression: String, result: MathResult?): Boolean {
             if (serializedExpression.isBlank() || '\n' in serializedExpression) return false
@@ -607,22 +863,27 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             validationMode: ValidationMode,
             lastAnswer: String? = null,
             encodedDocument: String? = null,
-            targetVariable: String? = null
+            targetVariable: String? = null,
+            userVariables: Map<String, UserVariable> = emptyMap()
         ): EvaluatedPreview {
             val plan: ValidatedPlan = ExpressionValidator.validatePlan(
                 source = expression,
                 mode = validationMode,
                 checkNumericDomain = false,
-                hasAns = lastAnswer != null
+                hasAns = lastAnswer != null,
+                userVariables = userVariables
             )
             if (!plan.validation.canEvaluate) {
                 return EvaluatedPreview(plan.validation, null, "", "", null)
             }
-            val result = evaluatePlan(expression, angleMode, precision, mode, plan, lastAnswer, targetVariable)
+            val result = evaluatePlan(expression, angleMode, precision, mode, plan, lastAnswer, targetVariable, userVariables)
             val finalValidation = when (result) {
                 is MathResult.Failure -> {
-                    val isDomain = listOf("ноль", "не определ", "корень из отриц", "должен быть", "нет предыдущего результата", "не сходится")
-                        .any { result.message.contains(it, ignoreCase = true) }
+                    val isDomain = listOf(
+                        "ноль", "не определ", "не существует", "определён только для чисел больше",
+                        "нет вещественного корня", "вещественного корня", "корень из отриц",
+                        "должен быть", "нет предыдущего результата", "не сходится"
+                    ).any { result.message.contains(it, ignoreCase = true) }
                     plan.validation.copy(
                         status = if (isDomain) ExpressionStatus.DOMAIN_ERROR else ExpressionStatus.INVALID_SYNTAX,
                         message = result.message
@@ -699,7 +960,8 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             mode: CalculatorKeyboardMode,
             plan: ValidatedPlan,
             lastAnswer: String?,
-            targetVariable: String?
+            targetVariable: String?,
+            userVariables: Map<String, UserVariable>
         ): MathResult {
             val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
             if (mode == CalculatorKeyboardMode.ALGEBRA) {
@@ -719,22 +981,33 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 }
                 val tree = plan.expressionTree
                 if (tree != null) {
-                    if (ComplexExpressionEngine.usesComplexSemantics(tree) ||
+                    if (UserVariableManager.usesComplexSemantics(tree, userVariables) ||
                         MatrixExpressionEngine.usesMatrixSemantics(tree) ||
                         VectorEngine.usesVectorSemantics(tree) ||
-                        !ExpressionValidator.containsFreeVariable(tree)
+                        !ExpressionValidator.containsFreeVariable(tree, userVariables)
                     ) {
-                        return LocalMathEngine.evaluateTreeImmediate(tree, NumericRequest(expression, angle, precision, lastAnswer))
+                        return LocalMathEngine.evaluateTreeImmediate(tree, NumericRequest(expression, angle, precision, lastAnswer, userVariables))
                     }
                     return LocalMathEngine.simplifyTreeImmediate(tree)
                 }
-                return LocalMathEngine.evaluateImmediate(NumericRequest(expression, angle, precision, lastAnswer))
+                return LocalMathEngine.evaluateImmediate(NumericRequest(expression, angle, precision, lastAnswer, userVariables))
+            }
+            val assignment = UserVariableManager.parseAssignmentCandidate(expression)
+            if (assignment != null) {
+                val (lhs, rhs) = assignment
+                val scopedVars = userVariables.filterKeys { !it.equals(lhs, ignoreCase = true) }
+                val rhsTree = plan.expressionTree
+                return if (rhsTree != null) {
+                    LocalMathEngine.evaluateTreeImmediate(rhsTree, NumericRequest(rhs, angle, precision, lastAnswer, scopedVars))
+                } else {
+                    LocalMathEngine.evaluateImmediate(NumericRequest(rhs, angle, precision, lastAnswer, scopedVars))
+                }
             }
             val tree = plan.expressionTree
             return if (tree != null) {
-                LocalMathEngine.evaluateTreeImmediate(tree, NumericRequest(expression, angle, precision, lastAnswer))
+                LocalMathEngine.evaluateTreeImmediate(tree, NumericRequest(expression, angle, precision, lastAnswer, userVariables))
             } else {
-                LocalMathEngine.evaluateImmediate(NumericRequest(expression, angle, precision, lastAnswer))
+                LocalMathEngine.evaluateImmediate(NumericRequest(expression, angle, precision, lastAnswer, userVariables))
             }
         }
 
@@ -764,7 +1037,33 @@ private fun MathResult.toCalculationRecord(
         calculationType,
         encodedDocument
     )
-    is MathResult.ApproximateScalar -> CalculationRecord(expression, formatted, null, angleMode, calculationType, encodedDocument)
+    is MathResult.ApproximateScalar -> {
+        val exact = exactDisplay
+        if (exact != null) {
+            val decText = MathDisplayFormatter.format(
+                if (isExactDecimal) formatted else "≈ $formatted",
+                decimalSeparator
+            )
+            val normExact = MathDisplayFormatter.format(exact, decimalSeparator)
+            CalculationRecord(
+                expression,
+                exact,
+                if (decText == normExact) null else decText,
+                angleMode,
+                calculationType,
+                encodedDocument
+            )
+        } else {
+            CalculationRecord(
+                expression,
+                formatApproximateScalarDisplay(this),
+                null,
+                angleMode,
+                calculationType,
+                encodedDocument
+            )
+        }
+    }
     is MathResult.Expression -> CalculationRecord(expression, display, null, angleMode, calculationType, encodedDocument)
     is MathResult.Equation -> {
         val details = listOfNotNull(
@@ -834,7 +1133,7 @@ private fun List<List<String>>.formatMatrixText(decimalSeparator: Char): String 
 
 private fun MathResult.primaryDisplay(): String? = when (this) {
     is MathResult.ExactScalar -> value
-    is MathResult.ApproximateScalar -> formatted
+    is MathResult.ApproximateScalar -> exactDisplay ?: formatApproximateScalarDisplay(this)
     is MathResult.Expression -> display
     is MathResult.Equation -> summary
     is MathResult.Inequality -> summary
@@ -848,6 +1147,14 @@ private fun MathResult.primaryDisplay(): String? = when (this) {
 
 private fun MathResult.secondaryDisplay(decimalSeparator: Char, precision: Int): String? = when (this) {
     is MathResult.ExactScalar -> RationalDisplay.cleanDecimalFor(value, decimalSeparator, precision)
+    is MathResult.ApproximateScalar -> exactDisplay?.let { exact ->
+        val dec = if (isExactDecimal) formatted else "≈ $formatted"
+        if (MathDisplayFormatter.format(dec, decimalSeparator) == MathDisplayFormatter.format(exact, decimalSeparator)) {
+            null
+        } else {
+            MathDisplayFormatter.format(dec, decimalSeparator)
+        }
+    }
     is MathResult.Equation -> listOfNotNull(
         normalizedEquation?.let { "Нормальная форма: $it" },
         discriminant?.let { "D = $it" },
@@ -860,6 +1167,16 @@ private fun MathResult.secondaryDisplay(decimalSeparator: Char, precision: Int):
     is MathResult.Matrix -> decimalRows?.formatMatrixText(decimalSeparator)
     is MathResult.Vector -> "(${decimalComponents.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
     else -> null
+}
+
+private fun formatApproximateScalarDisplay(approx: MathResult.ApproximateScalar): String {
+    if (approx.formatted == "0") return "0"
+    val parsed = approx.formatted.replace(',', '.').toBigDecimalOrNull()?.toDouble()
+    val fracDigits = approx.formatted.substringAfter('.', "").length
+    val isExactDecimal = parsed != null &&
+        kotlin.math.abs(approx.value - parsed) <= 1e-13 &&
+        fracDigits < approx.precision.coerceAtMost(8)
+    return if (isExactDecimal) approx.formatted else "≈ ${approx.formatted}"
 }
 
 private fun MathResult.userMessage(): String = when (this) {

@@ -3,5 +3,12 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:colorAccent">#4169C8</item>
+        <item name="android:windowBackground">#F4F6FA</item>
+    </style>
+
+    <style name="Theme.MathFlow.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F4F6FA</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.MathFlow</item>
     </style>
 </resources>

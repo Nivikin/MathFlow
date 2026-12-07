@@ -38,14 +38,16 @@ object ExpressionValidator {
         source: String,
         mode: ValidationMode = ValidationMode.NUMERIC,
         checkNumericDomain: Boolean = true,
-        hasAns: Boolean = true
-    ): ExpressionValidation = validatePlan(source, mode, checkNumericDomain, hasAns).validation
+        hasAns: Boolean = true,
+        userVariables: Map<String, UserVariable> = emptyMap()
+    ): ExpressionValidation = validatePlan(source, mode, checkNumericDomain, hasAns, userVariables).validation
 
     fun validatePlan(
         source: String,
         mode: ValidationMode = ValidationMode.NUMERIC,
         checkNumericDomain: Boolean = true,
-        hasAns: Boolean = true
+        hasAns: Boolean = true,
+        userVariables: Map<String, UserVariable> = emptyMap()
     ): ValidatedPlan {
         val text = source.trim()
         if (text.isEmpty()) return ValidatedPlan(ExpressionValidation(ExpressionStatus.EMPTY))
@@ -123,7 +125,7 @@ object ExpressionValidator {
             } catch (error: UnsupportedOperation) {
                 ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, error.message ?: "Эта операция пока не поддерживается"))
             } catch (error: DivisionByZero) {
-                ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "Деление на ноль"))
+                ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "На ноль делить нельзя"))
             } catch (error: MathEngineError) {
                 ValidatedPlan(ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, error.message ?: "Проверьте неравенство"))
             }
@@ -132,6 +134,26 @@ object ExpressionValidator {
         return try {
             if (equalCount == 1) {
                 if (mode == ValidationMode.NUMERIC) {
+                    val assignment = UserVariableManager.parseAssignmentCandidate(text)
+                    if (assignment != null) {
+                        val (assignVar, rhsText) = assignment
+                        val rhsPlan = validatePlan(
+                            source = rhsText,
+                            mode = ValidationMode.NUMERIC,
+                            checkNumericDomain = false,
+                            hasAns = hasAns,
+                            userVariables = userVariables.filterKeys { !it.equals(assignVar, ignoreCase = true) }
+                        )
+                        if (rhsPlan.validation.canEvaluate) {
+                            return ValidatedPlan(
+                                validation = ExpressionValidation(ExpressionStatus.VALID_EXPRESSION),
+                                expressionTree = rhsPlan.expressionTree
+                            )
+                        }
+                        if (rhsPlan.validation.status == ExpressionStatus.INCOMPLETE) {
+                            return ValidatedPlan(rhsPlan.validation)
+                        }
+                    }
                     return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Переключитесь в режим «Алгебра»"))
                 }
                 val parsed = EquationParser.parse(text)
@@ -167,11 +189,11 @@ object ExpressionValidator {
                     ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Эта операция пока не поддерживается"))
                 }
             } else {
-                val tree = ExpressionParser(text).parse()
+                val tree = ExpressionParser(text, userVariables.keys).parse()
                 val functionIssue = functionSupportIssue(tree, mode)
                 if (functionIssue != null) return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, functionIssue))
                 if (mode == ValidationMode.NUMERIC) {
-                    val identifier = firstVariable(tree, boundVars = emptySet())
+                    val identifier = firstVariable(tree, boundVars = emptySet(), userVariables = userVariables)
                     if (identifier != null) {
                         return ValidatedPlan(
                             ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Переменная «$identifier» доступна в режиме «Алгебра»")
@@ -185,14 +207,14 @@ object ExpressionValidator {
                     if (!checkNumericDomain) {
                         return ValidatedPlan(ExpressionValidation(ExpressionStatus.VALID_EXPRESSION), expressionTree = tree)
                     }
-                    if (ComplexExpressionEngine.usesComplexSemantics(tree) ||
+                    if (UserVariableManager.usesComplexSemantics(tree, userVariables) ||
                         MatrixExpressionEngine.usesMatrixSemantics(tree) ||
                         VectorEngine.usesVectorSemantics(tree) ||
                         isCalculusCallTree(tree)
                     ) {
                         return ValidatedPlan(ExpressionValidation(ExpressionStatus.VALID_EXPRESSION), expressionTree = tree)
                     }
-                    when (val result = NumericExpressionEngine.evaluateTree(tree, NumericRequest(text))) {
+                    when (val result = NumericExpressionEngine.evaluateTree(tree, NumericRequest(text, variables = userVariables))) {
                         is MathResult.Failure -> {
                             val validation = if (isDomainFailure(result.message)) {
                                 ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, result.message)
@@ -210,7 +232,7 @@ object ExpressionValidator {
         } catch (error: UnsupportedOperation) {
             ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, error.message ?: "Эта операция пока не поддерживается"))
         } catch (error: DivisionByZero) {
-            ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "Деление на ноль"))
+            ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "На ноль делить нельзя"))
         } catch (error: MathEngineError) {
             val validation = if (isIncompleteError(text, error)) ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод")
             else ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "Проверьте оператор")
@@ -246,32 +268,52 @@ object ExpressionValidator {
         }
     }
 
-    fun containsFreeVariable(node: ExpressionNode): Boolean = firstVariable(node) != null
+    fun containsFreeVariable(node: ExpressionNode, userVariables: Map<String, UserVariable> = emptyMap()): Boolean =
+        firstVariable(node, boundVars = emptySet(), userVariables = userVariables) != null
 
-    private fun firstVariable(node: ExpressionNode, boundVars: Set<String> = emptySet()): String? = when (node) {
+    private fun firstVariable(
+        node: ExpressionNode,
+        boundVars: Set<String> = emptySet(),
+        userVariables: Map<String, UserVariable> = emptyMap()
+    ): String? {
+        return when (node) {
         is Constant -> node.name.takeUnless {
             FunctionRegistry.isConstant(it) ||
                 PhysicalConstants.isPhysicalConstant(it) ||
+                UserVariableManager.containsVariable(userVariables, it) ||
                 it.lowercase() in boundVars
         }
-        is UnaryExpression -> firstVariable(node.operand, boundVars)
-        is PostfixExpression -> firstVariable(node.operand, boundVars)
-        is BinaryExpression -> firstVariable(node.left, boundVars) ?: firstVariable(node.right, boundVars)
+        is UnaryExpression -> firstVariable(node.operand, boundVars, userVariables)
+        is PostfixExpression -> firstVariable(node.operand, boundVars, userVariables)
+        is BinaryExpression -> firstVariable(node.left, boundVars, userVariables) ?: firstVariable(node.right, boundVars, userVariables)
         is FunctionCall -> {
-            if (node.name in setOf("diff", "int", "defint", "limit") && node.arguments.size >= 2) {
+            if (node.name in CALCULUS_CALL_NAMES && node.arguments.size >= 2) {
                 val varArg = unwrapGroupNode(node.arguments[1]) as? Constant
                 val nextBound = if (varArg != null && !FunctionRegistry.isConstant(varArg.name)) {
                     boundVars + varArg.name.lowercase()
                 } else boundVars
-                firstVariable(node.arguments[0], nextBound) ?: node.arguments.drop(2).firstNotNullOfOrNull {
-                    firstVariable(it, boundVars)
+                val bodyBound = firstVariable(node.arguments[0], nextBound, userVariables)
+                if (bodyBound != null) return bodyBound
+                node.arguments.drop(2).withIndex().firstNotNullOfOrNull { (idx, arg) ->
+                    val argIndex = idx + 2
+                    if (node.name == "limit" && argIndex == 3 && isLimitDirectionToken(arg)) {
+                        null
+                    } else {
+                        firstVariable(arg, boundVars, userVariables)
+                    }
                 }
             } else {
-                node.arguments.firstNotNullOfOrNull { firstVariable(it, boundVars) }
+                node.arguments.firstNotNullOfOrNull { firstVariable(it, boundVars, userVariables) }
             }
         }
-        is GroupExpression -> firstVariable(node.expression, boundVars)
+        is GroupExpression -> firstVariable(node.expression, boundVars, userVariables)
         else -> null
+        }
+    }
+
+    private fun isLimitDirectionToken(node: ExpressionNode): Boolean {
+        val u = unwrapGroupNode(node) as? Constant ?: return false
+        return u.name.lowercase() in setOf("left", "right", "both")
     }
 
     private fun unwrapGroupNode(node: ExpressionNode): ExpressionNode =
@@ -279,8 +321,10 @@ object ExpressionValidator {
 
     private fun isCalculusCallTree(node: ExpressionNode): Boolean {
         val unwrapped = unwrapGroupNode(node)
-        return unwrapped is FunctionCall && unwrapped.name in setOf("diff", "int", "defint", "limit")
+        return unwrapped is FunctionCall && unwrapped.name in CALCULUS_CALL_NAMES
     }
+
+    private val CALCULUS_CALL_NAMES = setOf("diff", "diffn", "int", "defint", "limit", "sum", "prod")
 
     private fun containsAns(node: ExpressionNode): Boolean = when (node) {
         is Constant -> node.name.equals("ans", ignoreCase = true)
@@ -302,7 +346,7 @@ object ExpressionValidator {
         else -> emptySet()
     }
 
-    private fun parenthesisBalance(text: String): Int {
+    internal fun parenthesisBalance(text: String): Int {
         var balance = 0
         var bracketBalance = 0
         for (char in text) when (char) {
@@ -312,6 +356,29 @@ object ExpressionValidator {
             ']' -> if (--bracketBalance < 0) return -1
         }
         return balance + bracketBalance
+    }
+
+    fun autoCloseParentheses(source: String): String {
+        val trimmed = source.trim()
+        if (trimmed.isEmpty()) return source
+        val openStack = ArrayDeque<Char>()
+        for (char in trimmed) {
+            when (char) {
+                '(', '（' -> openStack.addLast(')')
+                '[' -> openStack.addLast(']')
+                ')', '）' -> {
+                    if (openStack.lastOrNull() == ')') openStack.removeLast() else return source
+                }
+                ']' -> {
+                    if (openStack.lastOrNull() == ']') openStack.removeLast() else return source
+                }
+            }
+        }
+        if (openStack.isEmpty()) return source
+        return buildString(trimmed.length + openStack.size) {
+            append(trimmed)
+            while (openStack.isNotEmpty()) append(openStack.removeLast())
+        }
     }
 
     private fun hasTopLevelSeparator(text: String): Boolean {
@@ -325,7 +392,9 @@ object ExpressionValidator {
     }
 
     private fun isDomainFailure(message: String): Boolean = listOf(
-        "деление на ноль", "не определён", "не определена", "должен быть больше", "должен быть от",
+        "деление на ноль", "на ноль делить", "не определён", "не определена", "не определено",
+        "не существует", "определён только для чисел больше", "нет вещественного корня",
+        "должен быть больше", "должен быть от", "не сходится",
         "корень из отрицательного", "факториал определён только", "дробная степень отрицательного",
         "вырождена", "несовместимые размеры", "квадратной матрицы", "3d-векторов",
         "нулевого вектора", "размерности векторов", "не может быть пустой"

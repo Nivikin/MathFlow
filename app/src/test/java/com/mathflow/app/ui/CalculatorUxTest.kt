@@ -7,6 +7,7 @@ import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.MathResult
 import com.mathflow.app.engine.NumericRequest
 import com.mathflow.app.engine.RationalDisplay
+import com.mathflow.app.engine.ValidationMode
 import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathFieldSerializer
 import kotlinx.coroutines.runBlocking
@@ -28,11 +29,11 @@ class CalculatorUxTest {
 
         val eval = vm.evaluated
         assertEquals("6565/57", eval.primary)
-        assertEquals("115,1754386", eval.secondary)
+        assertEquals("≈ 115,1754386", eval.secondary)
 
         val activeDisplay = if (vm.showDecimalPrimary && eval.secondary.isNotBlank()) eval.secondary else eval.primary
-        assertEquals("115,1754386", activeDisplay)
-        assertEquals("115,1754386", MathDisplayFormatter.format(activeDisplay, ','))
+        assertEquals("≈ 115,1754386", activeDisplay)
+        assertEquals("≈ 115,1754386", MathDisplayFormatter.format(activeDisplay, ','))
 
         val chips = CalculatorViewModel.buildAlternativeChips(
             result = eval.result,
@@ -45,7 +46,7 @@ class CalculatorUxTest {
         assertTrue(chips.any { it.label == "6565/57" && it.togglesFormat && !it.preferDecimal })
         assertTrue(chips.any { it.label == "115 10/57" })
         assertFalse(chips.any { '%' in it.label })
-        assertFalse(chips.any { it.label == "115,1754386" })
+        assertFalse(chips.any { it.label == "≈ 115,1754386" })
 
         vm.selectDecimalFormat(false)
         assertFalse(vm.showDecimalPrimary)
@@ -57,7 +58,7 @@ class CalculatorUxTest {
             decimalSeparator = ',',
             activePrimaryDisplay = eval.primary
         )
-        assertTrue(afterToggleChips.any { it.label == "115,1754386" && it.togglesFormat && it.preferDecimal })
+        assertTrue(afterToggleChips.any { it.label == "≈ 115,1754386" && it.togglesFormat && it.preferDecimal })
         assertFalse(afterToggleChips.any { it.label == "6565/57" })
     }
 
@@ -162,11 +163,34 @@ class CalculatorUxTest {
     }
 
     @Test
-    fun cleanDecimalAndMixedFractionFormattingHaveNoApproximationGlyphs() {
-        assertEquals("115.175439", RationalDisplay.cleanDecimalFor("6565/57", '.', 6))
+    fun cleanDecimalAndMixedFractionFormattingPreserveApproximationWithoutEllipsis() {
+        assertEquals("≈ 115.175439", RationalDisplay.cleanDecimalFor("6565/57", '.', 6))
+        assertEquals("0,(3)", RationalDisplay.decimalFor("1/3", ',', 6))
+        assertEquals("1,75", RationalDisplay.decimalFor("7/4", ',', 6))
         assertNull(RationalDisplay.cleanDecimalFor("10/2", ',', 6))
         assertEquals("115 10/57", RationalDisplay.mixedFractionFor("6565/57"))
         assertNull(RationalDisplay.mixedFractionFor("3/5"))
+
+        val sqrtPreview = CalculatorViewModel.validateAndEvaluate(
+            expression = "√(2)",
+            angleMode = "DEG",
+            precision = 6,
+            decimalSeparator = ',',
+            mode = CalculatorKeyboardMode.BASIC,
+            validationMode = ValidationMode.NUMERIC
+        )
+        assertTrue(sqrtPreview.primary.startsWith("≈ "), "Irrational sqrt(2) should display with ≈, got '${sqrtPreview.primary}'")
+
+        val ansPeriodic = CalculatorViewModel.validateAndEvaluate(
+            expression = "Ans×3",
+            angleMode = "DEG",
+            precision = 8,
+            decimalSeparator = ',',
+            mode = CalculatorKeyboardMode.BASIC,
+            validationMode = ValidationMode.NUMERIC,
+            lastAnswer = "0,(3)"
+        )
+        assertEquals("1", ansPeriodic.primary)
     }
 
     @Test

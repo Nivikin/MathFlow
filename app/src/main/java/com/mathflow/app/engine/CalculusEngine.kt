@@ -8,7 +8,13 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 object CalculusEngine {
+    const val MAX_SERIES_TERMS = 10_000
     private val zeroRange = SourceRange(0, 0)
+    private val MIN_LONG_BIG = BigInteger.valueOf(Long.MIN_VALUE)
+    private val MAX_LONG_BIG = BigInteger.valueOf(Long.MAX_VALUE)
+
+    private fun BigInteger.toExactLongOrNull(): Long? =
+        if (this in MIN_LONG_BIG..MAX_LONG_BIG) toLong() else null
 
     // 7-point Gauss and 15-point Kronrod nodes/weights on [-1, 1]
     private val K15_NODES = doubleArrayOf(
@@ -30,16 +36,26 @@ object CalculusEngine {
         0.0, 0.1294849661688697, 0.0
     )
 
-    fun evaluateCalculusCall(call: FunctionCall, angleMode: AngleMode = AngleMode.RAD): MathResult = try {
+    fun evaluateCalculusCall(
+        call: FunctionCall,
+        angleMode: AngleMode = AngleMode.RAD,
+        budget: CalculationBudget = CalculationBudgetScope.current()
+    ): MathResult = try {
+        budget.check()
         when (call.name) {
             "diff" -> solveDerivative(call)
+            "diffn" -> solveNthDerivative(call, budget)
             "int" -> solveIndefiniteIntegral(call)
-            "defint" -> solveDefiniteIntegral(call)
-            "limit" -> solveLimit(call)
+            "defint" -> solveDefiniteIntegral(call, budget)
+            "limit" -> solveLimit(call, budget)
+            "sum" -> solveSeries(call, isProduct = false, angleMode = angleMode, budget = budget)
+            "prod" -> solveSeries(call, isProduct = true, angleMode = angleMode, budget = budget)
             else -> MathResult.Unsupported("Операция «${call.name}» не поддерживается")
         }
     } catch (error: MathEngineError) {
         MathResult.Failure(error.message ?: "Ошибка вычисления", error.sourceRange?.start, error.sourceRange)
+    } catch (cancelled: CalculationCancelledException) {
+        MathResult.Failure(cancelled.message ?: "Слишком сложное выражение", call.sourceRange.start, call.sourceRange)
     }
 
     fun diffAst(node: ExpressionNode, varName: String): ExpressionNode =
@@ -57,11 +73,22 @@ object CalculusEngine {
         val exprNode = call.arguments[0]
         val varName = extractVarName(call.arguments[1])
             ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val exprText = renderClean(exprNode)
         val derivAst = diffAst(exprNode, varName)
         val derivText = renderClean(derivAst)
 
+        fun buildDiffSteps(finalDisplay: String, pointText: String? = null): List<SolutionStep> = buildList {
+            add(SolutionStep("Исходная функция", "f($varName) = $exprText"))
+            add(detectDiffRuleStep(exprNode, varName, derivText))
+            add(SolutionStep("Производная", "f'($varName) = $derivText"))
+            if (pointText != null) {
+                add(SolutionStep("Подстановка точки", "f'($pointText) = $finalDisplay"))
+            }
+        }
+
         if (call.arguments.size == 3) {
             val pointNode = call.arguments[2]
+            val pointText = renderClean(pointNode)
             val substituted = substituteVar(derivAst, varName, pointNode)
             val evaluated = NumericExpressionEngine.evaluateTree(substituted, NumericRequest(renderClean(substituted), AngleMode.RAD))
             val pointHint = when (evaluated) {
@@ -73,9 +100,10 @@ object CalculusEngine {
                 return MathResult.CalculusResult(
                     operation = "diff",
                     display = pointHint,
-                    sourceFunction = renderClean(exprNode),
+                    sourceFunction = exprText,
                     derivativeFunction = derivText,
-                    approximateValue = derivText
+                    approximateValue = derivText,
+                    steps = buildDiffSteps(pointHint, pointText)
                 )
             }
         }
@@ -87,15 +115,17 @@ object CalculusEngine {
                 is MathResult.ExactScalar -> return MathResult.CalculusResult(
                     operation = "diff",
                     display = evaluated.value,
-                    sourceFunction = renderClean(exprNode),
-                    derivativeFunction = evaluated.value
+                    sourceFunction = exprText,
+                    derivativeFunction = evaluated.value,
+                    steps = buildDiffSteps(evaluated.value)
                 )
                 is MathResult.ApproximateScalar -> return MathResult.CalculusResult(
                     operation = "diff",
                     display = derivText,
-                    sourceFunction = renderClean(exprNode),
+                    sourceFunction = exprText,
                     derivativeFunction = derivText,
-                    approximateValue = evaluated.formatted
+                    approximateValue = evaluated.formatted,
+                    steps = buildDiffSteps(derivText)
                 )
                 else -> Unit
             }
@@ -104,9 +134,271 @@ object CalculusEngine {
         return MathResult.CalculusResult(
             operation = "diff",
             display = derivText,
-            sourceFunction = renderClean(exprNode),
-            derivativeFunction = derivText
+            sourceFunction = exprText,
+            derivativeFunction = derivText,
+            steps = buildDiffSteps(derivText)
         )
+    }
+
+    private fun solveNthDerivative(call: FunctionCall, budget: CalculationBudget): MathResult {
+        if (call.arguments.size !in 3..4) {
+            return MathResult.Failure("diffn принимает 3 или 4 аргумента", call.sourceRange.start, call.sourceRange)
+        }
+        val exprNode = call.arguments[0]
+        val varName = extractVarName(call.arguments[1])
+            ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val orderVal = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], AngleMode.RAD, budget = budget)
+        val orderRat = (orderVal as? NumericValue.Exact)?.value
+        if (orderRat == null || !orderRat.isInteger()) {
+            return MathResult.Failure("Порядок производной должен быть целым числом от 1 до 5", call.arguments[2].sourceRange.start, call.arguments[2].sourceRange)
+        }
+        val orderLong = orderRat.numerator.toExactLongOrNull() ?: -1L
+        if (orderLong !in 1L..5L) {
+            return MathResult.Unsupported("Поддерживаются производные порядка от 1 до 5")
+        }
+        val order = orderLong.toInt()
+        if (order == 1 && call.arguments.size == 3) {
+            return solveDerivative(FunctionCall("diff", listOf(exprNode, call.arguments[1]), call.sourceRange))
+        }
+        val exprText = renderClean(exprNode)
+        val steps = mutableListOf(SolutionStep("Исходная функция", "f($varName) = $exprText"))
+        var current = unwrap(exprNode)
+        for (stepIdx in 1..order) {
+            budget.check()
+            current = diffAst(current, varName)
+            if (astNodeCount(current) > 750) {
+                return MathResult.Unsupported("Выражение для ${stepIdx}-й производной слишком сложное")
+            }
+            steps += SolutionStep("${stepIdx}-я производная", "${derivativeLabel(varName, stepIdx)} = ${renderClean(current)}")
+        }
+        val derivText = renderClean(current)
+        if (call.arguments.size == 4) {
+            val pointNode = call.arguments[3]
+            val pointText = renderClean(pointNode)
+            val substituted = substituteVar(current, varName, pointNode)
+            val evaluated = NumericExpressionEngine.evaluateTree(substituted, NumericRequest(renderClean(substituted), AngleMode.RAD), budget)
+            val pointHint = when (evaluated) {
+                is MathResult.ExactScalar -> evaluated.value
+                is MathResult.ApproximateScalar -> evaluated.formatted
+                else -> null
+            }
+            if (pointHint != null) {
+                steps += SolutionStep("Значение в точке $pointText", "${derivativeLabel(pointText, order)} = $pointHint")
+                return MathResult.CalculusResult(
+                    operation = "diff",
+                    display = pointHint,
+                    sourceFunction = exprText,
+                    derivativeFunction = derivText,
+                    approximateValue = derivText,
+                    steps = steps
+                )
+            }
+        }
+        if (!containsVariable(current, varName) && !containsUnknownVars(current)) {
+            val evaluated = NumericExpressionEngine.evaluateTree(current, NumericRequest(derivText, AngleMode.RAD), budget)
+            when (evaluated) {
+                is MathResult.ExactScalar -> return MathResult.CalculusResult(
+                    operation = "diff",
+                    display = evaluated.value,
+                    sourceFunction = exprText,
+                    derivativeFunction = evaluated.value,
+                    steps = steps
+                )
+                is MathResult.ApproximateScalar -> return MathResult.CalculusResult(
+                    operation = "diff",
+                    display = derivText,
+                    sourceFunction = exprText,
+                    derivativeFunction = derivText,
+                    approximateValue = evaluated.formatted,
+                    steps = steps
+                )
+                else -> Unit
+            }
+        }
+        return MathResult.CalculusResult(
+            operation = "diff",
+            display = derivText,
+            sourceFunction = exprText,
+            derivativeFunction = derivText,
+            steps = steps
+        )
+    }
+
+    private fun derivativeLabel(varText: String, order: Int): String = when (order) {
+        1 -> "f'($varText)"
+        2 -> "f''($varText)"
+        3 -> "f'''($varText)"
+        4 -> "f⁽⁴⁾($varText)"
+        5 -> "f⁽⁵⁾($varText)"
+        else -> "f⁽$order⁾($varText)"
+    }
+
+    private fun astNodeCount(node: ExpressionNode): Int = when (node) {
+        is GroupExpression -> 1 + astNodeCount(node.expression)
+        is UnaryExpression -> 1 + astNodeCount(node.operand)
+        is PostfixExpression -> 1 + astNodeCount(node.operand)
+        is BinaryExpression -> 1 + astNodeCount(node.left) + astNodeCount(node.right)
+        is FunctionCall -> 1 + node.arguments.sumOf(::astNodeCount)
+        else -> 1
+    }
+
+    private fun solveSeries(
+        call: FunctionCall,
+        isProduct: Boolean,
+        angleMode: AngleMode,
+        budget: CalculationBudget
+    ): MathResult {
+        if (call.arguments.size != 4) {
+            return MathResult.Failure("${call.name} принимает 4 аргумента", call.sourceRange.start, call.sourceRange)
+        }
+        val exprNode = call.arguments[0]
+        val varName = extractVarName(call.arguments[1])
+            ?: return MathResult.Failure("Укажите переменную индексации", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val loVal = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], angleMode, budget = budget)
+        val hiVal = NumericExpressionEngine.evaluateTreeValue(call.arguments[3], angleMode, budget = budget)
+        val loRat = (loVal as? NumericValue.Exact)?.value
+        val hiRat = (hiVal as? NumericValue.Exact)?.value
+        if (loRat == null || hiRat == null || !loRat.isInteger() || !hiRat.isInteger()) {
+            return MathResult.Failure("Границы диапазона должны быть целыми числами", call.sourceRange.start, call.sourceRange)
+        }
+        val lo = loRat.numerator.toExactLongOrNull()
+            ?: return MathResult.Unsupported("Слишком большая нижняя граница")
+        val hi = hiRat.numerator.toExactLongOrNull()
+            ?: return MathResult.Unsupported("Слишком большая верхняя граница")
+        val sym = if (isProduct) "∏" else "∑"
+        val header = SolutionStep(
+            if (isProduct) "Произведение" else "Сумма ряда",
+            "$sym($varName = $lo..$hi) ${renderClean(exprNode)}"
+        )
+        if (lo > hi) {
+            val emptyAns = if (isProduct) "1" else "0"
+            return MathResult.ExactScalar(emptyAns, steps = listOf(header, SolutionStep("Пустой диапазон ($lo > $hi)", emptyAns)))
+        }
+        val count = hi - lo + 1L
+        if (count > MAX_SERIES_TERMS) {
+            return MathResult.Unsupported("Максимум $MAX_SERIES_TERMS шагов в ряду (задано $count)")
+        }
+        val value = try {
+            evaluateSeriesNumeric(call, angleMode, budget, emptyMap()) { sub, subBounds ->
+                NumericExpressionEngine.evaluateTreeValue(sub, angleMode, budget = budget, boundValues = subBounds)
+            }
+        } catch (err: NumericOverflow) {
+            return MathResult.Failure(err.message ?: "Число превышает допустимый размер", call.sourceRange.start, call.sourceRange)
+        }
+        return when (value) {
+            is NumericValue.Exact -> {
+                val txt = value.value.toString()
+                MathResult.ExactScalar(txt, steps = listOf(header, SolutionStep("Вычислено $count шагов", txt.replace('-', '−'))))
+            }
+            is NumericValue.Approximate -> {
+                val fmt = NumericExpressionEngine.formatApproximation(value.value, 8)
+                MathResult.ApproximateScalar(
+                    value.value,
+                    fmt,
+                    8,
+                    steps = listOf(header, SolutionStep("Вычислено $count шагов", "≈ ${fmt.replace('-', '−')}"))
+                )
+            }
+        }
+    }
+
+    internal fun evaluateSeriesNumeric(
+        call: FunctionCall,
+        angleMode: AngleMode,
+        budget: CalculationBudget,
+        parentBounds: Map<String, NumericValue>,
+        evalSub: (ExpressionNode, Map<String, NumericValue>) -> NumericValue
+    ): NumericValue {
+        if (call.arguments.size != 4) {
+            throw DomainError("${call.name} принимает 4 аргумента", call.sourceRange)
+        }
+        val isProduct = call.name == "prod"
+        val exprNode = call.arguments[0]
+        val varName = extractVarName(call.arguments[1])
+            ?: throw DomainError("Укажите переменную индексации", call.arguments[1].sourceRange)
+        val loVal = evalSub(call.arguments[2], parentBounds)
+        val hiVal = evalSub(call.arguments[3], parentBounds)
+        val loRat = (loVal as? NumericValue.Exact)?.value
+        val hiRat = (hiVal as? NumericValue.Exact)?.value
+        if (loRat == null || hiRat == null || !loRat.isInteger() || !hiRat.isInteger()) {
+            throw DomainError("Границы диапазона должны быть целыми числами", call.sourceRange)
+        }
+        val lo = loRat.numerator.toExactLongOrNull()
+            ?: throw NumericOverflow("Нижняя граница слишком велика", call.sourceRange)
+        val hi = hiRat.numerator.toExactLongOrNull()
+            ?: throw NumericOverflow("Верхняя граница слишком велика", call.sourceRange)
+        if (lo > hi) {
+            return NumericValue.Exact(if (isProduct) Rational.ONE else Rational.ZERO)
+        }
+        val count = hi - lo + 1L
+        if (count > MAX_SERIES_TERMS) {
+            throw UnsupportedOperation("Максимум $MAX_SERIES_TERMS шагов в ряду", call.sourceRange)
+        }
+        var exactAcc: Rational? = if (isProduct) Rational.ONE else Rational.ZERO
+        var doubleAcc = if (isProduct) 1.0 else 0.0
+        for (k in lo..hi) {
+            budget.check()
+            val iterBounds = parentBounds + (varName to NumericValue.Exact(Rational.of(k)))
+            val term = evalSub(exprNode, iterBounds)
+            if (exactAcc != null && term is NumericValue.Exact) {
+                try {
+                    val nextExact = if (isProduct) exactAcc * term.value else exactAcc + term.value
+                    if (nextExact.numerator.abs().bitLength() > Rational.MAX_COMPONENT_BITS ||
+                        nextExact.denominator.bitLength() > Rational.MAX_COMPONENT_BITS
+                    ) {
+                        throw NumericOverflow("Превышено ограничение точности Rational (${Rational.MAX_COMPONENT_BITS} бит)", call.sourceRange)
+                    }
+                    exactAcc = nextExact
+                    if (isProduct && exactAcc == Rational.ZERO) {
+                        doubleAcc = 0.0
+                    }
+                } catch (err: IllegalStateException) {
+                    throw NumericOverflow("Превышено ограничение точности Rational (${Rational.MAX_COMPONENT_BITS} бит)", call.sourceRange)
+                }
+            } else {
+                val base = exactAcc?.let { asDouble(NumericValue.Exact(it)) } ?: doubleAcc
+                exactAcc = null
+                val termD = asDouble(term)
+                doubleAcc = if (isProduct) base * termD else base + termD
+                if (!doubleAcc.isFinite()) {
+                    throw NumericOverflow("Переполнение при вычислении ряда", call.sourceRange)
+                }
+            }
+        }
+        return if (exactAcc != null) NumericValue.Exact(exactAcc) else NumericValue.Approximate(doubleAcc)
+    }
+
+    private fun detectDiffRuleStep(node: ExpressionNode, v: String, derivText: String): SolutionStep {
+        val u = unwrap(node)
+        val poly = runCatching { Polynomial.fromAst(u) }.getOrNull()
+        if (poly != null && (poly.variables - v).isEmpty()) {
+            return SolutionStep("Правило степени", "(${v}ⁿ)' = n·${v}ⁿ⁻¹")
+        }
+        return when (u) {
+            is BinaryExpression -> when (u.operator) {
+                BinaryOperator.MULTIPLY -> if (containsVariable(u.left, v) && containsVariable(u.right, v)) {
+                    SolutionStep("Производная произведения", "(u·w)' = u'·w + u·w'")
+                } else SolutionStep("Постоянный множитель", "(c·f)' = c·f'")
+                BinaryOperator.DIVIDE -> if (containsVariable(u.right, v)) {
+                    SolutionStep("Производная частного", "(u/w)' = (u'·w − u·w') / w²")
+                } else SolutionStep("Линейность", "(u/c)' = u'/c")
+                BinaryOperator.POWER -> SolutionStep("Степенное правило", "(uⁿ)' = n·uⁿ⁻¹·u'")
+                BinaryOperator.ADD, BinaryOperator.SUBTRACT -> SolutionStep("Линейность", "(u ± w)' = u' ± w'")
+            }
+            is UnaryExpression -> when (u.operator) {
+                UnaryOperator.SQUARE_ROOT -> SolutionStep("Производная корня", "(√u)' = u' / (2√u)")
+                else -> SolutionStep("Дифференцирование", "f'($v) = $derivText")
+            }
+            is FunctionCall -> {
+                val arg = u.arguments.lastOrNull()
+                if (arg != null && unwrap(arg) !is Constant) {
+                    SolutionStep("Цепное правило", "(f(g($v)))' = f'(g($v))·g'($v)")
+                } else {
+                    SolutionStep("Табличная производная", "(${u.name}($v))' = $derivText")
+                }
+            }
+            else -> SolutionStep("Дифференцирование", "f'($v) = $derivText")
+        }
     }
 
     private fun solveIndefiniteIntegral(call: FunctionCall): MathResult {
@@ -116,44 +408,70 @@ object CalculusEngine {
         val exprNode = call.arguments[0]
         val varName = extractVarName(call.arguments[1])
             ?: return MathResult.Failure("Укажите переменную интегрирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val exprText = renderClean(exprNode)
         val anti = integrateAst(exprNode, varName)
             ?: return MathResult.Unsupported("Элементарная первообразная в закрытом виде не найдена")
-        val antiText = "${renderClean(anti)} + C"
+        val antiCore = renderClean(anti)
+        val antiText = "$antiCore + C"
         return MathResult.CalculusResult(
             operation = "int",
             display = antiText,
-            sourceFunction = renderClean(exprNode)
+            sourceFunction = exprText,
+            steps = listOf(
+                SolutionStep("Неопределённый интеграл", "∫($exprText) d$varName"),
+                SolutionStep("Первообразная", "F($varName) = $antiCore"),
+                SolutionStep("Ответ", "F($varName) + C = $antiText")
+            )
         )
     }
 
-    private fun solveDefiniteIntegral(call: FunctionCall): MathResult {
+    private fun solveDefiniteIntegral(call: FunctionCall, budget: CalculationBudget = CalculationBudgetScope.current()): MathResult {
         if (call.arguments.size != 4) {
             return MathResult.Failure("Определённый интеграл требует 4 аргумента", call.sourceRange.start, call.sourceRange)
         }
         val exprNode = call.arguments[0]
         val varName = extractVarName(call.arguments[1])
             ?: return MathResult.Failure("Укажите переменную интегрирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val exprText = renderClean(exprNode)
+        val aLabel = renderClean(call.arguments[2])
+        val bLabel = renderClean(call.arguments[3])
+        val integralTitle = SolutionStep("Определённый интеграл", "∫[$aLabel; $bLabel] ($exprText) d$varName")
 
-        val lowerRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], AngleMode.RAD)
-        val upperRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[3], AngleMode.RAD)
+        val lowerRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], AngleMode.RAD, budget = budget)
+        val upperRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[3], AngleMode.RAD, budget = budget)
         val aDouble = asDouble(lowerRes)
         val bDouble = asDouble(upperRes)
         if (!aDouble.isFinite() || !bDouble.isFinite()) {
             return MathResult.Unsupported("Несобственные пределы интегрирования пока не поддерживаются")
         }
         if (abs(aDouble - bDouble) < 1e-15) {
-            return MathResult.ExactScalar("0")
+            return MathResult.ExactScalar(
+                "0",
+                steps = listOf(
+                    integralTitle,
+                    SolutionStep("Равные пределы", "∫[a; a] f($varName) d$varName = 0")
+                )
+            )
         }
 
         // Exact polynomial path via Rational when integrand is polynomial in varName and bounds are Exact
         if (lowerRes is NumericValue.Exact && upperRes is NumericValue.Exact) {
-            val poly = runCatching { Polynomial.fromAst(exprNode) }.getOrNull()
+            val poly = runCatchingRespectingCancellation { Polynomial.fromAst(exprNode) }.getOrNull()
             if (poly != null && (poly.variables - varName).isEmpty()) {
                 val integrated = integratePolynomial(poly, varName)
                 val upperVal = integrated.evaluate(mapOf(varName to upperRes.value))
                 val lowerVal = integrated.evaluate(mapOf(varName to lowerRes.value))
                 if (upperVal != null && lowerVal != null) {
-                    return MathResult.ExactScalar((upperVal - lowerVal).toString())
+                    val diff = upperVal - lowerVal
+                    return MathResult.ExactScalar(
+                        diff.toString(),
+                        steps = listOf(
+                            integralTitle,
+                            SolutionStep("Первообразная", "F($varName) = ${renderClean(integrated.toAst())}"),
+                            SolutionStep("Подстановка пределов", "F($bLabel) = $upperVal;  F($aLabel) = $lowerVal"),
+                            SolutionStep("Ньютон–Лейбниц", "$upperVal − $lowerVal = $diff")
+                        )
+                    )
                 }
             }
         }
@@ -161,9 +479,54 @@ object CalculusEngine {
         val sign = if (aDouble > bDouble) -1.0 else 1.0
         val lo = minOf(aDouble, bDouble)
         val hi = maxOf(aDouble, bDouble)
-        val f: (Double) -> Double = { x -> evalForVar(exprNode, varName, x) }
-        val startTime = System.nanoTime()
-        val approx = sign * adaptiveGaussKronrod(f, lo, hi, tol = 1e-9, depth = 0, maxDepth = 12, startNanos = startTime)
+        val f: (Double) -> Double = { x ->
+            budget.check()
+            evalForVar(exprNode, varName, x)
+        }
+
+        // Handle endpoint integrable singularities (e.g. ∫₀¹ 1/√x dx = 2) rapidly when elementary antiderivative exists
+        val anti = runCatchingRespectingCancellation { integrateAst(exprNode, varName) }.getOrNull()
+        val fLoFinite = f(lo).isFinite()
+        val fHiFinite = f(hi).isFinite()
+        if (anti != null && (!fLoFinite || !fHiFinite)) {
+            val mid = 0.5 * (lo + hi)
+            val half = 0.5 * (hi - lo)
+            val interiorSamplesOk = (0 until 15).all { idx ->
+                val sx = mid + half * K15_NODES[idx]
+                f(sx).isFinite()
+            }
+            if (interiorSamplesOk) {
+                val fb = evalForVar(anti, varName, bDouble)
+                val fa = evalForVar(anti, varName, aDouble)
+                if (fb.isFinite() && fa.isFinite()) {
+                    val exactDiff = fb - fa
+                    val rational = recognizeSmallRational(exactDiff)
+                    val antiStr = renderClean(anti)
+                    if (rational != null && abs(exactDiff - rational.toDoubleChecked()) < 1e-9) {
+                        return MathResult.ExactScalar(
+                            rational.toString(),
+                            steps = listOf(
+                                integralTitle,
+                                SolutionStep("Первообразная", "F($varName) = $antiStr"),
+                                SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $rational")
+                            )
+                        )
+                    }
+                    val approxExact = NumericExpressionEngine.formatApproximation(exactDiff, 8)
+                    return MathResult.CalculusResult(
+                        operation = "defint",
+                        display = approxExact,
+                        steps = listOf(
+                            integralTitle,
+                            SolutionStep("Первообразная", "F($varName) = $antiStr"),
+                            SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $approxExact")
+                        )
+                    )
+                }
+            }
+        }
+
+        val approx = sign * adaptiveGaussKronrod(f, lo, hi, tol = 1e-9, depth = 0, maxDepth = 12, budget = budget)
         if (!approx.isFinite()) {
             return MathResult.Undefined("Интеграл не сходится или содержит разрыв на отрезке")
         }
@@ -172,16 +535,25 @@ object CalculusEngine {
         val recognizedRational = recognizeSmallRational(approx)
         if (recognizedRational != null) {
             // Double check exactness if elementary antiderivative exists
-            val anti = runCatching { integrateAst(exprNode, varName) }.getOrNull()
             if (anti != null) {
                 val fb = evalForVar(anti, varName, bDouble)
                 val fa = evalForVar(anti, varName, aDouble)
                 if (fb.isFinite() && fa.isFinite() && abs((fb - fa) - recognizedRational.toDoubleChecked()) < 1e-8) {
-                    return MathResult.ExactScalar(recognizedRational.toString())
+                    return MathResult.ExactScalar(
+                        recognizedRational.toString(),
+                        steps = listOf(
+                            integralTitle,
+                            SolutionStep("Первообразная", "F($varName) = ${renderClean(anti)}"),
+                            SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $recognizedRational")
+                        )
+                    )
                 }
             }
             if (abs(approx - recognizedRational.toDoubleChecked()) < 1e-10) {
-                return MathResult.ExactScalar(recognizedRational.toString())
+                return MathResult.ExactScalar(
+                    recognizedRational.toString(),
+                    steps = buildDefintNumericSteps(integralTitle, anti, varName, aLabel, bLabel, recognizedRational.toString(), approx)
+                )
             }
         }
 
@@ -196,52 +568,112 @@ object CalculusEngine {
             }
         } else null
 
+        val disp = piForm ?: approxStr
         return MathResult.CalculusResult(
             operation = "defint",
-            display = piForm ?: approxStr,
-            approximateValue = if (piForm != null) approxStr else null
+            display = disp,
+            approximateValue = if (piForm != null) approxStr else null,
+            steps = buildDefintNumericSteps(integralTitle, anti, varName, aLabel, bLabel, disp, approx, approxStr)
         )
     }
 
-    private fun solveLimit(call: FunctionCall): MathResult {
-        if (call.arguments.size != 3) {
-            return MathResult.Failure("limit принимает 3 аргумента", call.sourceRange.start, call.sourceRange)
+    private fun buildDefintNumericSteps(
+        integralTitle: SolutionStep,
+        anti: ExpressionNode?,
+        varName: String,
+        aLabel: String,
+        bLabel: String,
+        finalText: String,
+        approx: Double,
+        approxText: String = NumericExpressionEngine.formatApproximation(approx, 8)
+    ): List<SolutionStep> = buildList {
+        add(integralTitle)
+        if (anti != null) {
+            add(SolutionStep("Первообразная", "F($varName) = ${renderClean(anti)}"))
+            add(SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $finalText"))
+        } else {
+            add(SolutionStep("Численный метод", "Квадратура Гаусса–Кронрода G7–K15"))
+            add(SolutionStep("Результат", if (finalText == approxText) "S ≈ $approxText" else "S = $finalText ≈ $approxText"))
+        }
+    }
+
+    private fun solveLimit(call: FunctionCall, budget: CalculationBudget = CalculationBudgetScope.current()): MathResult {
+        budget.check()
+        if (call.arguments.size !in 3..4) {
+            return MathResult.Failure("limit принимает 3 или 4 аргумента", call.sourceRange.start, call.sourceRange)
         }
         val exprNode = call.arguments[0]
         val varName = extractVarName(call.arguments[1])
             ?: return MathResult.Failure("Укажите переменную предела", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
         val targetNode = unwrap(call.arguments[2])
+        val direction = parseLimitDirection(call.arguments.getOrNull(3))
 
         val infSign = infinitySign(targetNode)
         if (infSign != 0) {
             return solveLimitAtInfinity(exprNode, varName, positiveInf = infSign > 0)
         }
 
-        val targetVal = NumericExpressionEngine.evaluateTreeValue(targetNode, AngleMode.RAD)
+        val targetVal = NumericExpressionEngine.evaluateTreeValue(targetNode, AngleMode.RAD, budget = budget)
         val a = asDouble(targetVal)
 
         // Exact rational function evaluation at x = a (or removable 0/0 via polynomial division / L'Hopital)
         if (targetVal is NumericValue.Exact) {
-            val ratLimit = tryExactRationalLimit(exprNode, varName, targetVal.value)
+            val ratLimit = tryExactRationalLimit(exprNode, varName, targetVal.value, budget, direction)
             if (ratLimit != null) return ratLimit
         }
 
-        return solveFiniteLimitWithLHopital(exprNode, varName, a)
+        return solveFiniteLimitWithLHopital(exprNode, varName, a, budget, direction)
     }
 
-    private fun tryExactRationalLimit(node: ExpressionNode, varName: String, target: Rational): MathResult? {
+    private fun parseLimitDirection(node: ExpressionNode?): LimitDirection {
+        if (node == null) return LimitDirection.BOTH
+        val u = unwrap(node)
+        return when {
+            u is Constant && u.name.equals("left", ignoreCase = true) -> LimitDirection.LEFT
+            u is Constant && u.name.equals("right", ignoreCase = true) -> LimitDirection.RIGHT
+            u is NumberLiteral && u.value == Rational.ONE -> LimitDirection.RIGHT
+            u is UnaryExpression && u.operator == UnaryOperator.MINUS && u.operand is NumberLiteral && u.operand.value == Rational.ONE -> LimitDirection.LEFT
+            else -> LimitDirection.BOTH
+        }
+    }
+
+    private fun directionSuffix(direction: LimitDirection): String = when (direction) {
+        LimitDirection.LEFT -> "⁻"
+        LimitDirection.RIGHT -> "⁺"
+        LimitDirection.BOTH -> ""
+    }
+
+    private fun tryExactRationalLimit(
+        node: ExpressionNode,
+        varName: String,
+        target: Rational,
+        budget: CalculationBudget,
+        direction: LimitDirection = LimitDirection.BOTH
+    ): MathResult? {
         val ratio = splitNumeratorDenominator(simplifyNode(node))
-        val numPoly = runCatching { Polynomial.fromAst(ratio.first) }.getOrNull() ?: return null
-        val denPoly = runCatching { Polynomial.fromAst(ratio.second) }.getOrNull() ?: return null
+        val numPoly = runCatchingRespectingCancellation { Polynomial.fromAst(ratio.first) }.getOrNull() ?: return null
+        val denPoly = runCatchingRespectingCancellation { Polynomial.fromAst(ratio.second) }.getOrNull() ?: return null
         if ((numPoly.variables + denPoly.variables - varName).isNotEmpty()) return null
 
+        val headerStep = SolutionStep("Предел", "lim[$varName → $target${directionSuffix(direction)}] (${renderClean(node)})")
         var p = numPoly
         var q = denPoly
+        var lhopitalIter = 0
         repeat(4) {
+            budget.check()
             val qVal = q.evaluate(mapOf(varName to target)) ?: return null
             val pVal = p.evaluate(mapOf(varName to target)) ?: return null
             if (qVal != Rational.ZERO) {
-                return MathResult.ExactScalar((pVal / qVal).toString())
+                val value = (pVal / qVal).toString()
+                val steps = buildList {
+                    add(headerStep)
+                    if (lhopitalIter > 0) {
+                        add(SolutionStep("Неопределённость", "0 / 0"))
+                        add(SolutionStep("Правило Лопиталя (×$lhopitalIter)", "(${renderClean(p.toAst())}) / (${renderClean(q.toAst())})"))
+                    }
+                    add(SolutionStep("Подстановка $varName = $target", "($pVal) / ($qVal) = $value"))
+                }
+                return MathResult.ExactScalar(value, steps = steps)
             }
             if (pVal != Rational.ZERO) {
                 // Nonzero / 0 -> verify +/- infinity or Does Not Exist
@@ -250,17 +682,29 @@ object CalculusEngine {
             // 0 / 0: apply L'Hopital on polynomials
             p = diffPolynomial(p, varName)
             q = diffPolynomial(q, varName)
+            lhopitalIter++
             if (q.isZero && !p.isZero) return MathResult.Undefined("Предел не существует")
         }
         return null
     }
 
-    private fun solveFiniteLimitWithLHopital(exprNode: ExpressionNode, varName: String, a: Double): MathResult {
-        // Sample left & right close to a
+    private fun solveFiniteLimitWithLHopital(
+        exprNode: ExpressionNode,
+        varName: String,
+        a: Double,
+        budget: CalculationBudget,
+        direction: LimitDirection = LimitDirection.BOTH
+    ): MathResult {
+        budget.check()
+        val aText = NumericExpressionEngine.formatApproximation(a, 6).replace('-', '−')
+        val dirSuffix = directionSuffix(direction)
+        val headerStep = SolutionStep("Предел", "lim[$varName → $aText$dirSuffix] (${renderClean(exprNode)})")
         val left1 = evalForVar(exprNode, varName, a - 1e-4)
         val left2 = evalForVar(exprNode, varName, a - 1e-6)
+        val left3 = evalForVar(exprNode, varName, a - 1e-8)
         val right1 = evalForVar(exprNode, varName, a + 1e-4)
         val right2 = evalForVar(exprNode, varName, a + 1e-6)
+        val right3 = evalForVar(exprNode, varName, a + 1e-8)
         val direct = evalForVar(exprNode, varName, a)
 
         // L'Hopital symbolic up to 3 iterations if ratio N/D gives 0/0 or inf/inf at target
@@ -269,15 +713,24 @@ object CalculusEngine {
             var curN = simplifyNode(ratio.first)
             var curD = simplifyNode(ratio.second)
             for (iter in 0..3) {
+                budget.check()
                 val nVal = evalForVar(curN, varName, a)
                 val dVal = evalForVar(curD, varName, a)
                 if (nVal.isFinite() && dVal.isFinite() && abs(dVal) > 1e-11) {
                     val v = nVal / dVal
                     if (v.isFinite()) {
-                        val lOk = !left2.isFinite() || abs(left2 - v) < 1e-2
-                        val rOk = !right2.isFinite() || abs(right2 - v) < 1e-2
+                        val lOk = direction == LimitDirection.RIGHT || !left2.isFinite() || abs(left2 - v) < 1e-2
+                        val rOk = direction == LimitDirection.LEFT || !right2.isFinite() || abs(right2 - v) < 1e-2
                         if (iter == 0 || (lOk && rOk)) {
-                            return formatNumericLimit(v)
+                            val midStep = if (iter > 0) {
+                                listOf(
+                                    SolutionStep("Неопределённость", "0 / 0"),
+                                    SolutionStep("Правило Лопиталя (×$iter)", "(${renderClean(curN)}) / (${renderClean(curD)})")
+                                )
+                            } else {
+                                listOf(SolutionStep("Подстановка", "$varName → $aText$dirSuffix"))
+                            }
+                            return formatNumericLimit(v, listOf(headerStep) + midStep)
                         }
                     }
                 }
@@ -288,11 +741,55 @@ object CalculusEngine {
             }
         }
 
+        if (direction == LimitDirection.LEFT) {
+            if (direct.isFinite() && left2.isFinite() && left3.isFinite() &&
+                abs(left3 - direct) < 1e-2 && abs(left2 - direct) < 1e-1
+            ) {
+                return formatNumericLimit(direct, listOf(headerStep, SolutionStep("Непрерывность слева", "f($aText⁻)")))
+            }
+            if (left2.isFinite() && left3.isFinite()) {
+                if (abs(left3 - left2) < 1e-3 && abs(left2 - left1) < 1e-1) {
+                    return formatNumericLimit(left3, listOf(headerStep, SolutionStep("Предел слева", "$varName → $aText⁻")))
+                }
+                if (abs(left3) > 1e5 && abs(left3) > abs(left1) * 10.0) {
+                    val res = if (left3 > 0) "+∞" else "−∞"
+                    return MathResult.CalculusResult(
+                        "limit",
+                        res,
+                        steps = listOf(headerStep, SolutionStep("Расходимость слева", "$varName → $aText⁻ ⇒ $res"))
+                    )
+                }
+            }
+            return MathResult.Undefined("Предел слева не существует")
+        }
+
+        if (direction == LimitDirection.RIGHT) {
+            if (direct.isFinite() && right2.isFinite() && right3.isFinite() &&
+                abs(right3 - direct) < 1e-2 && abs(right2 - direct) < 1e-1
+            ) {
+                return formatNumericLimit(direct, listOf(headerStep, SolutionStep("Непрерывность справа", "f($aText⁺)")))
+            }
+            if (right2.isFinite() && right3.isFinite()) {
+                if (abs(right3 - right2) < 1e-3 && abs(right2 - right1) < 1e-1) {
+                    return formatNumericLimit(right3, listOf(headerStep, SolutionStep("Предел справа", "$varName → $aText⁺")))
+                }
+                if (abs(right3) > 1e5 && abs(right3) > abs(right1) * 10.0) {
+                    val res = if (right3 > 0) "+∞" else "−∞"
+                    return MathResult.CalculusResult(
+                        "limit",
+                        res,
+                        steps = listOf(headerStep, SolutionStep("Расходимость справа", "$varName → $aText⁺ ⇒ $res"))
+                    )
+                }
+            }
+            return MathResult.Undefined("Предел справа не существует")
+        }
+
         // Check direct continuity
         if (direct.isFinite() && left2.isFinite() && right2.isFinite() &&
             abs(left2 - direct) < 1e-3 && abs(right2 - direct) < 1e-3
         ) {
-            return formatNumericLimit(direct)
+            return formatNumericLimit(direct, listOf(headerStep, SolutionStep("Непрерывность", "f($aText)")))
         }
 
         // Check if both left and right converge to the same finite limit
@@ -300,26 +797,36 @@ object CalculusEngine {
             val leftStable = abs(left2 - left1) < 1e-2
             val rightStable = abs(right2 - right1) < 1e-2
             if (leftStable && rightStable && abs(left2 - right2) < 1e-3) {
-                return formatNumericLimit(0.5 * (left2 + right2))
+                return formatNumericLimit(
+                    0.5 * (left2 + right2),
+                    listOf(headerStep, SolutionStep("Односторонние пределы", "$varName → $aText⁻  и  $varName → $aText⁺"))
+                )
             }
             if (leftStable && rightStable && abs(left2 - right2) > 1e-2) {
-                return MathResult.Undefined("Предел не существует")
+                return MathResult.Undefined("Предел не существует (разные пределы слева и справа)")
             }
         }
 
         // Check blow-up (+inf / -inf / DNE)
         if ((!left2.isFinite() || abs(left2) > 1e4) && (!right2.isFinite() || abs(right2) > 1e4)) {
             if (left2.isFinite() && right2.isFinite() && left2 * right2 < 0.0) {
-                return MathResult.Undefined("Предел не существует")
+                return MathResult.Undefined("Предел не существует (разные пределы слева и справа)")
             }
             if (left2.isFinite() && right2.isFinite()) {
-                return MathResult.CalculusResult("limit", if (left2 > 0) "+∞" else "−∞")
+                val res = if (left2 > 0) "+∞" else "−∞"
+                return MathResult.CalculusResult(
+                    "limit",
+                    res,
+                    steps = listOf(headerStep, SolutionStep("Расходимость", "$varName → $aText ⇒ $res"))
+                )
             }
         }
         return MathResult.Undefined("Предел не существует")
     }
 
     private fun solveLimitAtInfinity(exprNode: ExpressionNode, varName: String, positiveInf: Boolean): MathResult {
+        val infStr = if (positiveInf) "+∞" else "−∞"
+        val headerStep = SolutionStep("Предел на бесконечности", "lim[$varName → $infStr] (${renderClean(exprNode)})")
         // Exact polynomial ratio check
         val ratio = splitNumeratorDenominator(simplifyNode(exprNode))
         val numPoly = runCatching { Polynomial.fromAst(ratio.first) }.getOrNull()
@@ -327,19 +834,33 @@ object CalculusEngine {
         if (numPoly != null && denPoly != null && !denPoly.isZero && (numPoly.variables + denPoly.variables - varName).isEmpty()) {
             val degN = numPoly.degree
             val degD = denPoly.degree
+            val degStep = SolutionStep("Степени многочленов", "deg P = $degN;  deg Q = $degD")
             return when {
-                numPoly.isZero -> MathResult.ExactScalar("0")
-                degN < degD -> MathResult.ExactScalar("0")
+                numPoly.isZero -> MathResult.ExactScalar("0", steps = listOf(headerStep, SolutionStep("Ответ", "0")))
+                degN < degD -> MathResult.ExactScalar("0", steps = listOf(headerStep, degStep, SolutionStep("Ответ", "deg P < deg Q ⇒ 0")))
                 degN == degD -> {
                     val cN = numPoly.coefficient(varName, degN)
                     val cD = denPoly.coefficient(varName, degD)
-                    MathResult.ExactScalar((cN / cD).toString())
+                    val ans = (cN / cD).toString()
+                    MathResult.ExactScalar(
+                        ans,
+                        steps = listOf(
+                            headerStep,
+                            degStep,
+                            SolutionStep("Отношение старших коэффициентов", "($cN) / ($cD) = $ans")
+                        )
+                    )
                 }
                 else -> {
                     val leadSign = (numPoly.coefficient(varName, degN) / denPoly.coefficient(varName, degD)).numerator.signum()
                     val diffDeg = degN - degD
                     val sign = if (!positiveInf && diffDeg % 2 != 0) -leadSign else leadSign
-                    MathResult.CalculusResult("limit", if (sign >= 0) "+∞" else "−∞")
+                    val infRes = if (sign >= 0) "+∞" else "−∞"
+                    MathResult.CalculusResult(
+                        "limit",
+                        infRes,
+                        steps = listOf(headerStep, degStep, SolutionStep("Ответ", "deg P > deg Q ⇒ $infRes"))
+                    )
                 }
             }
         }
@@ -352,21 +873,35 @@ object CalculusEngine {
 
         if (v1.isFinite() && v2.isFinite() && v3.isFinite()) {
             if (abs(v3 - v2) < 1e-6 && abs(v2 - v1) < 1e-3) {
-                return formatNumericLimit(v3)
+                return formatNumericLimit(v3, listOf(headerStep, SolutionStep("Стабилизация при |$varName| → ∞", "$varName → $infStr")))
             }
             if (abs(v3) > abs(v2) * 1.5 && abs(v2) > abs(v1) * 1.5 && abs(v3) > 1e4) {
-                return MathResult.CalculusResult("limit", if (v3 > 0) "+∞" else "−∞")
+                val infRes = if (v3 > 0) "+∞" else "−∞"
+                return MathResult.CalculusResult(
+                    "limit",
+                    infRes,
+                    steps = listOf(headerStep, SolutionStep("Рост без границ", "$varName → $infStr ⇒ $infRes"))
+                )
             }
         }
         return MathResult.Undefined("Предел не существует")
     }
 
-    private fun formatNumericLimit(value: Double): MathResult {
+    private fun formatNumericLimit(value: Double, prefixSteps: List<SolutionStep> = emptyList()): MathResult {
         val rat = recognizeSmallRational(value)
         if (rat != null && abs(value - rat.toDoubleChecked()) < 1e-6) {
-            return MathResult.ExactScalar(rat.toString())
+            return MathResult.ExactScalar(
+                rat.toString(),
+                steps = prefixSteps + SolutionStep("Предел", rat.toString().replace('-', '−'))
+            )
         }
-        return MathResult.ApproximateScalar(value, NumericExpressionEngine.formatApproximation(value, 8), 8)
+        val formatted = NumericExpressionEngine.formatApproximation(value, 8)
+        return MathResult.ApproximateScalar(
+            value,
+            formatted,
+            8,
+            steps = prefixSteps + SolutionStep("Предел", formatted.replace('-', '−'))
+        )
     }
 
     // --- Symbolic differentiation rules ---
@@ -415,9 +950,27 @@ object CalculusEngine {
                 "sin" -> mul(fn("cos", arg), du)
                 "cos" -> neg(mul(fn("sin", arg), du))
                 "tan" -> div(du, pow(fn("cos", arg), num(Rational.of(2))))
+                "cot" -> neg(div(du, pow(fn("sin", arg), num(Rational.of(2)))))
+                "sec" -> mul(mul(fn("sec", arg), fn("tan", arg)), du)
+                "csc" -> neg(mul(mul(fn("csc", arg), fn("cot", arg)), du))
                 "asin" -> div(du, sqrtNode(sub(num(Rational.ONE), pow(arg, num(Rational.of(2))))))
                 "acos" -> neg(div(du, sqrtNode(sub(num(Rational.ONE), pow(arg, num(Rational.of(2)))))))
                 "atan" -> div(du, add(num(Rational.ONE), pow(arg, num(Rational.of(2)))))
+                "acot" -> neg(div(du, add(num(Rational.ONE), pow(arg, num(Rational.of(2))))))
+                "asec" -> div(du, mul(fn("abs", arg), sqrtNode(sub(pow(arg, num(Rational.of(2))), num(Rational.ONE)))))
+                "acsc" -> neg(div(du, mul(fn("abs", arg), sqrtNode(sub(pow(arg, num(Rational.of(2))), num(Rational.ONE))))))
+                "sinh" -> mul(fn("cosh", arg), du)
+                "cosh" -> mul(fn("sinh", arg), du)
+                "tanh" -> div(du, pow(fn("cosh", arg), num(Rational.of(2))))
+                "coth" -> neg(div(du, pow(fn("sinh", arg), num(Rational.of(2)))))
+                "sech" -> neg(mul(mul(fn("sech", arg), fn("tanh", arg)), du))
+                "csch" -> neg(mul(mul(fn("csch", arg), fn("coth", arg)), du))
+                "arsinh" -> div(du, sqrtNode(add(pow(arg, num(Rational.of(2))), num(Rational.ONE))))
+                "arcosh" -> div(du, sqrtNode(sub(pow(arg, num(Rational.of(2))), num(Rational.ONE))))
+                "artanh" -> div(du, sub(num(Rational.ONE), pow(arg, num(Rational.of(2)))))
+                "arcoth" -> div(du, sub(num(Rational.ONE), pow(arg, num(Rational.of(2)))))
+                "arsech" -> neg(div(du, mul(arg, sqrtNode(sub(num(Rational.ONE), pow(arg, num(Rational.of(2))))))))
+                "arcsch" -> neg(div(du, mul(fn("abs", arg), sqrtNode(add(pow(arg, num(Rational.of(2))), num(Rational.ONE))))))
                 "sqrt" -> div(du, mul(num(Rational.of(2)), sqrtNode(arg)))
                 "ln" -> div(du, arg)
                 "log10" -> div(du, mul(arg, fn("ln", num(Rational.of(10)))))
@@ -503,6 +1056,17 @@ object CalculusEngine {
                         return mul(num, res)
                     }
                 }
+                // c / sqrt(ax+b) -> (c/a) * 2 * sqrt(ax+b)
+                val sqrtInner = when {
+                    denUnwrapped is UnaryExpression && denUnwrapped.operator == UnaryOperator.SQUARE_ROOT -> denUnwrapped.operand
+                    denUnwrapped is FunctionCall && denUnwrapped.name == "sqrt" && denUnwrapped.arguments.size == 1 -> denUnwrapped.arguments.single()
+                    else -> null
+                }
+                if (sqrtInner != null) {
+                    val negHalf = Rational.of(BigInteger.valueOf(-1), BigInteger.valueOf(2))
+                    val res = integrateLinearPower(sqrtInner, negHalf, v)
+                    if (res != null) return mul(num, res)
+                }
                 // c / (a*x^2 + b) with same sign -> arctan
                 val denPoly = runCatching { Polynomial.fromAst(den) }.getOrNull()
                 if (denPoly != null && denPoly.degree == 2 && (denPoly.variables - v).isEmpty() &&
@@ -519,16 +1083,41 @@ object CalculusEngine {
                         return mul(factor, fn("atan", atanArg))
                     }
                 }
-                // c / cos(ax+b)^2
+                // c / cos(ax+b)^2, c / sin(ax+b)^2, c / cosh(ax+b)^2, c / sinh(ax+b)^2
                 if (denUnwrapped is BinaryExpression && denUnwrapped.operator == BinaryOperator.POWER &&
                     evalExactConstant(denUnwrapped.right) == Rational.of(2)
                 ) {
-                    val cosCall = unwrap(denUnwrapped.left)
-                    if (cosCall is FunctionCall && cosCall.name == "cos" && cosCall.arguments.size == 1) {
-                        val affine = extractAffine(cosCall.arguments.single(), v)
+                    val callInner = unwrap(denUnwrapped.left)
+                    if (callInner is FunctionCall && callInner.arguments.size == 1) {
+                        val innerArg = callInner.arguments.single()
+                        val affine = extractAffine(innerArg, v)
                         if (affine != null) {
-                            return mul(div(num, num(affine.first)), fn("tan", cosCall.arguments.single()))
+                            when (callInner.name) {
+                                "cos" -> return mul(div(num, num(affine.first)), fn("tan", innerArg))
+                                "sin" -> return neg(mul(div(num, num(affine.first)), fn("cot", innerArg)))
+                                "cosh" -> return mul(div(num, num(affine.first)), fn("tanh", innerArg))
+                                "sinh" -> return neg(mul(div(num, num(affine.first)), fn("coth", innerArg)))
+                            }
                         }
+                    }
+                }
+            }
+        }
+
+        // sec(ax+b)^2, csc(ax+b)^2, sech(ax+b)^2, csch(ax+b)^2
+        if (unwrapped is BinaryExpression && unwrapped.operator == BinaryOperator.POWER &&
+            evalExactConstant(unwrapped.right) == Rational.of(2)
+        ) {
+            val baseCall = unwrap(unwrapped.left)
+            if (baseCall is FunctionCall && baseCall.arguments.size == 1) {
+                val innerArg = baseCall.arguments.single()
+                val affine = extractAffine(innerArg, v)
+                if (affine != null) {
+                    when (baseCall.name) {
+                        "sec" -> return div(fn("tan", innerArg), num(affine.first))
+                        "csc" -> return neg(div(fn("cot", innerArg), num(affine.first)))
+                        "sech" -> return div(fn("tanh", innerArg), num(affine.first))
+                        "csch" -> return neg(div(fn("coth", innerArg), num(affine.first)))
                     }
                 }
             }
@@ -560,6 +1149,8 @@ object CalculusEngine {
             return when (unwrapped.name) {
                 "sin" -> div(neg(fn("cos", arg)), num(a))
                 "cos" -> div(fn("sin", arg), num(a))
+                "sinh" -> div(fn("cosh", arg), num(a))
+                "cosh" -> div(fn("sinh", arg), num(a))
                 "exp" -> div(fn("exp", arg), num(a))
                 "sqrt" -> integrateLinearPower(arg, Rational.of(BigInteger.ONE, BigInteger.valueOf(2)), v)
                 else -> null
@@ -611,22 +1202,21 @@ object CalculusEngine {
         tol: Double,
         depth: Int,
         maxDepth: Int,
-        startNanos: Long
+        budget: CalculationBudget
     ): Double {
-        if ((System.nanoTime() - startNanos) > 400_000_000L) {
-            throw ExpressionTooComplex("Превышено время интегрирования")
-        }
+        budget.check()
         val mid = 0.5 * (a + b)
         val halfLen = 0.5 * (b - a)
         var resG7 = 0.0
         var resK15 = 0.0
         for (i in 0 until 15) {
+            budget.check()
             val x = mid + halfLen * K15_NODES[i]
             val y = f(x)
             if (!y.isFinite()) {
                 if (depth < maxDepth) {
-                    val q1 = adaptiveGaussKronrod(f, a, mid, tol * 0.5, depth + 1, maxDepth, startNanos)
-                    val q2 = adaptiveGaussKronrod(f, mid, b, tol * 0.5, depth + 1, maxDepth, startNanos)
+                    val q1 = adaptiveGaussKronrod(f, a, mid, tol * 0.5, depth + 1, maxDepth, budget)
+                    val q2 = adaptiveGaussKronrod(f, mid, b, tol * 0.5, depth + 1, maxDepth, budget)
                     return q1 + q2
                 }
                 return Double.NaN
@@ -642,8 +1232,8 @@ object CalculusEngine {
         if (err <= tol || err <= 1e-12 * abs(resK15) || depth >= maxDepth) {
             return resK15
         }
-        return adaptiveGaussKronrod(f, a, mid, tol * 0.5, depth + 1, maxDepth, startNanos) +
-            adaptiveGaussKronrod(f, mid, b, tol * 0.5, depth + 1, maxDepth, startNanos)
+        return adaptiveGaussKronrod(f, a, mid, tol * 0.5, depth + 1, maxDepth, budget) +
+            adaptiveGaussKronrod(f, mid, b, tol * 0.5, depth + 1, maxDepth, budget)
     }
 
     // --- Deep Simplification ---
@@ -841,11 +1431,11 @@ object CalculusEngine {
     }
 
     private fun evalForVar(node: ExpressionNode, varName: String, x: Double): Double = when (node) {
-        is Constant -> when (node.name.lowercase()) {
-            varName -> x
-            "pi", "π" -> PI
-            "e" -> kotlin.math.E
-            else -> Double.NaN
+        is Constant -> when {
+            node.name.equals(varName, ignoreCase = true) -> x
+            node.name.equals("pi", ignoreCase = true) || node.name == "π" -> PI
+            node.name.equals("e", ignoreCase = true) -> kotlin.math.E
+            else -> PhysicalConstants.find(node.name)?.approxValue ?: Double.NaN
         }
         is NumberLiteral -> runCatching { node.value.toDoubleChecked() }.getOrElse { Double.NaN }
         is GroupExpression -> evalForVar(node.expression, varName, x)
@@ -873,14 +1463,8 @@ object CalculusEngine {
             if (node.operator == PostfixOperator.PERCENT) v / 100.0 else Double.NaN
         }
         is FunctionCall -> {
-            val substituted = substituteVar(node, varName, NumberLiteral(Rational.ZERO, "0", zeroRange))
-            // Reuse GraphEngine when varName is "x", else substituteVar cleanly
-            if (varName == "x") GraphEngine.evalFast(node, x, AngleMode.RAD)
-            else {
-                val lit = NumberLiteral(Rational.fromDecimalLiteral(NumericExpressionEngine.formatApproximation(x, 12)), "0", zeroRange)
-                val replaced = substituteVar(node, varName, lit)
-                GraphEngine.evalFast(replaced, 0.0, AngleMode.RAD)
-            }
+            val argArr = DoubleArray(node.arguments.size) { evalForVar(node.arguments[it], varName, x) }
+            if (argArr.isEmpty()) Double.NaN else GraphEngine.evalFuncFast(node.name, argArr, AngleMode.RAD)
         }
     }
 

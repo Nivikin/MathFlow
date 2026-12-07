@@ -1,9 +1,12 @@
 package com.mathflow.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,23 +25,39 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +66,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import com.mathflow.app.ui.components.LocalHapticsEnabled
 import com.mathflow.app.ui.theme.horizontalFadingEdge
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.mathflow.app.input.MathDerivative
 import com.mathflow.app.input.MathFieldCursor
@@ -63,13 +85,29 @@ import com.mathflow.app.input.MathMatrix
 import com.mathflow.app.input.MathNumber
 import com.mathflow.app.input.MathOperator
 import com.mathflow.app.input.MathPlaceholder
+import com.mathflow.app.input.MathProduct
 import com.mathflow.app.input.MathRoot
 import com.mathflow.app.input.MathSequence
 import com.mathflow.app.input.MathSlotRef
+import com.mathflow.app.input.MathSum
 import com.mathflow.app.input.MathSuperscript
 import com.mathflow.app.input.MathSystem
 import com.mathflow.app.input.MathVariable
+import com.mathflow.app.input.computeScrubAcceleration
+import com.mathflow.app.input.formatScrubTokenSeparator
+import com.mathflow.app.input.scrubNumericToken
 import kotlinx.coroutines.delay
+
+@Immutable
+data class NumberScrubCallbacks(
+    val isScrubbing: Boolean,
+    val decimalSeparator: Char = ',',
+    val onBegin: () -> Unit,
+    val onUpdate: (path: List<MathSlotRef>, spanStart: Int, spanEndExclusive: Int, newRaw: String) -> Pair<Int, Int>?,
+    val onEnd: (Boolean) -> Unit
+)
+
+private val LocalNumberScrubCallbacks = compositionLocalOf<NumberScrubCallbacks?> { null }
 
 sealed interface SystemRowAction {
     data class AddRow(val path: List<MathSlotRef>, val nodeIndex: Int) : SystemRowAction
@@ -95,13 +133,32 @@ fun MathFieldView(
     textSize: TextUnit = if (compact) 22.sp else 25.sp,
     textColor: Color? = null,
     fadeColor: Color? = null,
+    scrubCallbacks: NumberScrubCallbacks? = null,
     onSystemAction: (SystemRowAction) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val isEmptyRoot = document.root.children.isEmpty()
+    val scrubActive = scrubCallbacks?.isScrubbing == true
+    // Absorb horizontal overscroll/residual flings when scrolling a long formula so HorizontalPager never flips accidentally.
+    val blockPagerHorizontalConflict = remember(scrollState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset = if (scrollState.maxValue > 0) Offset(available.x, 0f) else Offset.Zero
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                if (scrollState.maxValue > 0) Velocity(available.x, 0f) else Velocity.Zero
+        }
+    }
 
     val rootModifier = if (readOnly) {
         modifier
+            .semantics {
+                if (serializedText.isNotBlank()) contentDescription = "Результат: $serializedText"
+            }
+            .nestedScroll(blockPagerHorizontalConflict)
             .horizontalFadingEdge(scrollState, fadeWidth = 14.dp, fadeColor = fadeColor)
             .horizontalScroll(scrollState)
     } else {
@@ -115,37 +172,43 @@ fun MathFieldView(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                onMoveCursor(emptyList(), document.root.children.size)
+                if (!scrubActive) onMoveCursor(emptyList(), document.root.children.size)
             }
+            .nestedScroll(blockPagerHorizontalConflict)
             .horizontalFadingEdge(scrollState, fadeWidth = 16.dp, fadeColor = fadeColor)
-            .horizontalScroll(scrollState)
+            .horizontalScroll(scrollState, enabled = !scrubActive)
     }
 
-    Box(modifier = rootModifier, contentAlignment = Alignment.CenterStart) {
-        if (isEmptyRoot && !readOnly) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (document.cursor.path.isEmpty() && document.cursor.offset == 0) {
-                    CursorBar(height = if (compact) 24.dp else 28.dp, cursorKey = "empty")
+    CompositionLocalProvider(LocalNumberScrubCallbacks provides if (readOnly) null else scrubCallbacks) {
+        Box(modifier = rootModifier, contentAlignment = Alignment.CenterStart) {
+            if (isEmptyRoot && !readOnly) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (document.cursor.path.isEmpty() && document.cursor.offset == 0) {
+                        CursorBar(height = if (compact) 24.dp else 28.dp, cursorKey = "empty")
+                    }
+                    Text(
+                        text = "Введите выражение",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 21.sp else 23.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    )
                 }
-                Text(
-                    text = "Введите выражение",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 21.sp else 23.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            } else {
+                MathSequenceRow(
+                    sequence = document.root,
+                    path = emptyList(),
+                    cursor = if (readOnly) null else document.cursor,
+                    cursorKey = if (readOnly) "" else "$serializedText@${document.cursor.path}:${document.cursor.offset}",
+                    fontSize = textSize,
+                    depth = 0,
+                    readOnly = readOnly,
+                    textColorOverride = textColor,
+                    onMoveCursor = onMoveCursor,
+                    onSystemAction = onSystemAction
                 )
             }
-        } else {
-            MathSequenceRow(
-                sequence = document.root,
-                path = emptyList(),
-                cursor = if (readOnly) null else document.cursor,
-                cursorKey = if (readOnly) "" else "$serializedText@${document.cursor.path}:${document.cursor.offset}",
-                fontSize = textSize,
-                depth = 0,
-                readOnly = readOnly,
-                textColorOverride = textColor,
-                onMoveCursor = onMoveCursor,
-                onSystemAction = onSystemAction
-            )
         }
     }
 }
@@ -200,22 +263,280 @@ private fun MathSequenceRow(
             CursorBar(height = cursorHeight, cursorKey = cursorKey)
         }
 
-        children.forEachIndexed { index, node ->
-            MathNodeItem(
-                node = node,
-                path = path,
-                nodeIndex = index,
-                cursor = cursor,
-                cursorKey = cursorKey,
-                fontSize = fontSize,
-                depth = depth,
-                readOnly = readOnly,
-                textColorOverride = textColorOverride,
-                onMoveCursor = onMoveCursor,
-                onSystemAction = onSystemAction
+        var index = 0
+        while (index < children.size) {
+            val scrubCallbacks = LocalNumberScrubCallbacks.current
+            val spanEnd = if (!readOnly && scrubCallbacks != null) numericSpanEnd(children, index) else -1
+            if (spanEnd > index) {
+                ScrubbableNumericSpan(
+                    children = children,
+                    path = path,
+                    spanStart = index,
+                    spanEndExclusive = spanEnd,
+                    cursor = cursor,
+                    isActiveSlot = isActiveSlot,
+                    cursorHeight = cursorHeight,
+                    cursorKey = cursorKey,
+                    fontSize = fontSize,
+                    depth = depth,
+                    textColorOverride = textColorOverride,
+                    scrubCallbacks = scrubCallbacks!!,
+                    onMoveCursor = onMoveCursor
+                )
+                index = spanEnd
+            } else {
+                val node = children[index]
+                MathNodeItem(
+                    node = node,
+                    path = path,
+                    nodeIndex = index,
+                    cursor = cursor,
+                    cursorKey = cursorKey,
+                    fontSize = fontSize,
+                    depth = depth,
+                    readOnly = readOnly,
+                    textColorOverride = textColorOverride,
+                    onMoveCursor = onMoveCursor,
+                    onSystemAction = onSystemAction
+                )
+                if (isActiveSlot && cursor?.offset == index + 1) {
+                    CursorBar(height = cursorHeight, cursorKey = cursorKey)
+                }
+                index++
+            }
+        }
+    }
+}
+
+private fun isBinaryOpToken(node: MathFieldNode): Boolean =
+    node is MathOperator && node.symbol.length == 1 && node.symbol[0] in "+−-*/÷×^("
+
+private fun numericSpanEnd(children: List<MathFieldNode>, start: Int): Int {
+    val node = children.getOrNull(start) ?: return -1
+    if (node is MathNumber) {
+        var end = start + 1
+        while (end < children.size && children[end] is MathNumber) end++
+        return end
+    }
+    val isUnaryMinus = node is MathOperator && (node.symbol == "−" || node.symbol == "-") &&
+        (start == 0 || isBinaryOpToken(children[start - 1]))
+    if (isUnaryMinus && children.getOrNull(start + 1) is MathNumber) {
+        var end = start + 2
+        while (end < children.size && children[end] is MathNumber) end++
+        return end
+    }
+    return -1
+}
+
+private fun renderNumericSpan(children: List<MathFieldNode>, start: Int, endExclusive: Int): String =
+    buildString {
+        for (i in start until endExclusive) {
+            when (val n = children[i]) {
+                is MathNumber -> append(n.text)
+                is MathOperator -> append(if (n.symbol == "-") "−" else n.symbol)
+                else -> Unit
+            }
+        }
+    }
+
+@Composable
+private fun ScrubbableNumericSpan(
+    children: List<MathFieldNode>,
+    path: List<MathSlotRef>,
+    spanStart: Int,
+    spanEndExclusive: Int,
+    cursor: MathFieldCursor?,
+    isActiveSlot: Boolean,
+    cursorHeight: Dp,
+    cursorKey: String,
+    fontSize: TextUnit,
+    depth: Int,
+    textColorOverride: Color?,
+    scrubCallbacks: NumberScrubCallbacks,
+    onMoveCursor: (List<MathSlotRef>, Int) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val baseColor = textColorOverride ?: colorScheme.onSurface
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val density = LocalDensity.current
+    val popupOffsetPx = remember(density) { with(density) { -42.dp.roundToPx() } }
+
+    var activePopupToken by remember { mutableStateOf<String?>(null) }
+
+    val latestEnd by rememberUpdatedState(spanEndExclusive)
+    val latestRaw by rememberUpdatedState(renderNumericSpan(children, spanStart, spanEndExclusive))
+    val latestCallbacks by rememberUpdatedState(scrubCallbacks)
+    val latestMoveCursor by rememberUpdatedState(onMoveCursor)
+
+    Box(
+        modifier = Modifier
+            .then(
+                if (activePopupToken != null) {
+                    Modifier
+                        .background(colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                        .border(1.dp, colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 3.dp)
+                } else Modifier
             )
-            if (isActiveSlot && cursor?.offset == index + 1) {
-                CursorBar(height = cursorHeight, cursorKey = cursorKey)
+            .pointerInput(path, spanStart, hapticsEnabled) {
+                val touchSlop = viewConfiguration.touchSlop
+                val longPressMs = viewConfiguration.longPressTimeoutMillis
+                val stepPx = with(density) { 14.dp.toPx() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val downTime = System.currentTimeMillis()
+                    var triggeredLongPress = false
+                    var movedTooMuch = false
+                    var releasedPos = downPos
+
+                    while (true) {
+                        val elapsed = System.currentTimeMillis() - downTime
+                        val remaining = (longPressMs - elapsed).coerceAtLeast(1L)
+                        val event = withTimeoutOrNull(remaining) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
+                        if (event == null) {
+                            triggeredLongPress = true
+                            break
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) {
+                            releasedPos = change?.position ?: downPos
+                            break
+                        }
+                        val dist = (change.position - downPos).getDistance()
+                        if (dist > touchSlop) {
+                            movedTooMuch = true
+                            break
+                        }
+                    }
+
+                    if (!triggeredLongPress) {
+                        if (!movedTooMuch) {
+                            val widthF = size.width.coerceAtLeast(1).toFloat()
+                            val count = (latestEnd - spanStart).coerceAtLeast(1)
+                            val frac = (releasedPos.x / widthF).coerceIn(0f, 1f)
+                            val targetOffset = (spanStart + (frac * count).roundToInt()).coerceIn(spanStart, latestEnd)
+                            latestMoveCursor(path, targetOffset)
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    val sep = latestCallbacks.decimalSeparator
+                    var curStart = spanStart
+                    var curEnd = latestEnd
+                    var curToken = formatScrubTokenSeparator(latestRaw, sep)
+                    var residualDx = 0f
+                    var totalDx = 0f
+                    var smoothedSpeedDp = 0f
+                    var lastTimeNs = System.nanoTime()
+
+                    latestCallbacks.onBegin()
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    activePopupToken = curToken
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                            if (change == null || !change.pressed) {
+                                change?.consume()
+                                break
+                            }
+                            val delta = change.position - change.previousPosition
+                            change.consume()
+
+                            val nowNs = System.nanoTime()
+                            val dtSec = ((nowNs - lastTimeNs).coerceAtLeast(1_000_000L)) / 1_000_000_000f
+                            lastTimeNs = nowNs
+
+                            totalDx += delta.x
+                            val instSpeedDp = (abs(delta.x) / density.density) / dtSec
+                            smoothedSpeedDp = smoothedSpeedDp * 0.65f + instSpeedDp * 0.35f
+                            residualDx += delta.x
+
+                            val rawSteps = (residualDx / stepPx).toInt()
+                            if (rawSteps != 0) {
+                                residualDx -= rawSteps * stepPx
+                                val mult = computeScrubAcceleration(
+                                    absVelocityDpPerSec = smoothedSpeedDp,
+                                    absTotalDisplacementDp = abs(totalDx) / density.density
+                                )
+                                val nextRaw = scrubNumericToken(curToken, rawSteps, mult, sep)
+                                if (nextRaw != curToken) {
+                                    val updated = latestCallbacks.onUpdate(path, curStart, curEnd, nextRaw)
+                                    if (updated != null) {
+                                        curStart = updated.first
+                                        curEnd = updated.second
+                                        curToken = nextRaw
+                                        activePopupToken = nextRaw
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        activePopupToken = null
+                        latestCallbacks.onEnd(true)
+                    }
+                }
+            }
+    ) {
+        if (activePopupToken != null) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, popupOffsetPx)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colorScheme.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        text = "◀ ${activePopupToken.orEmpty()} ▶",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (i in spanStart until spanEndExclusive) {
+                val n = children[i]
+                when (n) {
+                    is MathNumber -> AtomText(n.text, fontSize, baseColor, Modifier, FontWeight.Normal, readOnly = true) {}
+                    is MathOperator -> AtomText(
+                        if (n.symbol == "-") "−" else n.symbol,
+                        fontSize,
+                        colorScheme.primary,
+                        Modifier.padding(end = 1.dp),
+                        FontWeight.Normal,
+                        readOnly = true
+                    ) {}
+                    else -> MathNodeItem(
+                        node = n,
+                        path = path,
+                        nodeIndex = i,
+                        cursor = cursor,
+                        cursorKey = cursorKey,
+                        fontSize = fontSize,
+                        depth = depth,
+                        readOnly = true,
+                        textColorOverride = textColorOverride,
+                        onMoveCursor = onMoveCursor
+                    )
+                }
+                if (isActiveSlot && cursor?.offset == i + 1) {
+                    CursorBar(height = cursorHeight, cursorKey = cursorKey)
+                }
             }
         }
     }
@@ -250,7 +571,7 @@ private fun MathNodeItem(
                 "-" -> "−"
                 else -> node.symbol
             }
-            val isAccentOp = displaySymbol in setOf("+", "−", "×", "÷", "=", "<", ">", "≤", "≥")
+            val isAccentOp = displaySymbol in setOf("+", "−", "×", "÷", "=", "<", ">", "≤", "≥", "∠")
             val horizontalPad = if (isAccentOp) 3.dp else 0.dp
             AtomText(
                 text = displaySymbol,
@@ -743,11 +1064,51 @@ private fun MathNodeItem(
         }
         is MathDerivative -> {
             val fractionFont = nestedFontSize(fontSize, depth + 1)
+            val supSize = (fractionFont.value * 0.72f).coerceAtLeast(10f).sp
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 2.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 3.dp)) {
-                    Text("d", style = MaterialTheme.typography.labelSmall.copy(fontSize = fractionFont), color = primary, fontWeight = FontWeight.SemiBold)
-                    Box(modifier = Modifier.width(18.dp).height(1.3.dp).background(primary))
-                    Text("d${node.variable}", style = MaterialTheme.typography.labelSmall.copy(fontSize = fractionFont), color = primary, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text("d", style = MaterialTheme.typography.labelSmall.copy(fontSize = fractionFont), color = primary, fontWeight = FontWeight.SemiBold)
+                        if (node.orderSeq != null) {
+                            MathSequenceRow(
+                                sequence = node.orderSeq,
+                                path = path + MathSlotRef(nodeIndex, MathFieldSlot.ORDER),
+                                cursor = cursor,
+                                cursorKey = cursorKey,
+                                fontSize = supSize,
+                                depth = depth + 1,
+                                readOnly = readOnly,
+                                textColorOverride = textColorOverride ?: primary,
+                                onMoveCursor = onMoveCursor,
+                                onSystemAction = onSystemAction
+                            )
+                        } else if (node.order > 1) {
+                            Text(node.order.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = supSize), color = primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(modifier = Modifier.width(if (node.variableSeq != null || node.order > 1 || node.orderSeq != null) 24.dp else 18.dp).height(1.3.dp).background(primary))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text("d", style = MaterialTheme.typography.labelSmall.copy(fontSize = fractionFont), color = primary, fontWeight = FontWeight.SemiBold)
+                        if (node.variableSeq != null) {
+                            MathSequenceRow(
+                                sequence = node.variableSeq,
+                                path = path + MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE),
+                                cursor = cursor,
+                                cursorKey = cursorKey,
+                                fontSize = fractionFont,
+                                depth = depth + 1,
+                                readOnly = readOnly,
+                                textColorOverride = textColorOverride ?: primary,
+                                onMoveCursor = onMoveCursor,
+                                onSystemAction = onSystemAction
+                            )
+                        } else {
+                            Text(node.variable, style = MaterialTheme.typography.labelSmall.copy(fontSize = fractionFont), color = primary, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (node.orderSeq == null && node.order > 1) {
+                            Text(node.order.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = supSize), color = primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
                 AtomText("[", fontSize, baseColor.copy(alpha = 0.78f), Modifier, FontWeight.Normal, readOnly) {
                     onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.BODY), 0)
@@ -822,8 +1183,30 @@ private fun MathNodeItem(
                     onMoveCursor = onMoveCursor,
                     onSystemAction = onSystemAction
                 )
-                AtomText(" d${node.variable}", fontSize, primary, Modifier, FontWeight.Medium, readOnly) {
-                    onMoveCursor(path, nodeIndex + 1)
+                AtomText(" d", fontSize, primary, Modifier, FontWeight.Medium, readOnly) {
+                    if (node.variableSeq != null) {
+                        onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE), 0)
+                    } else {
+                        onMoveCursor(path, nodeIndex + 1)
+                    }
+                }
+                if (node.variableSeq != null) {
+                    MathSequenceRow(
+                        sequence = node.variableSeq,
+                        path = path + MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE),
+                        cursor = cursor,
+                        cursorKey = cursorKey,
+                        fontSize = fontSize,
+                        depth = depth,
+                        readOnly = readOnly,
+                        textColorOverride = textColorOverride ?: primary,
+                        onMoveCursor = onMoveCursor,
+                        onSystemAction = onSystemAction
+                    )
+                } else {
+                    AtomText(node.variable, fontSize, primary, Modifier, FontWeight.Medium, readOnly) {
+                        onMoveCursor(path, nodeIndex + 1)
+                    }
                 }
             }
         }
@@ -835,7 +1218,23 @@ private fun MathNodeItem(
                         onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.TARGET), 0)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${node.variable}→", style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize), color = baseColor)
+                        if (node.variableSeq != null) {
+                            MathSequenceRow(
+                                sequence = node.variableSeq,
+                                path = path + MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE),
+                                cursor = cursor,
+                                cursorKey = cursorKey,
+                                fontSize = subSize,
+                                depth = depth + 1,
+                                readOnly = readOnly,
+                                textColorOverride = textColorOverride,
+                                onMoveCursor = onMoveCursor,
+                                onSystemAction = onSystemAction
+                            )
+                            Text("→", style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize), color = baseColor)
+                        } else {
+                            Text("${node.variable}→", style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize), color = baseColor)
+                        }
                         MathSequenceRow(
                             sequence = node.target,
                             path = path + MathSlotRef(nodeIndex, MathFieldSlot.TARGET),
@@ -848,10 +1247,94 @@ private fun MathNodeItem(
                             onMoveCursor = onMoveCursor,
                             onSystemAction = onSystemAction
                         )
+                        val dirBadge = when (node.direction) {
+                            com.mathflow.app.engine.LimitDirection.LEFT -> "⁻"
+                            com.mathflow.app.engine.LimitDirection.RIGHT -> "⁺"
+                            com.mathflow.app.engine.LimitDirection.BOTH -> ""
+                        }
+                        if (dirBadge.isNotEmpty()) {
+                            Text(
+                                text = dirBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize, fontWeight = FontWeight.Bold),
+                                color = primary
+                            )
+                        }
                     }
                 }
                 MathSequenceRow(
                     sequence = node.body,
+                    path = path + MathSlotRef(nodeIndex, MathFieldSlot.BODY),
+                    cursor = cursor,
+                    cursorKey = cursorKey,
+                    fontSize = fontSize,
+                    depth = depth,
+                    readOnly = readOnly,
+                    textColorOverride = textColorOverride,
+                    onMoveCursor = onMoveCursor,
+                    onSystemAction = onSystemAction
+                )
+            }
+        }
+        is MathSum, is MathProduct -> {
+            val isProd = node is MathProduct
+            val glyph = if (isProd) "∏" else "∑"
+            val upperSeq = if (isProd) (node as MathProduct).upper else (node as MathSum).upper
+            val lowerSeq = if (isProd) (node as MathProduct).lower else (node as MathSum).lower
+            val bodySeq = if (isProd) (node as MathProduct).body else (node as MathSum).body
+            val varName = if (isProd) (node as MathProduct).variable else (node as MathSum).variable
+            val varSeq = if (isProd) (node as MathProduct).variableSeq else (node as MathSum).variableSeq
+            val subSize = (fontSize.value * 0.56f).coerceAtLeast(10.5f).sp
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 2.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 4.dp)) {
+                    MathSequenceRow(
+                        sequence = upperSeq,
+                        path = path + MathSlotRef(nodeIndex, MathFieldSlot.UPPER),
+                        cursor = cursor,
+                        cursorKey = cursorKey,
+                        fontSize = subSize,
+                        depth = depth + 1,
+                        readOnly = readOnly,
+                        textColorOverride = textColorOverride,
+                        onMoveCursor = onMoveCursor,
+                        onSystemAction = onSystemAction
+                    )
+                    AtomText(glyph, (fontSize.value * 1.28f).sp, primary, Modifier, FontWeight.Medium, readOnly) {
+                        onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.LOWER), 0)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (varSeq != null) {
+                            MathSequenceRow(
+                                sequence = varSeq,
+                                path = path + MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE),
+                                cursor = cursor,
+                                cursorKey = cursorKey,
+                                fontSize = subSize,
+                                depth = depth + 1,
+                                readOnly = readOnly,
+                                textColorOverride = textColorOverride,
+                                onMoveCursor = onMoveCursor,
+                                onSystemAction = onSystemAction
+                            )
+                            Text("=", style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize), color = baseColor)
+                        } else {
+                            Text("$varName=", style = MaterialTheme.typography.labelSmall.copy(fontSize = subSize), color = baseColor)
+                        }
+                        MathSequenceRow(
+                            sequence = lowerSeq,
+                            path = path + MathSlotRef(nodeIndex, MathFieldSlot.LOWER),
+                            cursor = cursor,
+                            cursorKey = cursorKey,
+                            fontSize = subSize,
+                            depth = depth + 1,
+                            readOnly = readOnly,
+                            textColorOverride = textColorOverride,
+                            onMoveCursor = onMoveCursor,
+                            onSystemAction = onSystemAction
+                        )
+                    }
+                }
+                MathSequenceRow(
+                    sequence = bodySeq,
                     path = path + MathSlotRef(nodeIndex, MathFieldSlot.BODY),
                     cursor = cursor,
                     cursorKey = cursorKey,

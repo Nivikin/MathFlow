@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -8,6 +10,45 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
 }
 
+fun parseVersionCodeFromSemver(versionName: String): Int {
+    val clean = versionName.removePrefix("v").substringBefore('-').trim()
+    val parts = clean.split('.')
+    if (parts.size != 3) {
+        throw GradleException("Unsupported versionName '$versionName': expected MAJOR.MINOR.PATCH (e.g. 1.0.1)")
+    }
+    val major = parts[0].toIntOrNull() ?: throw GradleException("Invalid major version in '$versionName'")
+    val minor = parts[1].toIntOrNull() ?: throw GradleException("Invalid minor version in '$versionName'")
+    val patch = parts[2].toIntOrNull() ?: throw GradleException("Invalid patch version in '$versionName'")
+    require(minor in 0..99 && patch in 0..99) { "Minor and patch must be in 0..99 for '$versionName'" }
+    return major * 10000 + minor * 100 + patch
+}
+
+val resolvedVersionName = (project.findProperty("versionName") as String?)
+    ?.removePrefix("v")
+    ?.takeIf { it.isNotBlank() }
+    ?: "2.0.1"
+val resolvedVersionCode = (project.findProperty("versionCode") as String?)
+    ?.toIntOrNull()
+    ?: parseVersionCodeFromSemver(resolvedVersionName)
+
+val envStoreFile = System.getenv("SIGNING_STORE_FILE")?.takeIf { it.isNotBlank() }
+val envStorePassword = System.getenv("SIGNING_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val envKeyAlias = System.getenv("SIGNING_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val envKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasEnvSigning = envStoreFile != null && envStorePassword != null && envKeyAlias != null && envKeyPassword != null
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val hasPropsFile = keystorePropsFile.exists()
+val isCi = System.getenv("CI") == "true"
+val releaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+}
+
+fun resolveStoreFile(path: String): File {
+    val candidate = File(path)
+    return if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+
 android {
     namespace = "com.mathflow.app"
     compileSdk = 36
@@ -16,29 +57,60 @@ android {
         applicationId = "com.mathflow.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
-    val keystorePropsFile = rootProject.file("keystore.properties")
-    val hasReleaseKeystore = keystorePropsFile.exists()
-    if (hasReleaseKeystore) {
-        val keystoreProps = Properties().apply {
-            FileInputStream(keystorePropsFile).use { load(it) }
+    var releaseSigningConfigured = false
+    if (hasEnvSigning) {
+        val store = resolveStoreFile(envStoreFile!!)
+        if (!store.exists()) {
+            throw GradleException("SIGNING_STORE_FILE points to missing file: ${store.absolutePath}")
         }
         signingConfigs {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = store
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
             }
         }
+        releaseSigningConfigured = true
+    } else if (hasPropsFile) {
+        val keystoreProps = Properties().apply {
+            FileInputStream(keystorePropsFile).use { load(it) }
+        }
+        val propStoreFile = keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+        val propStorePass = keystoreProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+        val propAlias = keystoreProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+        val propKeyPass = keystoreProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+        if (propStoreFile != null && propStorePass != null && propAlias != null && propKeyPass != null) {
+            val store = resolveStoreFile(propStoreFile)
+            if (store.exists()) {
+                signingConfigs {
+                    create("release") {
+                        storeFile = store
+                        storePassword = propStorePass
+                        keyAlias = propAlias
+                        keyPassword = propKeyPass
+                    }
+                }
+                releaseSigningConfigured = true
+            }
+        }
+    }
+
+    if (isCi && releaseTaskRequested && !releaseSigningConfigured) {
+        throw GradleException(
+            "Release signing credentials are missing on CI. Set SIGNING_STORE_FILE, " +
+                "SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD."
+        )
     }
 
     buildTypes {
@@ -48,7 +120,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (hasReleaseKeystore) {
+            signingConfig = if (releaseSigningConfigured) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
@@ -84,6 +156,7 @@ ksp {
 
 dependencies {
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.splashscreen)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
@@ -98,6 +171,7 @@ dependencies {
 
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)
+    testImplementation(libs.xerial.sqlite.jdbc)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

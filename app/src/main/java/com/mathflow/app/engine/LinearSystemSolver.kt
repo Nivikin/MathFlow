@@ -9,7 +9,8 @@ sealed interface SystemSolutionSet {
 data class LinearSystemSolveResult(
     val variables: List<String>,
     val equationCount: Int,
-    val solutions: SystemSolutionSet
+    val solutions: SystemSolutionSet,
+    val steps: List<SolutionStep> = emptyList()
 ) {
     val summary: String
         get() = when (val set = solutions) {
@@ -70,11 +71,15 @@ object LinearSystemSolver {
                 }
             }
         }
+        val initialSnapshot = formatAugmentedMatrix(matrix, n)
 
         // Exact Gauss-Jordan RREF over Rational
+        val budget = CalculationBudgetScope.currentOrNull()
         var pivotRow = 0
         val pivotCols = IntArray(m) { -1 }
+        var didRowOps = false
         for (col in 0 until n) {
+            budget?.check()
             if (pivotRow >= m) break
             var chosen = -1
             for (r in pivotRow until m) {
@@ -88,15 +93,21 @@ object LinearSystemSolver {
                 val tmp = matrix[pivotRow]
                 matrix[pivotRow] = matrix[chosen]
                 matrix[chosen] = tmp
+                didRowOps = true
             }
             val pivotVal = matrix[pivotRow][col]
+            if (pivotVal != Rational.ONE) {
+                didRowOps = true
+            }
             for (c in col..n) {
                 matrix[pivotRow][c] = matrix[pivotRow][c] / pivotVal
             }
             for (r in 0 until m) {
+                budget?.check()
                 if (r == pivotRow) continue
                 val factor = matrix[r][col]
                 if (factor != Rational.ZERO) {
+                    didRowOps = true
                     for (c in col..n) {
                         matrix[r][c] = matrix[r][c] - factor * matrix[pivotRow][c]
                     }
@@ -105,17 +116,35 @@ object LinearSystemSolver {
             pivotCols[pivotRow] = col
             pivotRow++
         }
+        val rrefSnapshot = formatAugmentedMatrix(matrix, n)
+
+        fun buildBaseSteps(finalStep: SolutionStep): List<SolutionStep> = buildList {
+            add(SolutionStep("Исходная система", lines.joinToString("\n")))
+            add(SolutionStep("Расширенная матрица", initialSnapshot))
+            if (didRowOps && rrefSnapshot != initialSnapshot) {
+                add(SolutionStep("Ступенчатый вид (RREF)", rrefSnapshot))
+            }
+            add(finalStep)
+        }
 
         // Check consistency
         for (r in pivotRow until m) {
             if (matrix[r][n] != Rational.ZERO) {
-                return LinearSystemSolveResult(variables, m, SystemSolutionSet.NoSolutions)
+                val rhs = matrix[r][n].toString().replace('-', '−')
+                return LinearSystemSolveResult(
+                    variables, m, SystemSolutionSet.NoSolutions,
+                    steps = buildBaseSteps(SolutionStep("Проверка совместности", "0 = $rhs ≠ 0 ⇒ нет решений"))
+                )
             }
         }
         // Any zero row among rows that skipped pivots?
         for (r in 0 until m) {
             if (pivotCols[r] == -1 && matrix[r][n] != Rational.ZERO) {
-                return LinearSystemSolveResult(variables, m, SystemSolutionSet.NoSolutions)
+                val rhs = matrix[r][n].toString().replace('-', '−')
+                return LinearSystemSolveResult(
+                    variables, m, SystemSolutionSet.NoSolutions,
+                    steps = buildBaseSteps(SolutionStep("Проверка совместности", "0 = $rhs ≠ 0 ⇒ нет решений"))
+                )
             }
         }
 
@@ -126,7 +155,8 @@ object LinearSystemSolver {
                 val col = pivotCols[r]
                 if (col >= 0) solutionMap[variables[col]] = matrix[r][n]
             }
-            return LinearSystemSolveResult(variables, m, SystemSolutionSet.Unique(solutionMap))
+            val result = LinearSystemSolveResult(variables, m, SystemSolutionSet.Unique(solutionMap))
+            return result.copy(steps = buildBaseSteps(SolutionStep("Решение системы", result.summary)))
         }
 
         // Infinite solutions: build clean parametric expressions for pivot vars in terms of free vars
@@ -159,6 +189,16 @@ object LinearSystemSolver {
         for (c in 0 until n) {
             if (!isPivotCol[c]) params += "${variables[c]} ∈ ℝ"
         }
-        return LinearSystemSolveResult(variables, m, SystemSolutionSet.InfiniteSolutions(params))
+        return LinearSystemSolveResult(
+            variables, m, SystemSolutionSet.InfiniteSolutions(params),
+            steps = buildBaseSteps(SolutionStep("Параметрический вид", params.joinToString("; ")))
+        )
     }
+
+    private fun formatAugmentedMatrix(matrix: Array<Array<Rational>>, varCount: Int): String =
+        matrix.joinToString("\n") { row ->
+            val lhs = (0 until varCount).joinToString("  ") { row[it].toString().replace('-', '−') }
+            val rhs = row[varCount].toString().replace('-', '−')
+            "[$lhs | $rhs]"
+        }
 }

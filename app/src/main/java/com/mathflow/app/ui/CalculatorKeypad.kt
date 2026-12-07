@@ -1,5 +1,6 @@
 package com.mathflow.app.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,18 +46,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.PhysicalConstantSpec
 import com.mathflow.app.engine.PhysicalConstants
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.isReduceMotionEnabled
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,7 +82,18 @@ enum class KeypadKeyRole {
 
 enum class ExpandedKeyboardTab(val label: String) {
     ANALYSIS("Анализ"),
+    TRIG("Триг."),
     MATRICES("Матрицы"),
+    SYMBOLS("Символы")
+}
+
+private enum class TrigSubTab(val label: String) {
+    TRIG("Триг. / Обр."),
+    HYP("Гиперб.")
+}
+
+private enum class SymbolsSubTab(val label: String) {
+    LETTERS("abc / αβγ"),
     CONSTANTS("Конст.")
 }
 
@@ -78,15 +102,16 @@ data class KeypadSlotSpec(
     val label: String,
     val secondaryLabel: String? = null,
     val longId: String? = null,
-    val isComparisonMenu: Boolean = false
+    val isComparisonMenu: Boolean = false,
+    @param:DrawableRes val iconRes: Int? = null
 )
 
 private val EDITING_ROW_KEYS = listOf(
-    KeypadSlotSpec(id = "←", label = "←"),
-    KeypadSlotSpec(id = "→", label = "→"),
+    KeypadSlotSpec(id = "←", label = "←", iconRes = R.drawable.ic_arrow_left),
+    KeypadSlotSpec(id = "→", label = "→", iconRes = R.drawable.ic_arrow_right),
     KeypadSlotSpec(id = "a/b", label = "a/b"),
     KeypadSlotSpec(id = "^", label = "^", secondaryLabel = "x²", longId = "x²"),
-    KeypadSlotSpec(id = "⌫", label = "⌫")
+    KeypadSlotSpec(id = "⌫", label = "⌫", iconRes = R.drawable.ic_backspace)
 )
 
 private val MAIN_KEYPAD_ROWS = listOf(
@@ -99,28 +124,85 @@ private val MAIN_KEYPAD_ROWS = listOf(
 
 private val EXPANDED_ANALYSIS_ROWS = listOf(
     listOf(
+        KeypadSlotSpec("limit", "lim"),
+        KeypadSlotSpec("limit_plus", "lim⁺"),
+        KeypadSlotSpec("limit_minus", "lim⁻"),
+        KeypadSlotSpec("∞", "∞")
+    ),
+    listOf(
         KeypadSlotSpec("diff", "d/dx"),
-        KeypadSlotSpec("int", "∫dx"),
+        KeypadSlotSpec("diffn", "dⁿ/dxⁿ"),
+        KeypadSlotSpec("diff_var", "d/d□"),
+        KeypadSlotSpec("int", "∫ dx")
+    ),
+    listOf(
         KeypadSlotSpec("defint", "∫ₐᵇ"),
-        KeypadSlotSpec("limit", "lim")
+        KeypadSlotSpec("sum", "∑"),
+        KeypadSlotSpec("prod", "∏"),
+        KeypadSlotSpec("int_var", "∫ d□")
+    )
+)
+
+private val EXPANDED_TRIG_STD_ROWS = listOf(
+    listOf(
+        KeypadSlotSpec("sin", "sin"),
+        KeypadSlotSpec("cos", "cos"),
+        KeypadSlotSpec("tan", "tan"),
+        KeypadSlotSpec("cot", "cot")
     ),
     listOf(
-        KeypadSlotSpec("∞", "∞"),
-        KeypadSlotSpec("ln", "ln"),
-        KeypadSlotSpec("log_base", "logₐ"),
-        KeypadSlotSpec("abs", "|x|")
+        KeypadSlotSpec("sec", "sec"),
+        KeypadSlotSpec("csc", "csc"),
+        KeypadSlotSpec("asin", "arcsin"),
+        KeypadSlotSpec("acos", "arccos")
     ),
     listOf(
-        KeypadSlotSpec("root", "ⁿ√"),
-        KeypadSlotSpec("cbrt", "∛"),
-        KeypadSlotSpec("asin", "asin"),
-        KeypadSlotSpec("acos", "acos")
+        KeypadSlotSpec("atan", "arctan"),
+        KeypadSlotSpec("acot", "arccot"),
+        KeypadSlotSpec("asec", "arcsec"),
+        KeypadSlotSpec("acsc", "arccsc")
+    )
+)
+
+private val EXPANDED_TRIG_HYP_ROWS = listOf(
+    listOf(
+        KeypadSlotSpec("sinh", "sinh"),
+        KeypadSlotSpec("cosh", "cosh"),
+        KeypadSlotSpec("tanh", "tanh"),
+        KeypadSlotSpec("coth", "coth")
     ),
     listOf(
-        KeypadSlotSpec("atan", "atan"),
-        KeypadSlotSpec("i", "i"),
-        KeypadSlotSpec("π", "π"),
-        KeypadSlotSpec("e", "e")
+        KeypadSlotSpec("sech", "sech"),
+        KeypadSlotSpec("csch", "csch"),
+        KeypadSlotSpec("asinh", "arsinh"),
+        KeypadSlotSpec("acosh", "arcosh")
+    ),
+    listOf(
+        KeypadSlotSpec("atanh", "artanh"),
+        KeypadSlotSpec("acoth", "arcoth"),
+        KeypadSlotSpec("asech", "arsech"),
+        KeypadSlotSpec("acsch", "arcsch")
+    )
+)
+
+private val EXPANDED_SYMBOL_ROWS = listOf(
+    listOf(
+        KeypadSlotSpec("a", "a"),
+        KeypadSlotSpec("b", "b"),
+        KeypadSlotSpec("c", "c", secondaryLabel = "z", longId = "z"),
+        KeypadSlotSpec("t", "t")
+    ),
+    listOf(
+        KeypadSlotSpec("n", "n"),
+        KeypadSlotSpec("k", "k"),
+        KeypadSlotSpec("i", "i", secondaryLabel = "∠", longId = "∠"),
+        KeypadSlotSpec("∠", "∠")
+    ),
+    listOf(
+        KeypadSlotSpec("α", "α"),
+        KeypadSlotSpec("β", "β"),
+        KeypadSlotSpec("θ", "θ"),
+        KeypadSlotSpec("φ", "φ")
     )
 )
 
@@ -154,7 +236,7 @@ private fun contextKeysForMode(mode: CalculatorKeyboardMode): List<KeypadSlotSpe
     )
     CalculatorKeyboardMode.ALGEBRA -> listOf(
         KeypadSlotSpec("x", "x"),
-        KeypadSlotSpec("y", "y"),
+        KeypadSlotSpec("y", "y", secondaryLabel = "i", longId = "i"),
         KeypadSlotSpec("=", "=", secondaryLabel = "≤ ≥", isComparisonMenu = true),
         KeypadSlotSpec("{}", "{ }")
     )
@@ -178,44 +260,16 @@ fun KeyboardModeRow(
     rowHeight: Dp,
     onSelect: (CalculatorKeyboardMode) -> Unit
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
-    val isDark = bgColor.red < 0.5f && bgColor.green < 0.5f
-    Row(
-        modifier = Modifier.fillMaxWidth().height(rowHeight),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CalculatorKeyboardMode.entries.forEach { mode ->
-            val isSelected = mode == selected
-            Surface(
-                onClick = { onSelect(mode) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
-                        .compositeOver(bgColor)
-                },
-                contentColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                }
-            }
-        }
-    }
+    LiquidSegmentedSlider(
+        options = CalculatorKeyboardMode.entries,
+        selected = selected,
+        label = { it.label },
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        height = rowHeight,
+        cornerRadius = 14.dp,
+        fontSize = 11.5.sp
+    )
 }
 
 @Composable
@@ -232,6 +286,7 @@ fun EditingToolbar(
             CalculatorKey(
                 label = spec.label,
                 secondaryLabel = spec.secondaryLabel,
+                iconRes = spec.iconRes,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 height = keyHeight,
                 role = KeypadKeyRole.UTILITY,
@@ -363,10 +418,12 @@ fun MainKeypadGrid(
                         enabled = enabled,
                         fontSize = when {
                             displayLabel == "Решить" -> 13.sp
+                            rawKey == "," || rawKey == "." -> 23.sp
                             isOperator || isEqualsSlot -> 22.sp
                             rawKey == "AC" || rawKey == "()" -> 16.sp
                             else -> 20.sp
                         },
+                        verticalGlyphOffset = if (rawKey == "," || rawKey == ".") (-3).dp else 0.dp,
                         onClick = { onKey(displayLabel) },
                         onLongClick = hint?.let { { onLongKey(rawKey) } }
                     )
@@ -388,51 +445,25 @@ fun ExpandedKeyboardPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
-    val isDark = bgColor.red < 0.5f && bgColor.green < 0.5f
     val physConstants = remember { PhysicalConstants.all }
+    var trigSubTab by remember { mutableStateOf(TrigSubTab.TRIG) }
+    var symbolsSubTab by remember { mutableStateOf(SymbolsSubTab.LETTERS) }
 
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // 4 equal tabs fitting 100% width with zero scroll
-        Row(
-            modifier = Modifier.fillMaxWidth().height(modeRowHeight),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ExpandedKeyboardTab.entries.forEach { tab ->
-                val isSelected = tab == selectedTab
-                Surface(
-                    onClick = { onSelectTab(tab) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
-                            .compositeOver(bgColor)
-                    },
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                }
-            }
-        }
+        LiquidSegmentedSlider(
+            options = ExpandedKeyboardTab.entries,
+            selected = selectedTab,
+            label = { it.label },
+            onSelect = onSelectTab,
+            modifier = Modifier.fillMaxWidth(),
+            height = modeRowHeight,
+            cornerRadius = 14.dp,
+            fontSize = 11.sp,
+            horizontalItemPadding = 2.dp
+        )
 
         // Uniform in-place content matching exact keypad center budget
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -447,11 +478,54 @@ fun ExpandedKeyboardPanel(
                                 row.forEach { spec ->
                                     CalculatorKey(
                                         label = spec.label,
+                                        secondaryLabel = spec.secondaryLabel,
                                         modifier = Modifier.weight(1f).fillMaxHeight(),
                                         height = bottomRowHeight,
                                         role = KeypadKeyRole.UTILITY,
                                         cornerRadius = 16.dp,
-                                        fontSize = if (spec.label.length >= 4) 13.5.sp else 15.5.sp,
+                                        fontSize = when {
+                                            spec.label.length >= 6 -> 12.sp
+                                            spec.label.length >= 4 -> 13.5.sp
+                                            else -> 16.sp
+                                        },
+                                        onClick = { onInsertAction(spec.id) },
+                                        onLongClick = spec.longId?.let { lid -> { onInsertAction(lid) } }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                ExpandedKeyboardTab.TRIG -> {
+                    val rows = if (trigSubTab == TrigSubTab.TRIG) EXPANDED_TRIG_STD_ROWS else EXPANDED_TRIG_HYP_ROWS
+                    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LiquidSegmentedSlider(
+                            options = TrigSubTab.entries,
+                            selected = trigSubTab,
+                            label = { it.label },
+                            onSelect = { trigSubTab = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 24.dp,
+                            cornerRadius = 12.dp,
+                            fontSize = 11.sp
+                        )
+                        rows.forEach { row ->
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                row.forEach { spec ->
+                                    CalculatorKey(
+                                        label = spec.label,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                        height = bottomRowHeight,
+                                        role = KeypadKeyRole.UTILITY,
+                                        cornerRadius = 15.dp,
+                                        fontSize = when {
+                                            spec.label.length >= 6 -> 11.sp
+                                            spec.label.length >= 4 -> 12.5.sp
+                                            else -> 14.5.sp
+                                        },
                                         onClick = { onInsertAction(spec.id) }
                                     )
                                 }
@@ -485,19 +559,52 @@ fun ExpandedKeyboardPanel(
                         }
                     }
                 }
-                ExpandedKeyboardTab.CONSTANTS -> {
+                ExpandedKeyboardTab.SYMBOLS -> {
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        physConstants.chunked(3).forEach { rowSpecs ->
-                            Row(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                rowSpecs.forEach { spec ->
-                                    ConstantGridKey(
-                                        spec = spec,
-                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                        onClick = { onInsertPhysicalConstant(spec) }
-                                    )
+                        LiquidSegmentedSlider(
+                            options = SymbolsSubTab.entries,
+                            selected = symbolsSubTab,
+                            label = { it.label },
+                            onSelect = { symbolsSubTab = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 24.dp,
+                            cornerRadius = 12.dp,
+                            fontSize = 11.sp
+                        )
+                        if (symbolsSubTab == SymbolsSubTab.LETTERS) {
+                            EXPANDED_SYMBOL_ROWS.forEach { row ->
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    row.forEach { spec ->
+                                        CalculatorKey(
+                                            label = spec.label,
+                                            secondaryLabel = spec.secondaryLabel,
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            height = bottomRowHeight,
+                                            role = KeypadKeyRole.UTILITY,
+                                            cornerRadius = 15.dp,
+                                            fontSize = 16.sp,
+                                            onClick = { onInsertAction(spec.id) },
+                                            onLongClick = spec.longId?.let { lid -> { onInsertAction(lid) } }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            physConstants.chunked(3).forEach { rowSpecs ->
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowSpecs.forEach { spec ->
+                                        ConstantGridKey(
+                                            spec = spec,
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onClick = { onInsertPhysicalConstant(spec) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -513,6 +620,7 @@ fun ExpandedKeyboardPanel(
         ) {
             CalculatorKey(
                 label = "←",
+                iconRes = R.drawable.ic_arrow_left,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 height = bottomRowHeight,
                 role = KeypadKeyRole.UTILITY,
@@ -522,6 +630,7 @@ fun ExpandedKeyboardPanel(
             )
             CalculatorKey(
                 label = "→",
+                iconRes = R.drawable.ic_arrow_right,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 height = bottomRowHeight,
                 role = KeypadKeyRole.UTILITY,
@@ -531,6 +640,7 @@ fun ExpandedKeyboardPanel(
             )
             CalculatorKey(
                 label = "⌫",
+                iconRes = R.drawable.ic_backspace,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 height = bottomRowHeight,
                 role = KeypadKeyRole.UTILITY,
@@ -577,8 +687,9 @@ private fun ConstantGridKey(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            val styledSymbol = remember(spec.symbol) { formatConstantSymbolStyled(spec.symbol) }
             Text(
-                text = spec.symbol,
+                text = styledSymbol,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
@@ -595,6 +706,18 @@ private fun ConstantGridKey(
     }
 }
 
+internal fun formatConstantSymbolStyled(symbol: String): AnnotatedString = buildAnnotatedString {
+    val idx = symbol.indexOf('_')
+    if (idx > 0 && idx < symbol.lastIndex) {
+        append(symbol.substring(0, idx))
+        withStyle(SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 11.sp, fontWeight = FontWeight.Medium)) {
+            append(symbol.substring(idx + 1))
+        }
+    } else {
+        append(symbol)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CalculatorKey(
@@ -602,12 +725,14 @@ fun CalculatorKey(
     modifier: Modifier = Modifier,
     height: Dp,
     secondaryLabel: String? = null,
+    @DrawableRes iconRes: Int? = null,
     isPrimary: Boolean = false,
     isUtility: Boolean = false,
     role: KeypadKeyRole? = null,
     cornerRadius: Dp = 18.dp,
     enabled: Boolean = true,
     fontSize: TextUnit = 19.sp,
+    verticalGlyphOffset: Dp = 0.dp,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onRepeatPress: (() -> Unit)? = null
@@ -642,9 +767,11 @@ fun CalculatorKey(
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressedState = interactionSource.collectIsPressedAsState()
+    val context = LocalContext.current
+    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
     val pressProgressState = animateFloatAsState(
         targetValue = if (pressedState.value && enabled) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = if (reduceMotion) 4000f else 560f),
         label = "key_press"
     )
     val latestOnClick by rememberUpdatedState(onClick)
@@ -714,13 +841,15 @@ fun CalculatorKey(
         modifier = modifier
             .height(height)
             .graphicsLayer {
-                val s = 1f - 0.06f * pressProgressState.value
-                scaleX = s
-                scaleY = s
+                if (!reduceMotion) {
+                    val s = 1f - 0.055f * pressProgressState.value
+                    scaleX = s
+                    scaleY = s
+                }
             }
             .then(interactiveModifier)
             .semantics {
-                contentDescription = if (secondaryLabel != null) "$label, долгое нажатие $secondaryLabel" else label
+                contentDescription = buildAccessibleKeyDescription(label, secondaryLabel)
             },
         shape = shape,
         color = if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS && enabled) {
@@ -752,10 +881,9 @@ fun CalculatorKey(
                     }
                     val glow = pressProgressState.value
                     if (glow > 0.01f) {
-                        drawCircle(
-                            color = foreground.copy(alpha = 0.14f * glow),
-                            radius = size.maxDimension * 0.62f,
-                            center = Offset(size.width * 0.5f, size.height * 0.5f)
+                        drawRect(
+                            color = (if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS) Color.White else colorScheme.primary)
+                                .copy(alpha = (if (isDark) 0.14f else 0.10f) * glow)
                         )
                     }
                 }
@@ -769,7 +897,7 @@ fun CalculatorKey(
                         lineHeight = if (smallCorner) 8.5.sp else 9.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = foreground.copy(alpha = 0.72f),
+                    color = foreground.copy(alpha = if (pressedState.value) 0.96f else 0.72f),
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.TopEnd).padding(
                         top = if (smallCorner) 3.dp else 4.dp,
@@ -777,16 +905,66 @@ fun CalculatorKey(
                     )
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = fontSize),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = if (secondaryLabel != null) 4.dp else 0.dp)
-            )
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (enabled) foreground else foreground.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = if (secondaryLabel != null) 4.dp else 0.dp)
+                        .size(20.dp)
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = fontSize),
+                    fontWeight = if (label == "," || label == ".") FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = verticalGlyphOffset)
+                        .padding(top = if (secondaryLabel != null) 4.dp else 0.dp)
+                )
+            }
         }
+    }
+}
+
+internal fun accessibleSymbolName(symbol: String): String = when (symbol) {
+    "−", "-" -> "минус"
+    "÷" -> "деление"
+    "×" -> "умножение"
+    "+" -> "плюс"
+    "√" -> "квадратный корень"
+    "∛" -> "кубический корень"
+    "ⁿ√" -> "корень n-й степени"
+    "a/b" -> "дробь"
+    "^" -> "степень"
+    "x²" -> "квадрат"
+    "⌫" -> "удалить"
+    "AC" -> "очистить"
+    "=" -> "равно"
+    "Решить" -> "решить уравнение"
+    "±" -> "смена знака"
+    "←" -> "курсор влево"
+    "→" -> "курсор вправо"
+    "()" -> "скобки"
+    "|x|" -> "модуль"
+    "%" -> "процент"
+    "!" -> "факториал"
+    "Ans" -> "предыдущий ответ"
+    "," -> "десятичная запятая"
+    "{ }" -> "система уравнений"
+    else -> symbol
+}
+
+private fun buildAccessibleKeyDescription(label: String, secondaryLabel: String?): String {
+    val primary = accessibleSymbolName(label)
+    return if (secondaryLabel != null) {
+        "$primary, долгое нажатие: ${accessibleSymbolName(secondaryLabel)}"
+    } else {
+        primary
     }
 }

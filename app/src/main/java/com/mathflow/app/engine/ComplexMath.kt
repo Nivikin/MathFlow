@@ -156,7 +156,7 @@ object ComplexExpressionEngine {
         is UnaryExpression -> usesComplexSemantics(node.operand)
         is PostfixExpression -> usesComplexSemantics(node.operand)
         is BinaryExpression -> usesComplexSemantics(node.left) || usesComplexSemantics(node.right)
-        is FunctionCall -> node.name in setOf("conj", "arg") || node.arguments.any(::usesComplexSemantics)
+        is FunctionCall -> node.name in setOf("conj", "arg", "polar") || node.arguments.any(::usesComplexSemantics)
         else -> false
     }
 
@@ -201,13 +201,32 @@ object ComplexExpressionEngine {
                     val reD = c.re.toDoubleChecked()
                     val imD = c.im.toDoubleChecked()
                     val prec = precision.coerceAtMost(4)
+                    val algStr = c.format()
+                    val polarStr = formatPolar(reD, imD, angleMode, prec)
+                    val conjStr = c.conjugate().format()
+                    val expStr = formatExponential(reD, imD, prec)
                     MathResult.ComplexResult(
-                        algebraic = c.format(),
+                        algebraic = algStr,
                         modulus = modStr,
-                        polar = formatPolar(reD, imD, angleMode, prec),
-                        conjugate = c.conjugate().format(),
-                        exponential = formatExponential(reD, imD, prec),
-                        preferPolarPrimary = canonicalLiteral
+                        polar = polarStr,
+                        conjugate = conjStr,
+                        exponential = expStr,
+                        preferPolarPrimary = canonicalLiteral,
+                        steps = buildComplexSteps(
+                            algStr = algStr,
+                            reLabel = formatRationalParen(c.re),
+                            imLabel = formatRationalParen(c.im),
+                            reArg = c.re.toString().replace('-', '−'),
+                            imArg = c.im.toString().replace('-', '−'),
+                            modStr = modStr,
+                            reD = reD,
+                            imD = imD,
+                            angleMode = angleMode,
+                            prec = prec,
+                            polarStr = polarStr,
+                            conjStr = conjStr,
+                            expStr = expStr
+                        )
                     )
                 }
             }
@@ -223,13 +242,34 @@ object ComplexExpressionEngine {
                     val r = c.absVal()
                     val modStr = NumericExpressionEngine.formatApproximation(r, precision.coerceAtMost(6))
                     val prec = precision.coerceAtMost(4)
+                    val algStr = formatApproxComplex(c, precision)
+                    val polarStr = formatPolar(c.re, c.im, angleMode, prec)
+                    val conjStr = formatApproxComplex(c.conjugate(), precision)
+                    val expStr = formatExponential(c.re, c.im, prec)
+                    val reFormatted = formatNum(c.re, prec)
+                    val imFormatted = formatNum(c.im, prec)
                     MathResult.ComplexResult(
-                        algebraic = formatApproxComplex(c, precision),
+                        algebraic = algStr,
                         modulus = modStr,
-                        polar = formatPolar(c.re, c.im, angleMode, prec),
-                        conjugate = formatApproxComplex(c.conjugate(), precision),
-                        exponential = formatExponential(c.re, c.im, prec),
-                        preferPolarPrimary = canonicalLiteral
+                        polar = polarStr,
+                        conjugate = conjStr,
+                        exponential = expStr,
+                        preferPolarPrimary = canonicalLiteral,
+                        steps = buildComplexSteps(
+                            algStr = algStr,
+                            reLabel = if (c.re < 0) "($reFormatted)" else reFormatted,
+                            imLabel = if (c.im < 0) "($imFormatted)" else imFormatted,
+                            reArg = reFormatted,
+                            imArg = imFormatted,
+                            modStr = modStr,
+                            reD = c.re,
+                            imD = c.im,
+                            angleMode = angleMode,
+                            prec = prec,
+                            polarStr = polarStr,
+                            conjStr = conjStr,
+                            expStr = expStr
+                        )
                     )
                 }
             }
@@ -307,6 +347,30 @@ object ComplexExpressionEngine {
             "conj" -> when (a0) {
                 is Value.Exact -> Value.Exact(a0.c.conjugate())
                 is Value.Approx -> Value.Approx(a0.c.conjugate())
+            }
+            "polar" -> {
+                if (args.size != 2) throw DomainError("Оператор ∠ принимает 2 операнда", node.sourceRange)
+                val mag = a0.asDouble()
+                val ang = args[1].asDouble()
+                if (abs(mag.im) > 1e-11 || abs(ang.im) > 1e-11) {
+                    throw DomainError("Модуль и угол в r ∠ φ должны быть вещественными", node.sourceRange)
+                }
+                val r = mag.re
+                val degOrRad = ang.re
+                val phiRad = if (angleMode == AngleMode.DEG) degOrRad * PI / 180.0 else degOrRad
+                val c = kotlin.math.cos(phiRad).let { if (abs(it) < 1e-12) 0.0 else it }
+                val s = kotlin.math.sin(phiRad).let { if (abs(it) < 1e-12) 0.0 else it }
+                val re = (r * c).let { if (abs(it) < 1e-12) 0.0 else it }
+                val im = (r * s).let { if (abs(it) < 1e-12) 0.0 else it }
+                if (a0 is Value.Exact && a0.c.im == Rational.ZERO && (abs(c) < 1e-12 || abs(abs(c) - 1.0) < 1e-12) &&
+                    (abs(s) < 1e-12 || abs(abs(s) - 1.0) < 1e-12)
+                ) {
+                    val reRat = if (abs(c) < 1e-12) Rational.ZERO else if (c > 0) a0.c.re else -a0.c.re
+                    val imRat = if (abs(s) < 1e-12) Rational.ZERO else if (s > 0) a0.c.re else -a0.c.re
+                    Value.Exact(ComplexRational(reRat, imRat))
+                } else {
+                    Value.Approx(ComplexDouble(re, im))
+                }
             }
             "arg" -> {
                 val rad = a0.asDouble().argRad()
@@ -399,6 +463,39 @@ object ComplexExpressionEngine {
 
     private fun formatNum(value: Double, precision: Int): String =
         NumericExpressionEngine.formatApproximation(value, precision).replace('-', '−')
+
+    private fun formatRationalParen(r: Rational): String {
+        val text = r.toString().replace('-', '−')
+        return if (r.numerator.signum() < 0 || !r.isInteger()) "($text)" else text
+    }
+
+    private fun buildComplexSteps(
+        algStr: String,
+        reLabel: String,
+        imLabel: String,
+        reArg: String,
+        imArg: String,
+        modStr: String,
+        reD: Double,
+        imD: Double,
+        angleMode: AngleMode,
+        prec: Int,
+        polarStr: String,
+        conjStr: String,
+        expStr: String
+    ): List<SolutionStep> {
+        val rawAngle = atan2(imD, reD)
+        val angleVal = if (angleMode == AngleMode.DEG) rawAngle * 180.0 / PI else rawAngle
+        val unit = if (angleMode == AngleMode.DEG) "°" else " рад"
+        val angleStr = "${formatNum(angleVal, prec)}$unit"
+        return listOf(
+            SolutionStep("Алгебраическая форма", "z = $algStr"),
+            SolutionStep("Модуль", "|z| = √($reLabel² + $imLabel²) = $modStr"),
+            SolutionStep("Аргумент", "φ = atan2($imArg; $reArg) = $angleStr"),
+            SolutionStep("Тригонометрическая форма", "z = $polarStr"),
+            SolutionStep("Сопряжённое и показательная форма", "z̄ = $conjStr;  $expStr")
+        )
+    }
 
     private fun cleanNearZero(c: ComplexDouble): ComplexDouble = ComplexDouble(
         re = if (abs(c.re) < 1e-12) 0.0 else c.re,

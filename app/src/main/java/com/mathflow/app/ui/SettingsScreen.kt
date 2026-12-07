@@ -1,6 +1,7 @@
 package com.mathflow.app.ui
 
 import android.os.Build
+import com.mathflow.app.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,19 +23,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,22 +55,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.data.AppSettings
+import com.mathflow.app.data.CrashReportManager
 import com.mathflow.app.data.SettingsRepository
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.theme.AccentPalette
 import com.mathflow.app.ui.theme.resolveColorScheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
     settings: AppSettings,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    var crashReport by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        crashReport = withContext(Dispatchers.IO) {
+            CrashReportManager.readPendingReport(context)
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -86,8 +107,19 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Section 1: Appearance & Themes (One UI 9 live mini-previews)
+            // Section 1: Appearance & Themes (One UI 9 live mini-previews + Liquid slider)
             SettingsGroup(title = "Тема и цвета", description = "Стиль Samsung One UI 9") {
+                SegmentedPillRow(
+                    options = listOf(
+                        "SYSTEM" to "Система",
+                        "LIGHT" to "Светлая",
+                        "DARK" to "Тёмная",
+                        "AMOLED" to "AMOLED"
+                    ),
+                    selectedValue = settings.themeMode,
+                    onSelect = { modeId -> scope.launch { settingsRepository.setThemeMode(modeId) } }
+                )
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -248,20 +280,76 @@ fun SettingsScreen(
                 )
             }
 
-            Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+            SettingsGroup(title = "О приложении", description = "Автономная работа без сети и слежения") {
                 Text(
-                    "MathFlow работает полностью офлайн на устройстве.",
+                    "MathFlow работает полностью офлайн на устройстве и не запрашивает разрешение на интернет.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    "Версия 1.0.0 · One UI 9 Edition",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "Версия ${BuildConfig.VERSION_NAME} · One UI 9 Edition",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
                 )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onReplayOnboarding,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Повторить обучение")
+                }
+                val savedCrash = crashReport
+                if (savedCrash != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Сохранён офлайн-отчёт о последнем сбое",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(CrashReportManager.buildShareIntent(savedCrash))
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Отправить отчёт", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        crashReport = null
+                                        scope.launch(Dispatchers.IO) {
+                                            CrashReportManager.clearPendingReport(context)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Text("Удалить")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -366,34 +454,18 @@ private fun <T> SegmentedPillRow(
     selectedValue: T,
     onSelect: (T) -> Unit
 ) {
-    Row(
+    if (options.isEmpty()) return
+    val current = options.firstOrNull { it.first == selectedValue } ?: options.first()
+    LiquidSegmentedSlider(
+        options = options,
+        selected = current,
+        label = { it.second },
+        onSelect = { onSelect(it.first) },
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        options.forEach { (value, label) ->
-            val selected = value == selectedValue
-            Surface(
-                onClick = { onSelect(value) },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
+        height = 36.dp,
+        cornerRadius = 14.dp,
+        fontSize = 11.sp
+    )
 }
 
 @Composable
@@ -425,6 +497,20 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        LiquidTogglePill(
+            options = listOf(false, true),
+            selected = checked,
+            label = { if (it) "Вкл" else "Выкл" },
+            onSelect = { target ->
+                if (enabled && target != checked) {
+                    onCheckedChange(target)
+                }
+            },
+            height = 30.dp,
+            fontSize = 11.sp,
+            horizontalItemPadding = 6.dp,
+            enabled = enabled,
+            modifier = Modifier.width(100.dp)
+        )
     }
 }

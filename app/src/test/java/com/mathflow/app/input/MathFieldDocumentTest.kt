@@ -223,7 +223,7 @@ class MathFieldDocumentTest {
         val vmDiv = com.mathflow.app.ui.CalculatorViewModel()
         vmDiv.mutate { it.insertText("6565÷57") }
         assertTrue(vmDiv.showDecimalPrimary)
-        assertEquals("≈ 115,1754386…", RationalDisplay.decimalFor("6565/57", ',', 8))
+        assertEquals("≈ 115,1754386", RationalDisplay.decimalFor("6565/57", ',', 8))
 
         val vmFrac = com.mathflow.app.ui.CalculatorViewModel()
         vmFrac.mutate { it.insertText("1").insertFractionAtCursor(liftPrecedingTerm = true).insertText("3") }
@@ -237,7 +237,7 @@ class MathFieldDocumentTest {
         val funcs = listOf("sin", "cos", "tan", "asin", "abs", "ln", "log10", "det", "inv", "norm")
 
         repeat(3_000) { step ->
-            when (random.nextInt(27)) {
+            when (random.nextInt(31)) {
                 in 0..5 -> controller.mutate { it.insertText(atoms[random.nextInt(atoms.size)]) }
                 6 -> controller.mutate { it.insertFractionAtCursor(liftPrecedingTerm = true) }
                 7 -> controller.mutate { it.insertSuperscriptAtCursor(liftPrecedingTerm = true) }
@@ -264,6 +264,10 @@ class MathFieldDocumentTest {
                 }
                 25 -> controller.mutate { it.insertMatrixAtCursor(2, 2) }
                 26 -> controller.mutate { it.insertVectorAtCursor(3) }
+                27 -> controller.mutate { it.insertSumAtCursor() }
+                28 -> controller.mutate { it.insertProductAtCursor() }
+                29 -> controller.mutate { it.insertDerivativeAtCursor(order = 2, editableOrder = true) }
+                30 -> controller.mutate { it.insertLimitAtCursor(com.mathflow.app.engine.LimitDirection.RIGHT) }
             }
             val doc = controller.document
             // Guard against unbounded growth in pure random fuzzing

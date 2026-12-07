@@ -82,7 +82,7 @@ class Rational private constructor(
     private fun integral(roundingMode: RoundingMode): BigInteger = toBigDecimal(0, roundingMode).toBigIntegerExact()
 
     companion object {
-        const val MAX_COMPONENT_BITS = 4096
+        const val MAX_COMPONENT_BITS = 10_000
         const val MAX_POWER = 1000
         private val TEN = BigInteger.TEN
         val ZERO: Rational = Rational(BigInteger.ZERO, BigInteger.ONE)
@@ -102,11 +102,15 @@ class Rational private constructor(
 
         fun of(value: Long): Rational = of(BigInteger.valueOf(value))
 
-        fun integerSquareRoot(value: BigInteger): BigInteger {
+        fun integerSquareRoot(value: BigInteger, budget: CalculationBudget? = CalculationBudgetScope.currentOrNull()): BigInteger {
             require(value.signum() >= 0)
             if (value <= BigInteger.ONE) return value
+            if (value.bitLength() > MAX_COMPONENT_BITS) {
+                throw NumericOverflow("Слишком большое число для точного корня")
+            }
             var estimate = BigInteger.ONE.shiftLeft((value.bitLength() + 1) / 2)
             while (true) {
+                budget?.check()
                 val next = estimate.add(value.divide(estimate)).shiftRight(1)
                 if (next >= estimate) return estimate
                 estimate = next
@@ -127,6 +131,10 @@ class Rational private constructor(
             if (digits.isEmpty() || digits.any { it !in '0'..'9' }) throw NumericOverflow("Некорректное число")
             val unscaled = digits.toBigIntegerOrNull() ?: throw NumericOverflow("Некорректное число")
             val scale = fractionalDigits - exponent
+            // Guard against BigInteger allocation explosion before calling TEN.pow
+            if (kotlin.math.abs(scale) > 3000) {
+                throw NumericOverflow("Число превышает допустимую точность")
+            }
             if (scale >= 0) return of(unscaled, TEN.pow(scale))
             return of(unscaled.multiply(TEN.pow(-scale)))
         }

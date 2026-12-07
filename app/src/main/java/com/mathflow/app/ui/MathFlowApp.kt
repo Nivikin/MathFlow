@@ -1,14 +1,22 @@
 package com.mathflow.app.ui
 
 import android.content.Context
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -18,12 +26,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,25 +44,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import com.mathflow.app.ui.components.isReduceMotionEnabled
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationDatabase
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.data.CalculationRepository
+import com.mathflow.app.data.CrashReportManager
 import com.mathflow.app.data.SettingsRepository
+import com.mathflow.app.data.UserVariableRepository
 import com.mathflow.app.engine.RegressionResult
+import com.mathflow.app.engine.SolutionStep
+import com.mathflow.app.ui.components.LocalHapticsEnabled
 import com.mathflow.app.ui.theme.isAmoledTheme
 import com.mathflow.app.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 private enum class MainTabPage { CALCULATOR, TOOLS, HISTORY }
 
@@ -62,6 +83,14 @@ sealed interface AppOverlay {
     ) : AppOverlay
     data object StatsRegression : AppOverlay
     data object Converter : AppOverlay
+    data object Finance : AppOverlay
+    data object Geometry3D : AppOverlay
+    data object Variables : AppOverlay
+    data class SolutionSteps(
+        val expression: String,
+        val result: String,
+        val steps: List<SolutionStep>
+    ) : AppOverlay
 }
 
 data class RestoredCalculation(
@@ -75,28 +104,62 @@ data class RestoredCalculation(
 fun MathFlowApp(
     appContext: Context,
     settingsRepository: SettingsRepository,
-    settings: AppSettings
+    settings: AppSettings,
+    shortcutOverlayRequest: Pair<Long, AppOverlay>? = null,
+    onConsumeShortcutOverlay: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     var allowPagerPreload by remember { mutableStateOf(false) }
 
-    var activeOverlay by remember { mutableStateOf<AppOverlay?>(null) }
-    var lastRenderedOverlay by remember { mutableStateOf<AppOverlay?>(null) }
+    var calculatorScrubbing by remember { mutableStateOf(false) }
+    var calculatorHistoryLock by remember { mutableStateOf(false) }
+    var replayOnboardingNonce by remember { mutableLongStateOf(0L) }
+    var replayOnboardingRequested by remember { mutableStateOf(false) }
+
+    val userVariableRepository = remember(appContext) { UserVariableRepository(appContext) }
+    val userVariables by userVariableRepository.variables.collectAsStateWithLifecycle(initialValue = emptyMap())
+
+    var activeOverlay by remember { mutableStateOf<AppOverlay?>(shortcutOverlayRequest?.second) }
+    var lastRenderedOverlay by remember { mutableStateOf<AppOverlay?>(shortcutOverlayRequest?.second) }
     if (activeOverlay != null) {
         lastRenderedOverlay = activeOverlay
     }
-    var navAnimJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(shortcutOverlayRequest?.first) {
+        val req = shortcutOverlayRequest ?: return@LaunchedEffect
+        keyboardController?.hide()
+        activeOverlay = req.second
+        onConsumeShortcutOverlay()
+    }
     val currentExprHolder = remember { object { var value: String = "" } }
+    val pagerNavigator = remember(pagerState, scope, keyboardController) {
+        LiquidPagerNavigator(
+            pagerState = pagerState,
+            scope = scope,
+            onBeforeNavigate = { targetPage ->
+                if (targetPage != MainTabPage.HISTORY.ordinal) {
+                    keyboardController?.hide()
+                }
+            }
+        )
+    }
 
     // Defer Room database creation & multi-page preload off Frame 1 so startup stays fast
     var repository by remember { mutableStateOf<CalculationRepository?>(null) }
+    var pendingCrashReport by remember { mutableStateOf<String?>(null) }
+    var crashPromptDismissed by remember { mutableStateOf(false) }
+    val uiContext = LocalContext.current
+
     LaunchedEffect(Unit) {
         val repo = withContext(Dispatchers.IO) {
             CalculationRepository(CalculationDatabase.getInstance(appContext).calculationDao())
         }
         repository = repo
+        val crash = withContext(Dispatchers.IO) {
+            CrashReportManager.readPendingReport(appContext)
+        }
+        pendingCrashReport = crash
         delay(500L)
         allowPagerPreload = true
     }
@@ -113,25 +176,19 @@ fun MathFlowApp(
     var templateCounter by remember { mutableLongStateOf(0L) }
     var pendingTemplate by remember { mutableStateOf<Pair<Long, QuickToolTemplate>?>(null) }
 
+    val onboardingActive = (replayOnboardingRequested || !settings.hasCompletedOnboarding) &&
+        activeOverlay == null &&
+        pagerState.currentPage == 0 &&
+        pendingRestore == null &&
+        pendingTemplate == null
+
     LaunchedEffect(pagerState.settledPage) {
         if (activeOverlay == null && pagerState.settledPage != MainTabPage.HISTORY.ordinal) {
             keyboardController?.hide()
         }
     }
 
-    val animateToTab: (Int) -> Unit = remember(pagerState, scope) {
-        { targetIndex ->
-            val clamped = targetIndex.coerceIn(0, 2)
-            if (clamped != MainTabPage.HISTORY.ordinal) keyboardController?.hide()
-            navAnimJob?.cancel()
-            navAnimJob = scope.launch {
-                pagerState.animateScrollToPage(
-                    page = clamped,
-                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
-                )
-            }
-        }
-    }
+    val animateToTab: (Int) -> Unit = pagerNavigator::animateToTab
 
     val openSettingsOverlay = remember {
         {
@@ -149,6 +206,24 @@ fun MathFlowApp(
         {
             keyboardController?.hide()
             activeOverlay = AppOverlay.Converter
+        }
+    }
+    val openFinanceOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Finance
+        }
+    }
+    val openGeometry3DOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Geometry3D
+        }
+    }
+    val openVariablesOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Variables
         }
     }
     val openGraphOverlay: (String) -> Unit = remember {
@@ -195,12 +270,47 @@ fun MathFlowApp(
         }
     }
 
-    BackHandler(enabled = activeOverlay != null || pagerState.currentPage != 0) {
+    val reduceMotion = remember(uiContext) { isReduceMotionEnabled(uiContext) }
+    val predictiveProgressAnim = remember { Animatable(0f) }
+    var predictiveEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    LaunchedEffect(activeOverlay) {
         if (activeOverlay != null) {
-            closeTopOverlay()
+            predictiveProgressAnim.snapTo(0f)
         } else {
-            animateToTab(0)
+            delay(250L)
+            predictiveProgressAnim.snapTo(0f)
         }
+    }
+
+    PredictiveBackHandler(enabled = activeOverlay != null) { backFlow ->
+        try {
+            backFlow.collect { backEvent ->
+                predictiveEdge = backEvent.swipeEdge
+                predictiveProgressAnim.snapTo(backEvent.progress.coerceIn(0f, 1f))
+            }
+            closeTopOverlay()
+        } catch (_: CancellationException) {
+            predictiveProgressAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.94f, stiffness = 460f)
+            )
+        }
+    }
+
+    BackHandler(enabled = activeOverlay == null && pagerState.currentPage != 0) {
+        animateToTab(0)
+    }
+
+    val overlayTransitionFactor by animateFloatAsState(
+        targetValue = if (activeOverlay != null) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.96f, stiffness = 440f),
+        label = "oneUiOverlayDepth"
+    )
+    val parallaxDepth = if (reduceMotion) {
+        0f
+    } else {
+        (overlayTransitionFactor * (1f - predictiveProgressAnim.value * 0.85f)).coerceIn(0f, 1f)
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -213,24 +323,35 @@ fun MathFlowApp(
             .fillMaxSize()
             .background(colorScheme.background)
     ) {
-        CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onBackground,
+            LocalHapticsEnabled provides settings.hapticsEnabled
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = if (allowPagerPreload) 2 else 0,
-                    userScrollEnabled = activeOverlay == null,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = 68.dp)
-                ) { pageIndex ->
+                        .graphicsLayer {
+                            translationX = -size.width * 0.08f * parallaxDepth
+                        }
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = if (allowPagerPreload) 2 else 0,
+                        userScrollEnabled = activeOverlay == null && !calculatorScrubbing && !calculatorHistoryLock,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 68.dp)
+                    ) { pageIndex ->
                     when (pageIndex) {
                         MainTabPage.CALCULATOR.ordinal -> CalculatorScreen(
                             historyCount = history.size,
+                            recentHistory = history.take(6),
                             lastHistoryAnswer = history.firstOrNull { it.calculationType != "ALGEBRA" }?.result,
                             settings = settings,
                             restoredCalculation = pendingRestore,
@@ -242,11 +363,32 @@ fun MathFlowApp(
                             onExpressionUpdated = { currentExprHolder.value = it },
                             onOpenSettings = openSettingsOverlay,
                             onOpenGraph = openGraphOverlay,
+                            onOpenSolutionSteps = { exprText, resText, stepsList ->
+                                keyboardController?.hide()
+                                activeOverlay = AppOverlay.SolutionSteps(exprText, resText, stepsList)
+                            },
+                            userVariables = userVariables,
+                            onSaveVariable = { variable ->
+                                scope.launch { userVariableRepository.saveVariable(variable) }
+                            },
+                            onOpenVariables = openVariablesOverlay,
                             onSetAngleMode = onSetAngleMode,
-                            onSaveCalculation = onSaveCalculation
+                            onSaveCalculation = onSaveCalculation,
+                            onScrubbingChanged = { calculatorScrubbing = it },
+                            onHistoryGestureLockChanged = { calculatorHistoryLock = it },
+                            onboardingActive = onboardingActive,
+                            onboardingReplayNonce = replayOnboardingNonce,
+                            onCompleteOnboarding = {
+                                replayOnboardingRequested = false
+                                scope.launch { settingsRepository.setOnboardingCompleted(true) }
+                            }
                         )
                         MainTabPage.TOOLS.ordinal -> ToolsHubScreen(
+                            variableCount = userVariables.size,
+                            onOpenVariables = openVariablesOverlay,
                             onOpenConverter = openConverterOverlay,
+                            onOpenFinance = openFinanceOverlay,
+                            onOpenGeometry3D = openGeometry3DOverlay,
                             onOpenStats = openStatsOverlay,
                             onOpenGraph = { openGraphOverlay(currentExprHolder.value) },
                             onSelectTemplate = { tpl ->
@@ -285,44 +427,74 @@ fun MathFlowApp(
 
                 if (activeOverlay == null) {
                     LiquidGlassNavBar(
-                        pagerProgressProvider = {
-                            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
-                        },
+                        navigator = pagerNavigator,
                         isDark = isDark,
                         isAmoled = isAmoled,
-                        onSelectTab = animateToTab,
-                        onScrubToFraction = { frac ->
-                            navAnimJob?.cancel()
-                            val clamped = frac.coerceIn(0f, 2f)
-                            val targetPage = clamped.roundToInt().coerceIn(0, 2)
-                            val offset = clamped - targetPage
-                            pagerState.scrollToPage(targetPage, offset)
-                        },
-                        onSettleToTab = animateToTab,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
 
-                // Top-level root overlays: completely decoupled from HorizontalPager
-                AnimatedVisibility(
-                    visible = activeOverlay != null,
-                    enter = fadeIn(tween(durationMillis = 160)) +
-                        scaleIn(spring(dampingRatio = 1.0f, stiffness = 500f), initialScale = 0.96f),
-                    exit = fadeOut(tween(durationMillis = 140)) +
-                        scaleOut(spring(dampingRatio = 1.0f, stiffness = 540f), targetScale = 0.96f)
-                ) {
+                if (parallaxDepth > 0.005f) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.22f * parallaxDepth))
+                    )
+                }
+                }
+
+                // Top-level root overlays: One UI horizontal slide + live Predictive Back
+                AnimatedVisibility(
+                    visible = activeOverlay != null,
+                    enter = if (reduceMotion) {
+                        EnterTransition.None
+                    } else {
+                        slideInHorizontally(
+                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 440f),
+                            initialOffsetX = { (it * 0.28f).roundToInt() }
+                        ) + fadeIn(tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                    },
+                    exit = if (reduceMotion) {
+                        ExitTransition.None
+                    } else {
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
+                            targetOffsetX = { (it * 0.35f).roundToInt() }
+                        ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                    }
+                ) {
+                    val backProgress = if (reduceMotion) 0f else predictiveProgressAnim.value
+                    val swipeDir = if (predictiveEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                    val backCorner = (24f * backProgress).dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val s = 1f - 0.10f * backProgress
+                                scaleX = s
+                                scaleY = s
+                                translationX = swipeDir * size.width * 0.08f * backProgress
+                                shape = RoundedCornerShape(backCorner)
+                                clip = backProgress > 0.005f
+                            }
                             .background(colorScheme.background)
                     ) {
                         when (val ov = activeOverlay ?: lastRenderedOverlay) {
                             AppOverlay.Settings -> SettingsScreen(
                                 settingsRepository = settingsRepository,
                                 settings = settings,
-                                onBack = closeTopOverlay
+                                onBack = closeTopOverlay,
+                                onReplayOnboarding = {
+                                    activeOverlay = null
+                                    replayOnboardingNonce += 1L
+                                    replayOnboardingRequested = true
+                                    scope.launch {
+                                        settingsRepository.setOnboardingCompleted(false)
+                                    }
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                }
                             )
                             AppOverlay.StatsRegression -> StatsRegressionScreen(
                                 precision = settings.precision,
@@ -349,6 +521,61 @@ fun MathFlowApp(
                                     if (pagerState.currentPage != 0) animateToTab(0)
                                 }
                             )
+                            AppOverlay.Finance -> FinanceScreen(
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay,
+                                onInsertResult = { valTxt ->
+                                    keyboardController?.hide()
+                                    insertCounter += 1L
+                                    pendingInsert = insertCounter to valTxt
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                }
+                            )
+                            AppOverlay.Geometry3D -> Geometry3DScreen(
+                                angleMode = settings.angleMode,
+                                precision = settings.precision,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay,
+                                onInsertResult = { valTxt ->
+                                    keyboardController?.hide()
+                                    insertCounter += 1L
+                                    pendingInsert = insertCounter to valTxt
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                }
+                            )
+                            AppOverlay.Variables -> VariablesScreen(
+                                variables = userVariables,
+                                angleMode = settings.angleMode,
+                                precision = settings.precision,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                lastAnswer = history.firstOrNull { it.calculationType != "ALGEBRA" }?.result,
+                                onSaveVariable = { variable ->
+                                    scope.launch { userVariableRepository.saveVariable(variable) }
+                                },
+                                onDeleteVariable = { name ->
+                                    scope.launch { userVariableRepository.deleteVariable(name) }
+                                },
+                                onClearAll = {
+                                    scope.launch { userVariableRepository.clearAll() }
+                                },
+                                onInsertVariable = { name ->
+                                    keyboardController?.hide()
+                                    insertCounter += 1L
+                                    pendingInsert = insertCounter to name
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                },
+                                onClose = closeTopOverlay
+                            )
+                            is AppOverlay.SolutionSteps -> SolutionStepsScreen(
+                                expression = ov.expression,
+                                result = ov.result,
+                                steps = ov.steps,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay
+                            )
                             is AppOverlay.Graph -> GraphScreen(
                                 expression = ov.expression,
                                 angleMode = settings.angleMode,
@@ -358,6 +585,42 @@ fun MathFlowApp(
                             null -> Unit
                         }
                     }
+                }
+
+                val crashText = pendingCrashReport
+                if (crashText != null && !crashPromptDismissed) {
+                    AlertDialog(
+                        onDismissRequest = { crashPromptDismissed = true },
+                        title = { Text("Обнаружен отчёт о сбое") },
+                        text = {
+                            Text("В предыдущей сессии произошла ошибка. Можно отправить отчёт разработчику через почту или мессенджер (разрешение на интернет не требуется).")
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    crashPromptDismissed = true
+                                    runCatching {
+                                        uiContext.startActivity(CrashReportManager.buildShareIntent(crashText))
+                                    }
+                                }
+                            ) {
+                                Text("Отправить отчёт")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    pendingCrashReport = null
+                                    crashPromptDismissed = true
+                                    scope.launch(Dispatchers.IO) {
+                                        CrashReportManager.clearPendingReport(appContext)
+                                    }
+                                }
+                            ) {
+                                Text("Удалить")
+                            }
+                        }
+                    )
                 }
             }
         }

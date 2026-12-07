@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_converter_short">Конвертер</string>
+    <string name="shortcut_converter_long">Конвертер единиц</string>
+    <string name="shortcut_finance_short">Финансы</string>
+    <string name="shortcut_finance_long">Финансы и кредиты</string>
+    <string name="shortcut_geometry3d_short">3D-фигуры</string>
+    <string name="shortcut_geometry3d_long">3D-геометрия</string>
+    <string name="qs_tile_label">MathFlow</string>
+</resources>

@@ -41,12 +41,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.RegressionModel
 import com.mathflow.app.engine.RegressionResult
 import com.mathflow.app.engine.StatsRegressionEngine
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LiquidTogglePill
 
 @Composable
 fun StatsRegressionScreen(
@@ -84,29 +87,18 @@ fun StatsRegressionScreen(
                 )
             }
 
-            // Tab pills
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("Статистика", "Регрессия").forEachIndexed { idx, label ->
-                    val selected = selectedTab == idx
-                    Surface(
-                        onClick = { selectedTab = idx },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
+            // Liquid Glass toggle pill (Статистика | Регрессия)
+            LiquidTogglePill(
+                options = listOf(0, 1),
+                selected = selectedTab,
+                label = { if (it == 0) "Статистика" else "Регрессия" },
+                onSelect = { selectedTab = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                height = 38.dp,
+                fontSize = 12.sp
+            )
 
             Column(
                 modifier = Modifier
@@ -202,29 +194,18 @@ fun StatsRegressionScreen(
                         }
                     )
                 } else {
-                    // Model selector (horizontally scrollable so full Russian labels never truncate)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        RegressionModel.entries.forEach { model ->
-                            val active = regressionModel == model
-                            Surface(
-                                onClick = { regressionModel = model },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            ) {
-                                Text(
-                                    model.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 14.dp)
-                                )
-                            }
-                        }
-                    }
+                    // Regression model selector using full LiquidSegmentedSlider
+                    LiquidSegmentedSlider(
+                        options = RegressionModel.entries,
+                        selected = regressionModel,
+                        label = { it.label },
+                        onSelect = { regressionModel = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 36.dp,
+                        cornerRadius = 15.dp,
+                        fontSize = 10.5.sp,
+                        horizontalItemPadding = 2.dp
+                    )
 
                     val regOutcome = remember(pointXs.toList(), pointYs.toList(), regressionModel, precision) {
                         runCatching {

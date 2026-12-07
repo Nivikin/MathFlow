@@ -6,14 +6,14 @@ data class SourceRange(val start: Int, val endExclusive: Int) {
 
 sealed class MathEngineError(message: String, open val sourceRange: SourceRange? = null) : IllegalArgumentException(message)
 class SyntaxError(message: String, override val sourceRange: SourceRange) : MathEngineError(message, sourceRange)
-class DivisionByZero(override val sourceRange: SourceRange) : MathEngineError("Деление на ноль", sourceRange)
+class DivisionByZero(override val sourceRange: SourceRange) : MathEngineError("На ноль делить нельзя", sourceRange)
 class DomainError(message: String, override val sourceRange: SourceRange) : MathEngineError(message, sourceRange)
 class UnsupportedOperation(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
 class ExpressionTooComplex(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
 class NumericOverflow(message: String, override val sourceRange: SourceRange? = null) : MathEngineError(message, sourceRange)
 
 enum class TokenKind {
-    NUMBER, IDENTIFIER, PLUS, MINUS, MULTIPLY, DIVIDE, POWER,
+    NUMBER, IDENTIFIER, PLUS, MINUS, MULTIPLY, DIVIDE, POWER, ANGLE,
     LEFT_PAREN, RIGHT_PAREN, LEFT_BRACKET, RIGHT_BRACKET, ARGUMENT_SEPARATOR, PERCENT, FACTORIAL, SQUARE_ROOT, EOF
 }
 
@@ -22,7 +22,7 @@ data class Token(val kind: TokenKind, val text: String, val sourceRange: SourceR
 object ExpressionTokenizer {
     const val MAX_SOURCE_LENGTH = 512
     const val MAX_TOKENS = 512
-    fun tokenize(source: String): List<Token> {
+    fun tokenize(source: String, knownVariables: Set<String> = emptySet()): List<Token> {
         if (source.length > MAX_SOURCE_LENGTH) throw ExpressionTooComplex("Выражение длиннее $MAX_SOURCE_LENGTH символов")
         val raw = mutableListOf<Token>()
         var index = 0
@@ -62,6 +62,7 @@ object ExpressionTokenizer {
                     val start = index++
                     while (index < source.length && (source[index].isLetter() || source[index] == 'π' || source[index] == '_' || source[index] == '₀')) index++
                     val alphanumericEnd = matchingAlphanumericFunctionEnd(source, start, index)
+                        ?: matchingKnownVariableEnd(source, start, index, knownVariables)
                     if (alphanumericEnd != null) index = alphanumericEnd
                     raw += Token(TokenKind.IDENTIFIER, source.substring(start, index), SourceRange(start, index))
                 }
@@ -74,6 +75,7 @@ object ExpressionTokenizer {
                         '*', '×', '·', '⋅', '∙', '∗' -> TokenKind.MULTIPLY
                         '/' , '÷', '∕' -> TokenKind.DIVIDE
                         '^' -> TokenKind.POWER
+                        '∠' -> TokenKind.ANGLE
                         '(' , '（' -> TokenKind.LEFT_PAREN
                         ')', '）' -> TokenKind.RIGHT_PAREN
                         '[' -> TokenKind.LEFT_BRACKET
@@ -96,7 +98,9 @@ object ExpressionTokenizer {
             val previous = expanded.lastOrNull()
             if (previous != null && previous.kind != TokenKind.MULTIPLY && previous.kind != TokenKind.DIVIDE &&
                 previous.kind != TokenKind.PLUS && previous.kind != TokenKind.MINUS && previous.kind != TokenKind.POWER &&
-                previous.kind != TokenKind.LEFT_PAREN && previous.kind != TokenKind.LEFT_BRACKET && previous.kind != TokenKind.ARGUMENT_SEPARATOR) {
+                previous.kind != TokenKind.ANGLE &&
+                previous.kind != TokenKind.LEFT_PAREN && previous.kind != TokenKind.LEFT_BRACKET && previous.kind != TokenKind.ARGUMENT_SEPARATOR &&
+                current.kind != TokenKind.ANGLE) {
                 val previousEndsValue = previous.kind in setOf(TokenKind.NUMBER, TokenKind.RIGHT_PAREN, TokenKind.RIGHT_BRACKET, TokenKind.FACTORIAL, TokenKind.PERCENT) ||
                     (previous.kind == TokenKind.IDENTIFIER && !FunctionRegistry.isFunction(previous.text))
                 val currentStartsValue = current.kind in setOf(TokenKind.NUMBER, TokenKind.IDENTIFIER, TokenKind.LEFT_PAREN, TokenKind.LEFT_BRACKET, TokenKind.SQUARE_ROOT)
@@ -131,6 +135,27 @@ object ExpressionTokenizer {
         return null
     }
 
+    private fun matchingKnownVariableEnd(
+        source: String,
+        start: Int,
+        letterEnd: Int,
+        knownVariables: Set<String>
+    ): Int? {
+        if (knownVariables.isEmpty() || letterEnd >= source.length || !isAsciiDigit(source[letterEnd])) return null
+        val sortedCandidates = knownVariables.sortedByDescending { it.length }
+        for (candidate in sortedCandidates) {
+            if (candidate.length <= letterEnd - start) continue
+            val end = start + candidate.length
+            if (end <= source.length &&
+                source.regionMatches(start, candidate, 0, candidate.length, ignoreCase = true) &&
+                (end == source.length || (!source[end].isLetterOrDigit() && source[end] != 'π' && source[end] != '_'))
+            ) {
+                return end
+            }
+        }
+        return null
+    }
+
     private fun syntax(message: String, start: Int, end: Int): Nothing = throw SyntaxError(message, SourceRange(start, end))
 }
 
@@ -148,6 +173,10 @@ enum class BinaryOperator { ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER }
 enum class PostfixOperator { PERCENT, FACTORIAL }
 
 class ExpressionParser(private val source: String, private val tokens: List<Token> = ExpressionTokenizer.tokenize(source)) {
+    constructor(source: String, knownVariables: Set<String>) : this(
+        source = source,
+        tokens = ExpressionTokenizer.tokenize(source, knownVariables)
+    )
     private var position = 0
     private var depth = 0
 
@@ -169,6 +198,17 @@ class ExpressionParser(private val source: String, private val tokens: List<Toke
                     if (token.kind == TokenKind.PERCENT) PostfixOperator.PERCENT else PostfixOperator.FACTORIAL,
                     left,
                     SourceRange(left.sourceRange.start, token.sourceRange.endExclusive)
+                )
+                continue
+            }
+            if (token.kind == TokenKind.ANGLE) {
+                if (28 < minBindingPower) break
+                advance()
+                val right = expression(29)
+                left = FunctionCall(
+                    "polar",
+                    listOf(left, right),
+                    SourceRange(left.sourceRange.start, right.sourceRange.endExclusive)
                 )
                 continue
             }

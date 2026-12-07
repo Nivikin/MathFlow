@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,10 +31,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.HistoryFilter
 import com.mathflow.app.engine.MathDisplayFormatter
+import com.mathflow.app.ui.components.LiquidTogglePill
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,7 +56,7 @@ fun HistoryScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale.ROOT) }
     val filteredItems = remember(items, searchQuery, favoritesOnly) {
         HistoryFilter.filter(items, searchQuery, favoritesOnly)
     }
@@ -88,22 +89,18 @@ fun HistoryScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp)
             )
-            Row(
+            LiquidTogglePill(
+                options = listOf(false, true),
+                selected = favoritesOnly,
+                label = { fav ->
+                    if (fav) "Избранное (${items.count { it.isFavorite }})"
+                    else "Все (${items.size})"
+                },
+                onSelect = { favoritesOnly = it },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = !favoritesOnly,
-                    onClick = { favoritesOnly = false },
-                    label = { Text("Все (${items.size})") }
-                )
-                FilterChip(
-                    selected = favoritesOnly,
-                    onClick = { favoritesOnly = !favoritesOnly },
-                    label = { Text("Избранное (${items.count { it.isFavorite }})") }
-                )
-            }
+                height = 34.dp,
+                fontSize = 11.5.sp
+            )
         }
         if (items.isEmpty()) {
             Column(

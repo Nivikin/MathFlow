@@ -118,7 +118,8 @@ class SymbolicAlgebraTest {
         assertTrue(FunctionRegistry.isConstant("Ans"))
         val parsed = ExpressionParser("2sin(x)+2pi").parse()
         assertIs<BinaryExpression>(parsed)
-        assertIs<MathResult.Failure>(LocalMathEngine.evaluateImmediate(NumericRequest("cot(1)")))
+        assertIs<MathResult.ApproximateScalar>(LocalMathEngine.evaluateImmediate(NumericRequest("cot(1)")))
+        assertIs<MathResult.Failure>(LocalMathEngine.evaluateImmediate(NumericRequest("unknownFunc(1)")))
     }
 }
 

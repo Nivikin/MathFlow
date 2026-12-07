@@ -88,7 +88,8 @@ data class InequalitySolveResult(
     val isEmpty: Boolean,
     val isAllReals: Boolean,
     val normalizedExpression: String?,
-    val domainRestrictions: List<String> = emptyList()
+    val domainRestrictions: List<String> = emptyList(),
+    val steps: List<SolutionStep> = emptyList()
 ) {
     val intervalNotation: String
         get() = when {
@@ -186,6 +187,8 @@ object InequalitySolver {
     }.getOrDefault(false)
 
     fun solve(source: String, variableHint: String? = null): InequalitySolveResult {
+        val budget = CalculationBudgetScope.currentOrNull()
+        budget?.check()
         val parsed = InequalityParser.parse(source)
         val vars = collectVars(parsed.left) + collectVars(parsed.right)
         val variable = variableHint?.lowercase() ?: vars.singleOrNull()
@@ -230,25 +233,34 @@ object InequalitySolver {
         val allowZero = parsed.operator == InequalityOperator.LE || parsed.operator == InequalityOperator.GE
         val wantPositive = parsed.operator == InequalityOperator.GT || parsed.operator == InequalityOperator.GE
 
-        fun evalSatisfiedAtSample(x: Double, xRat: Rational?): Boolean {
+        fun evalSignAtSample(x: Double, xRat: Rational?): Int? {
             if (xRat != null) {
-                val dVal = den.evaluate(mapOf(variable to xRat)) ?: return false
-                if (dVal == Rational.ZERO) return false
-                if (num.isZero) return allowZero
-                val nVal = num.evaluate(mapOf(variable to xRat)) ?: return false
-                val prodSign = nVal.numerator.signum() * dVal.numerator.signum()
-                return if (prodSign == 0) allowZero else if (wantPositive) prodSign > 0 else prodSign < 0
+                val dVal = den.evaluate(mapOf(variable to xRat)) ?: return null
+                if (dVal == Rational.ZERO) return null
+                if (num.isZero) return 0
+                val nVal = num.evaluate(mapOf(variable to xRat)) ?: return null
+                return nVal.numerator.signum() * dVal.numerator.signum()
             }
             val dVal = evalPolyDouble(den, variable, x)
-            if (abs(dVal) < 1e-12) return false
-            if (num.isZero) return allowZero
+            if (abs(dVal) < 1e-12) return null
+            if (num.isZero) return 0
             val nVal = evalPolyDouble(num, variable, x)
             val prod = nVal * dVal
-            return if (abs(prod) < 1e-12) allowZero else if (wantPositive) prod > 0 else prod < 0
+            return if (abs(prod) < 1e-12) 0 else if (prod > 0) 1 else -1
+        }
+
+        fun evalSatisfiedAtSample(x: Double, xRat: Rational?): Boolean {
+            val s = evalSignAtSample(x, xRat) ?: return false
+            return if (s == 0) allowZero else if (wantPositive) s > 0 else s < 0
         }
 
         if (mergedPoints.isEmpty()) {
             val holds = evalSatisfiedAtSample(0.0, Rational.ZERO)
+            val emptyPointSteps = buildList {
+                add(SolutionStep("Нормальная форма", normalizedStr.replace('-', '−')))
+                add(SolutionStep("Пробная точка", "$variable = 0 ⇒ ${if (holds) "верно всегда" else "не выполняется"}"))
+                add(SolutionStep("Ответ", if (holds) "$variable ∈ ℝ" else "∅"))
+            }
             return if (holds) {
                 InequalitySolveResult(
                     original = source,
@@ -257,7 +269,8 @@ object InequalitySolver {
                     isEmpty = false,
                     isAllReals = true,
                     normalizedExpression = normalizedStr,
-                    domainRestrictions = restrictionStrings
+                    domainRestrictions = restrictionStrings,
+                    steps = emptyPointSteps
                 )
             } else {
                 InequalitySolveResult(
@@ -267,15 +280,18 @@ object InequalitySolver {
                     isEmpty = true,
                     isAllReals = false,
                     normalizedExpression = normalizedStr,
-                    domainRestrictions = restrictionStrings
+                    domainRestrictions = restrictionStrings,
+                    steps = emptyPointSteps
                 )
             }
         }
 
         val segments = mutableListOf<MathInterval>()
+        val signLabels = mutableListOf<String>()
         // Sub-intervals: (-inf, p0), (p0, p1), ..., (pLast, +inf)
         val count = mergedPoints.size
         for (i in 0..count) {
+            budget?.check()
             val leftCp = if (i == 0) null else mergedPoints[i - 1]
             val rightCp = if (i == count) null else mergedPoints[i]
             val (sampleDouble, sampleRat) = when {
@@ -289,6 +305,13 @@ object InequalitySolver {
                     dMid to rMid
                 }
                 else -> 0.0 to Rational.ZERO
+            }
+            val sign = evalSignAtSample(sampleDouble, sampleRat)
+            if (sign != null && sign != 0) {
+                val lStr = leftCp?.point?.display ?: "−∞"
+                val rStr = rightCp?.point?.display ?: "+∞"
+                val signChar = if (sign > 0) "+" else "−"
+                signLabels += "($lStr; $rStr): $signChar"
             }
             if (evalSatisfiedAtSample(sampleDouble, sampleRat)) {
                 val leftClosed = leftCp != null && !leftCp.isPole && allowZero
@@ -335,7 +358,7 @@ object InequalitySolver {
         }
 
         val isAll = merged.size == 1 && merged.single().left == BoundPoint.NegInfinity && merged.single().right == BoundPoint.PosInfinity
-        return InequalitySolveResult(
+        val prelim = InequalitySolveResult(
             original = source,
             variable = variable,
             intervals = merged,
@@ -344,6 +367,21 @@ object InequalitySolver {
             normalizedExpression = normalizedStr,
             domainRestrictions = restrictionStrings
         )
+        val critParts = buildList {
+            if (zeros.isNotEmpty()) add("нули: ${zeros.joinToString(", ") { it.display }}")
+            if (poles.isNotEmpty()) add("ОДЗ ≠ ${poles.joinToString(", ") { it.display }}")
+        }
+        val ineqSteps = buildList {
+            add(SolutionStep("Нормальная форма", normalizedStr.replace('-', '−')))
+            if (critParts.isNotEmpty()) {
+                add(SolutionStep("Критические точки", critParts.joinToString("; ")))
+            }
+            if (signLabels.isNotEmpty()) {
+                add(SolutionStep("Знаки на интервалах", signLabels.joinToString(", ")))
+            }
+            add(SolutionStep("Ответ", prelim.intervalNotation))
+        }
+        return prelim.copy(steps = ineqSteps)
     }
 
     private fun extractRoots(poly: Polynomial, variable: String): List<BoundPoint.Finite> {

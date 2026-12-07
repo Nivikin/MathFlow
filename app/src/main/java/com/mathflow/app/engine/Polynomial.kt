@@ -59,8 +59,10 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
         if (terms.size.toLong() * other.terms.size > MAX_TERMS.toLong() * 4) {
             throw ExpressionTooComplex("Умножение создаёт слишком много промежуточных членов")
         }
+        val budget = CalculationBudgetScope.currentOrNull()
         val result = mutableMapOf<Monomial, Rational>()
         for ((leftMonomial, leftCoefficient) in terms) for ((rightMonomial, rightCoefficient) in other.terms) {
+            budget?.check()
             val monomial = leftMonomial * rightMonomial
             if (monomial.degree > MAX_TOTAL_DEGREE) throw ExpressionTooComplex("Степень многочлена превышает $MAX_TOTAL_DEGREE")
             result[monomial] = (result[monomial] ?: Rational.ZERO) + leftCoefficient * rightCoefficient
@@ -71,10 +73,12 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
 
     fun pow(exponent: Int): Polynomial {
         if (exponent !in 0..MAX_TOTAL_DEGREE) throw ExpressionTooComplex("Степень многочлена должна быть от 0 до $MAX_TOTAL_DEGREE")
+        val budget = CalculationBudgetScope.currentOrNull()
         var result = ONE
         var factor = this
         var remaining = exponent
         while (remaining > 0) {
+            budget?.check()
             if (remaining and 1 == 1) result *= factor
             remaining = remaining ushr 1
             if (remaining > 0) factor *= factor

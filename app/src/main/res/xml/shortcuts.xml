@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_converter"
+        android:enabled="true"
+        android:icon="@drawable/ic_converter"
+        android:shortcutShortLabel="@string/shortcut_converter_short"
+        android:shortcutLongLabel="@string/shortcut_converter_long">
+        <intent
+            android:action="com.mathflow.app.ACTION_OPEN_CONVERTER"
+            android:targetPackage="com.mathflow.app"
+            android:targetClass="com.mathflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_finance"
+        android:enabled="true"
+        android:icon="@drawable/ic_finance"
+        android:shortcutShortLabel="@string/shortcut_finance_short"
+        android:shortcutLongLabel="@string/shortcut_finance_long">
+        <intent
+            android:action="com.mathflow.app.ACTION_OPEN_FINANCE"
+            android:targetPackage="com.mathflow.app"
+            android:targetClass="com.mathflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_geometry3d"
+        android:enabled="true"
+        android:icon="@drawable/ic_geometry_3d"
+        android:shortcutShortLabel="@string/shortcut_geometry3d_short"
+        android:shortcutLongLabel="@string/shortcut_geometry3d_long">
+        <intent
+            android:action="com.mathflow.app.ACTION_OPEN_GEOMETRY_3D"
+            android:targetPackage="com.mathflow.app"
+            android:targetClass="com.mathflow.app.MainActivity" />
+    </shortcut>
+</shortcuts>

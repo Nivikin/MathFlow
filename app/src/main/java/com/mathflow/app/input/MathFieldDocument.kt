@@ -8,11 +8,69 @@ import com.mathflow.app.engine.ExpressionParser
 import com.mathflow.app.engine.FunctionCall as ParsedFunctionCall
 import com.mathflow.app.engine.FunctionRegistry
 import com.mathflow.app.engine.GroupExpression
+import com.mathflow.app.engine.LimitDirection
 import com.mathflow.app.engine.NumberLiteral
 import com.mathflow.app.engine.PostfixExpression
 import com.mathflow.app.engine.PostfixOperator
 import com.mathflow.app.engine.UnaryExpression
 import com.mathflow.app.engine.UnaryOperator
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+data class ScrubReplacementResult(
+    val document: MathFieldDocument,
+    val spanStart: Int,
+    val spanEndExclusive: Int,
+    val formattedToken: String
+)
+
+/**
+ * Adjusts a numeric literal by [deltaSteps] * [multiplier], strictly preserving the original number
+ * of decimal places fixed at scrub start (integers remain integers, e.g. 60 -> 61 -> 75).
+ * Formats decimals using [decimalSeparator] when provided, or preserves the token's separator.
+ */
+fun scrubNumericToken(
+    raw: String,
+    deltaSteps: Int,
+    multiplier: Int = 1,
+    decimalSeparator: Char? = null
+): String {
+    val effectiveDelta = deltaSteps.toLong() * multiplier.coerceAtLeast(1).toLong()
+    if (effectiveDelta == 0L) return formatScrubTokenSeparator(raw, decimalSeparator)
+    val sep = decimalSeparator ?: if (',' in raw) ',' else '.'
+    val usesUnicodeMinus = '−' in raw || '-' in raw
+    val norm = raw.trim().replace(',', '.').replace('−', '-')
+    val parsed = norm.toBigDecimalOrNull() ?: return raw
+    val pointIdx = norm.indexOf('.')
+    val origFracDigits = if (pointIdx >= 0) (norm.length - pointIdx - 1).coerceAtMost(8) else 0
+    val unitStep = BigDecimal.ONE.movePointLeft(origFracDigits)
+    val next = parsed.add(unitStep.multiply(BigDecimal.valueOf(effectiveDelta)))
+    var out = next.setScale(origFracDigits, RoundingMode.HALF_UP).toPlainString()
+    if (origFracDigits > 0 && sep == ',') {
+        out = out.replace('.', ',')
+    }
+    if (out.startsWith("-") && (usesUnicodeMinus || '-' in raw || raw.trim().startsWith('−') || !raw.startsWith('-'))) {
+        out = "−" + out.substring(1)
+    }
+    return out
+}
+
+fun formatScrubTokenSeparator(raw: String, decimalSeparator: Char?): String {
+    val sep = decimalSeparator ?: return raw
+    return if (sep == ',') raw.replace('.', ',') else raw.replace(',', '.')
+}
+
+/**
+ * Computes natural acceleration multiplier (1, 2, 5, 10) from finger speed (dp/sec)
+ * and cumulative horizontal displacement (dp) so slow adjustments step by x1 while
+ * confident sweeps cover +100 smoothly without adding extra decimal places.
+ */
+fun computeScrubAcceleration(absVelocityDpPerSec: Float, absTotalDisplacementDp: Float): Int = when {
+    absVelocityDpPerSec >= 900f || absTotalDisplacementDp >= 140f -> 10
+    absVelocityDpPerSec >= 480f || absTotalDisplacementDp >= 85f -> 5
+    absVelocityDpPerSec >= 220f || absTotalDisplacementDp >= 45f -> 2
+    else -> 1
+}
 
 sealed interface MathFieldNode
 data class MathSequence(val children: List<MathFieldNode>) : MathFieldNode
@@ -25,19 +83,46 @@ data class MathSuperscript(val base: MathSequence, val exponent: MathSequence) :
 data class MathRoot(val radicand: MathSequence, val index: MathSequence? = null) : MathFieldNode
 data class MathFunctionCall(val name: String, val arguments: List<MathSequence>) : MathFieldNode
 data class MathSystem(val rows: List<MathSequence>) : MathFieldNode
-data class MathDerivative(val body: MathSequence, val variable: String = "x") : MathFieldNode
+data class MathDerivative(
+    val body: MathSequence,
+    val variable: String = "x",
+    val order: Int = 1,
+    val variableSeq: MathSequence? = null,
+    val orderSeq: MathSequence? = null
+) : MathFieldNode
 data class MathIntegral(
     val body: MathSequence,
     val lower: MathSequence? = null,
     val upper: MathSequence? = null,
-    val variable: String = "x"
+    val variable: String = "x",
+    val variableSeq: MathSequence? = null
 ) : MathFieldNode
-data class MathLimit(val body: MathSequence, val target: MathSequence, val variable: String = "x") : MathFieldNode
+data class MathLimit(
+    val body: MathSequence,
+    val target: MathSequence,
+    val variable: String = "x",
+    val direction: LimitDirection = LimitDirection.BOTH,
+    val variableSeq: MathSequence? = null
+) : MathFieldNode
+data class MathSum(
+    val body: MathSequence,
+    val lower: MathSequence,
+    val upper: MathSequence,
+    val variable: String = "k",
+    val variableSeq: MathSequence? = MathSequence(listOf(MathVariable("k")))
+) : MathFieldNode
+data class MathProduct(
+    val body: MathSequence,
+    val lower: MathSequence,
+    val upper: MathSequence,
+    val variable: String = "k",
+    val variableSeq: MathSequence? = MathSequence(listOf(MathVariable("k")))
+) : MathFieldNode
 data class MathMatrix(val rows: Int, val cols: Int, val cells: List<MathSequence>) : MathFieldNode
 data class MathPlaceholder(val hint: String = "") : MathFieldNode
 
 enum class MathFieldSlot {
-    ROOT, NUMERATOR, DENOMINATOR, BASE, EXPONENT, RADICAND, INDEX, BODY, ARGUMENT, ROW, LOWER, UPPER, TARGET, CELL
+    ROOT, NUMERATOR, DENOMINATOR, BASE, EXPONENT, RADICAND, INDEX, BODY, ARGUMENT, ROW, LOWER, UPPER, TARGET, CELL, VARIABLE, ORDER
 }
 
 data class MathSlotRef(
@@ -68,7 +153,7 @@ data class MathFieldDocument(
 
     private fun sequenceContainsFractionOrCalculus(sequence: MathSequence): Boolean = sequence.children.any { node ->
         when (node) {
-            is MathFraction, is MathIntegral, is MathDerivative, is MathLimit, is MathMatrix -> true
+            is MathFraction, is MathIntegral, is MathDerivative, is MathLimit, is MathSum, is MathProduct, is MathMatrix -> true
             is MathGroup -> sequenceContainsFractionOrCalculus(node.body)
             is MathSuperscript -> sequenceContainsFractionOrCalculus(node.base) || sequenceContainsFractionOrCalculus(node.exponent)
             is MathRoot -> sequenceContainsFractionOrCalculus(node.radicand) || (node.index?.let(::sequenceContainsFractionOrCalculus) == true)
@@ -87,11 +172,24 @@ data class MathFieldDocument(
             is MathGroup -> sequenceHasPlaceholders(node.body)
             is MathFunctionCall -> node.arguments.any(::sequenceHasPlaceholders)
             is MathSystem -> node.rows.any(::sequenceHasPlaceholders)
-            is MathDerivative -> sequenceHasPlaceholders(node.body)
+            is MathDerivative -> sequenceHasPlaceholders(node.body) ||
+                (node.variableSeq?.let(::sequenceHasPlaceholders) == true) ||
+                (node.orderSeq?.let(::sequenceHasPlaceholders) == true)
             is MathIntegral -> sequenceHasPlaceholders(node.body) ||
                 (node.lower?.let(::sequenceHasPlaceholders) == true) ||
-                (node.upper?.let(::sequenceHasPlaceholders) == true)
-            is MathLimit -> sequenceHasPlaceholders(node.body) || sequenceHasPlaceholders(node.target)
+                (node.upper?.let(::sequenceHasPlaceholders) == true) ||
+                (node.variableSeq?.let(::sequenceHasPlaceholders) == true)
+            is MathLimit -> sequenceHasPlaceholders(node.body) ||
+                sequenceHasPlaceholders(node.target) ||
+                (node.variableSeq?.let(::sequenceHasPlaceholders) == true)
+            is MathSum -> sequenceHasPlaceholders(node.body) ||
+                sequenceHasPlaceholders(node.lower) ||
+                sequenceHasPlaceholders(node.upper) ||
+                (node.variableSeq?.let(::sequenceHasPlaceholders) == true)
+            is MathProduct -> sequenceHasPlaceholders(node.body) ||
+                sequenceHasPlaceholders(node.lower) ||
+                sequenceHasPlaceholders(node.upper) ||
+                (node.variableSeq?.let(::sequenceHasPlaceholders) == true)
             is MathMatrix -> node.cells.any(::sequenceHasPlaceholders)
             else -> false
         }
@@ -111,6 +209,62 @@ data class MathFieldDocument(
             current = current.insertChar(ch.toString())
         }
         return current
+    }
+
+    /** Closes any trailing unmatched raw `(` / `[` operators inside sequences without inventing new placeholders. */
+    fun closeUnclosedParentheses(): MathFieldDocument {
+        val balancedRoot = balanceSequenceParens(root)
+        return if (balancedRoot == root) this
+        else copy(root = balancedRoot, cursor = MathFieldCursor(offset = balancedRoot.children.size))
+    }
+
+    private fun balanceSequenceParens(seq: MathSequence): MathSequence {
+        val openStack = ArrayDeque<String>()
+        val updatedChildren = seq.children.map { child ->
+            when (child) {
+                is MathGroup -> child.copy(body = balanceSequenceParens(child.body))
+                is MathFraction -> child.copy(
+                    numerator = balanceSequenceParens(child.numerator),
+                    denominator = balanceSequenceParens(child.denominator)
+                )
+                is MathSuperscript -> child.copy(
+                    base = balanceSequenceParens(child.base),
+                    exponent = balanceSequenceParens(child.exponent)
+                )
+                is MathRoot -> child.copy(
+                    radicand = balanceSequenceParens(child.radicand),
+                    index = child.index?.let(::balanceSequenceParens)
+                )
+                is MathFunctionCall -> child.copy(arguments = child.arguments.map(::balanceSequenceParens))
+                is MathSystem -> child.copy(rows = child.rows.map(::balanceSequenceParens))
+                is MathDerivative -> child.copy(body = balanceSequenceParens(child.body))
+                is MathIntegral -> child.copy(
+                    body = balanceSequenceParens(child.body),
+                    lower = child.lower?.let(::balanceSequenceParens),
+                    upper = child.upper?.let(::balanceSequenceParens)
+                )
+                is MathLimit -> child.copy(
+                    body = balanceSequenceParens(child.body),
+                    target = balanceSequenceParens(child.target)
+                )
+                is MathMatrix -> child.copy(cells = child.cells.map(::balanceSequenceParens))
+                is MathSequence -> balanceSequenceParens(child)
+                is MathOperator -> {
+                    when (child.symbol) {
+                        "(", "（" -> openStack.addLast(")")
+                        "[" -> openStack.addLast("]")
+                        ")", "）" -> if (openStack.lastOrNull() == ")") openStack.removeLast()
+                        "]" -> if (openStack.lastOrNull() == "]") openStack.removeLast()
+                    }
+                    child
+                }
+                else -> child
+            }
+        }.toMutableList()
+        while (openStack.isNotEmpty()) {
+            updatedChildren.add(MathOperator(openStack.removeLast()))
+        }
+        return if (updatedChildren == seq.children) seq else MathSequence(updatedChildren)
     }
 
     private fun insertAtom(node: MathFieldNode): MathFieldDocument {
@@ -265,54 +419,112 @@ data class MathFieldDocument(
         return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
     }
 
-    fun insertDerivativeAtCursor(): MathFieldDocument {
+    fun insertDerivativeAtCursor(
+        order: Int = 1,
+        editableVar: Boolean = false,
+        editableOrder: Boolean = false
+    ): MathFieldDocument {
         if (!canNestDeeper()) return this
         val seq = currentSequence()
         val items = realChildren(seq)
         val pos = cursor.offset.coerceIn(0, items.size)
-        val deriv = MathDerivative(MathSequence(listOf(MathPlaceholder("выражение"))))
+        val varSeq = if (editableVar) MathSequence(listOf(MathPlaceholder("t"))) else null
+        val ordSeq = if (editableOrder) MathSequence(listOf(MathPlaceholder("n"))) else null
+        val deriv = MathDerivative(
+            body = MathSequence(listOf(MathPlaceholder("выражение"))),
+            order = order.coerceIn(1, 5),
+            variableSeq = varSeq,
+            orderSeq = ordSeq
+        )
         val updated = items.toMutableList().apply { add(pos, deriv) }
-        val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.BODY)
+        val startSlot = when {
+            editableOrder -> MathFieldSlot.ORDER
+            editableVar -> MathFieldSlot.VARIABLE
+            else -> MathFieldSlot.BODY
+        }
+        val nextPath = cursor.path + MathSlotRef(pos, startSlot)
         return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
     }
 
-    fun insertIndefiniteIntegralAtCursor(): MathFieldDocument {
+    fun insertIndefiniteIntegralAtCursor(editableVar: Boolean = false): MathFieldDocument {
         if (!canNestDeeper()) return this
         val seq = currentSequence()
         val items = realChildren(seq)
         val pos = cursor.offset.coerceIn(0, items.size)
-        val integral = MathIntegral(MathSequence(listOf(MathPlaceholder("подынтегральное"))))
+        val varSeq = if (editableVar) MathSequence(listOf(MathPlaceholder("t"))) else null
+        val integral = MathIntegral(
+            body = MathSequence(listOf(MathPlaceholder("подынтегральное"))),
+            variableSeq = varSeq
+        )
         val updated = items.toMutableList().apply { add(pos, integral) }
         val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.BODY)
         return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
     }
 
-    fun insertDefiniteIntegralAtCursor(): MathFieldDocument {
+    fun insertDefiniteIntegralAtCursor(editableVar: Boolean = false): MathFieldDocument {
         if (!canNestDeeper()) return this
         val seq = currentSequence()
         val items = realChildren(seq)
         val pos = cursor.offset.coerceIn(0, items.size)
+        val varSeq = if (editableVar) MathSequence(listOf(MathPlaceholder("t"))) else null
         val integral = MathIntegral(
             body = MathSequence(listOf(MathPlaceholder("выражение"))),
             lower = MathSequence(listOf(MathPlaceholder("a"))),
-            upper = MathSequence(listOf(MathPlaceholder("b")))
+            upper = MathSequence(listOf(MathPlaceholder("b"))),
+            variableSeq = varSeq
         )
         val updated = items.toMutableList().apply { add(pos, integral) }
         val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.LOWER)
         return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
     }
 
-    fun insertLimitAtCursor(): MathFieldDocument {
+    fun insertLimitAtCursor(
+        direction: LimitDirection = LimitDirection.BOTH,
+        editableVar: Boolean = false
+    ): MathFieldDocument {
         if (!canNestDeeper()) return this
         val seq = currentSequence()
         val items = realChildren(seq)
         val pos = cursor.offset.coerceIn(0, items.size)
+        val varSeq = if (editableVar) MathSequence(listOf(MathVariable("x"))) else null
         val lim = MathLimit(
             body = MathSequence(listOf(MathPlaceholder("выражение"))),
-            target = MathSequence(listOf(MathPlaceholder("a")))
+            target = MathSequence(listOf(MathPlaceholder("a"))),
+            direction = direction,
+            variableSeq = varSeq
         )
         val updated = items.toMutableList().apply { add(pos, lim) }
         val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.TARGET)
+        return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
+    }
+
+    fun insertSumAtCursor(): MathFieldDocument {
+        if (!canNestDeeper()) return this
+        val seq = currentSequence()
+        val items = realChildren(seq)
+        val pos = cursor.offset.coerceIn(0, items.size)
+        val sumNode = MathSum(
+            body = MathSequence(listOf(MathPlaceholder("выражение"))),
+            lower = MathSequence(listOf(MathPlaceholder("a"))),
+            upper = MathSequence(listOf(MathPlaceholder("b")))
+        )
+        val updated = items.toMutableList().apply { add(pos, sumNode) }
+        val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.LOWER)
+        return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
+    }
+
+    fun insertProductAtCursor(): MathFieldDocument {
+        if (!canNestDeeper()) return this
+        val seq = currentSequence()
+        val items = realChildren(seq)
+        val pos = cursor.offset.coerceIn(0, items.size)
+        val prodNode = MathProduct(
+            body = MathSequence(listOf(MathPlaceholder("выражение"))),
+            lower = MathSequence(listOf(MathPlaceholder("a"))),
+            upper = MathSequence(listOf(MathPlaceholder("b")))
+        )
+        val updated = items.toMutableList().apply { add(pos, prodNode) }
+        val nextPath = cursor.path + MathSlotRef(pos, MathFieldSlot.LOWER)
         return replaceSequenceAt(cursor.path, updated, pos).copy(cursor = MathFieldCursor(nextPath, 0))
     }
 
@@ -735,7 +947,10 @@ data class MathFieldDocument(
             }
             return replaceSequenceAt(parentPath, updated, ref.nodeIndex)
         }
-        if ((owner is MathDerivative || owner is MathIntegral || owner is MathLimit) && items.isEmpty()) {
+        if ((owner is MathDerivative || owner is MathIntegral || owner is MathLimit || owner is MathSum || owner is MathProduct) &&
+            items.isEmpty() &&
+            (ref.slot == MathFieldSlot.BODY || allSlotsEmpty(owner))
+        ) {
             val updated = parentItems.toMutableList().apply { removeAt(ref.nodeIndex) }
             return replaceSequenceAt(parentPath, updated, ref.nodeIndex)
         }
@@ -874,6 +1089,9 @@ data class MathFieldDocument(
             val targetSlot = when {
                 owner is MathFraction && ref.slot == MathFieldSlot.NUMERATOR -> MathFieldSlot.DENOMINATOR
                 owner is MathSuperscript && ref.slot == MathFieldSlot.EXPONENT -> MathFieldSlot.BASE
+                owner is MathIntegral && ref.slot == MathFieldSlot.UPPER && owner.lower != null -> MathFieldSlot.LOWER
+                (owner is MathSum || owner is MathProduct) && ref.slot == MathFieldSlot.UPPER -> MathFieldSlot.LOWER
+                owner is MathDerivative && ref.slot == MathFieldSlot.ORDER && owner.variableSeq != null -> MathFieldSlot.VARIABLE
                 owner is MathSystem && ref.slot == MathFieldSlot.ROW && ref.argumentIndex + 1 < owner.rows.size -> {
                     val targetRef = ref.copy(argumentIndex = ref.argumentIndex + 1)
                     val targetSeq = slotSequence(owner, targetRef)
@@ -906,6 +1124,9 @@ data class MathFieldDocument(
             val targetSlot = when {
                 owner is MathFraction && ref.slot == MathFieldSlot.DENOMINATOR -> MathFieldSlot.NUMERATOR
                 owner is MathSuperscript && ref.slot == MathFieldSlot.BASE -> MathFieldSlot.EXPONENT
+                owner is MathIntegral && ref.slot == MathFieldSlot.LOWER && owner.upper != null -> MathFieldSlot.UPPER
+                (owner is MathSum || owner is MathProduct) && ref.slot == MathFieldSlot.LOWER -> MathFieldSlot.UPPER
+                owner is MathDerivative && ref.slot == MathFieldSlot.VARIABLE && owner.orderSeq != null -> MathFieldSlot.ORDER
                 owner is MathSystem && ref.slot == MathFieldSlot.ROW && ref.argumentIndex > 0 -> {
                     val targetRef = ref.copy(argumentIndex = ref.argumentIndex - 1)
                     val targetSeq = slotSequence(owner, targetRef)
@@ -934,6 +1155,42 @@ data class MathFieldDocument(
         val seq = sequenceAt(path) ?: return this
         val clamped = offset.coerceIn(0, realChildren(seq).size)
         return copy(cursor = MathFieldCursor(path, clamped))
+    }
+
+    fun replaceNumberSpanForScrub(
+        path: List<MathSlotRef>,
+        spanStart: Int,
+        spanEndExclusive: Int,
+        newRaw: String
+    ): ScrubReplacementResult? {
+        val seq = sequenceAt(path) ?: return null
+        val items = realChildren(seq)
+        if (spanStart !in 0..items.size || spanEndExclusive !in spanStart..items.size || spanStart == spanEndExclusive) {
+            return null
+        }
+        val clean = newRaw.trim()
+        if (clean.isEmpty()) return null
+        val replacementNodes = buildList<MathFieldNode> {
+            clean.forEachIndexed { idx, ch ->
+                when {
+                    idx == 0 && (ch == '−' || ch == '-') -> add(MathOperator("−"))
+                    ch in '0'..'9' || ch == ',' || ch == '.' -> add(MathNumber(ch.toString()))
+                    else -> return null
+                }
+            }
+        }
+        if (replacementNodes.isEmpty()) return null
+        val updated = items.toMutableList().apply {
+            subList(spanStart, spanEndExclusive).clear()
+            addAll(spanStart, replacementNodes)
+        }
+        val nextDoc = replaceSequenceAt(path, updated, spanStart + replacementNodes.size)
+        return ScrubReplacementResult(
+            document = nextDoc,
+            spanStart = spanStart,
+            spanEndExclusive = spanStart + replacementNodes.size,
+            formattedToken = clean
+        )
     }
 
     fun sequenceAt(path: List<MathSlotRef>): MathSequence? {
@@ -995,18 +1252,37 @@ data class MathFieldDocument(
                 }
                 target.copy(rows = rows)
             }
-            is MathDerivative -> if (ref.slot == MathFieldSlot.BODY) {
-                target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
-            } else target
+            is MathDerivative -> when (ref.slot) {
+                MathFieldSlot.BODY -> target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
+                MathFieldSlot.VARIABLE -> target.copy(variableSeq = updateSequence(target.variableSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
+                MathFieldSlot.ORDER -> target.copy(orderSeq = updateSequence(target.orderSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
+                else -> target
+            }
             is MathIntegral -> when (ref.slot) {
                 MathFieldSlot.LOWER -> target.copy(lower = updateSequence(target.lower ?: MathSequence(emptyList()), path, depth + 1, replacement))
                 MathFieldSlot.UPPER -> target.copy(upper = updateSequence(target.upper ?: MathSequence(emptyList()), path, depth + 1, replacement))
                 MathFieldSlot.BODY -> target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
+                MathFieldSlot.VARIABLE -> target.copy(variableSeq = updateSequence(target.variableSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
                 else -> target
             }
             is MathLimit -> when (ref.slot) {
                 MathFieldSlot.TARGET -> target.copy(target = updateSequence(target.target, path, depth + 1, replacement))
                 MathFieldSlot.BODY -> target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
+                MathFieldSlot.VARIABLE -> target.copy(variableSeq = updateSequence(target.variableSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
+                else -> target
+            }
+            is MathSum -> when (ref.slot) {
+                MathFieldSlot.LOWER -> target.copy(lower = updateSequence(target.lower, path, depth + 1, replacement))
+                MathFieldSlot.UPPER -> target.copy(upper = updateSequence(target.upper, path, depth + 1, replacement))
+                MathFieldSlot.BODY -> target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
+                MathFieldSlot.VARIABLE -> target.copy(variableSeq = updateSequence(target.variableSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
+                else -> target
+            }
+            is MathProduct -> when (ref.slot) {
+                MathFieldSlot.LOWER -> target.copy(lower = updateSequence(target.lower, path, depth + 1, replacement))
+                MathFieldSlot.UPPER -> target.copy(upper = updateSequence(target.upper, path, depth + 1, replacement))
+                MathFieldSlot.BODY -> target.copy(body = updateSequence(target.body, path, depth + 1, replacement))
+                MathFieldSlot.VARIABLE -> target.copy(variableSeq = updateSequence(target.variableSeq ?: MathSequence(emptyList()), path, depth + 1, replacement))
                 else -> target
             }
             is MathMatrix -> if (ref.slot == MathFieldSlot.CELL) {
@@ -1027,7 +1303,7 @@ data class MathFieldDocument(
 
     private fun hasChildSlots(node: MathFieldNode): Boolean = when (node) {
         is MathFraction, is MathSuperscript, is MathRoot, is MathGroup, is MathFunctionCall, is MathSystem,
-        is MathDerivative, is MathIntegral, is MathLimit, is MathMatrix -> true
+        is MathDerivative, is MathIntegral, is MathLimit, is MathSum, is MathProduct, is MathMatrix -> true
         else -> false
     }
 
@@ -1038,11 +1314,16 @@ data class MathFieldDocument(
         is MathGroup -> realChildren(node.body).isEmpty()
         is MathFunctionCall -> node.arguments.all { realChildren(it).isEmpty() }
         is MathSystem -> node.rows.all { realChildren(it).isEmpty() }
-        is MathDerivative -> realChildren(node.body).isEmpty()
+        is MathDerivative -> realChildren(node.body).isEmpty() &&
+            (node.variableSeq == null || realChildren(node.variableSeq).isEmpty()) &&
+            (node.orderSeq == null || realChildren(node.orderSeq).isEmpty())
         is MathIntegral -> realChildren(node.body).isEmpty() &&
             (node.lower == null || realChildren(node.lower).isEmpty()) &&
-            (node.upper == null || realChildren(node.upper).isEmpty())
+            (node.upper == null || realChildren(node.upper).isEmpty()) &&
+            (node.variableSeq == null || realChildren(node.variableSeq).isEmpty())
         is MathLimit -> realChildren(node.body).isEmpty() && realChildren(node.target).isEmpty()
+        is MathSum -> realChildren(node.body).isEmpty() && realChildren(node.lower).isEmpty() && realChildren(node.upper).isEmpty()
+        is MathProduct -> realChildren(node.body).isEmpty() && realChildren(node.lower).isEmpty() && realChildren(node.upper).isEmpty()
         is MathMatrix -> node.cells.all { realChildren(it).isEmpty() }
         else -> false
     }
@@ -1054,9 +1335,15 @@ data class MathFieldDocument(
         is MathGroup -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
         is MathFunctionCall -> if (node.arguments.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.ARGUMENT, 0) else null
         is MathSystem -> if (node.rows.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.ROW, 0) else null
-        is MathDerivative -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+        is MathDerivative -> when {
+            node.orderSeq != null -> MathSlotRef(nodeIndex, MathFieldSlot.ORDER)
+            node.variableSeq != null -> MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE)
+            else -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+        }
         is MathIntegral -> if (node.lower != null) MathSlotRef(nodeIndex, MathFieldSlot.LOWER) else MathSlotRef(nodeIndex, MathFieldSlot.BODY)
-        is MathLimit -> MathSlotRef(nodeIndex, MathFieldSlot.TARGET)
+        is MathLimit -> if (node.variableSeq != null) MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE) else MathSlotRef(nodeIndex, MathFieldSlot.TARGET)
+        is MathSum -> if (node.variableSeq != null) MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE) else MathSlotRef(nodeIndex, MathFieldSlot.LOWER)
+        is MathProduct -> if (node.variableSeq != null) MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE) else MathSlotRef(nodeIndex, MathFieldSlot.LOWER)
         is MathMatrix -> if (node.cells.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.CELL, 0) else null
         else -> null
     }
@@ -1069,8 +1356,10 @@ data class MathFieldDocument(
         is MathFunctionCall -> if (node.arguments.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.ARGUMENT, node.arguments.lastIndex) else null
         is MathSystem -> if (node.rows.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.ROW, node.rows.lastIndex) else null
         is MathDerivative -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
-        is MathIntegral -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+        is MathIntegral -> if (node.variableSeq != null) MathSlotRef(nodeIndex, MathFieldSlot.VARIABLE) else MathSlotRef(nodeIndex, MathFieldSlot.BODY)
         is MathLimit -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+        is MathSum -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+        is MathProduct -> MathSlotRef(nodeIndex, MathFieldSlot.BODY)
         is MathMatrix -> if (node.cells.isNotEmpty()) MathSlotRef(nodeIndex, MathFieldSlot.CELL, node.cells.lastIndex) else null
         else -> null
     }
@@ -1082,12 +1371,35 @@ data class MathFieldDocument(
         is MathSystem -> if (current.argumentIndex > 0) current.copy(argumentIndex = current.argumentIndex - 1) else null
         is MathMatrix -> if (current.slot == MathFieldSlot.CELL && current.argumentIndex > 0) current.copy(argumentIndex = current.argumentIndex - 1) else null
         is MathRoot -> if (current.slot == MathFieldSlot.RADICAND && owner.index != null) current.copy(slot = MathFieldSlot.INDEX) else null
+        is MathDerivative -> when {
+            current.slot == MathFieldSlot.BODY && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
+            current.slot == MathFieldSlot.BODY && owner.orderSeq != null -> current.copy(slot = MathFieldSlot.ORDER)
+            current.slot == MathFieldSlot.VARIABLE && owner.orderSeq != null -> current.copy(slot = MathFieldSlot.ORDER)
+            else -> null
+        }
         is MathIntegral -> when {
+            current.slot == MathFieldSlot.VARIABLE -> current.copy(slot = MathFieldSlot.BODY)
             current.slot == MathFieldSlot.BODY && owner.upper != null -> current.copy(slot = MathFieldSlot.UPPER)
             current.slot == MathFieldSlot.UPPER && owner.lower != null -> current.copy(slot = MathFieldSlot.LOWER)
             else -> null
         }
-        is MathLimit -> if (current.slot == MathFieldSlot.BODY) current.copy(slot = MathFieldSlot.TARGET) else null
+        is MathLimit -> when {
+            current.slot == MathFieldSlot.BODY -> current.copy(slot = MathFieldSlot.TARGET)
+            current.slot == MathFieldSlot.TARGET && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
+            else -> null
+        }
+        is MathSum -> when {
+            current.slot == MathFieldSlot.BODY -> current.copy(slot = MathFieldSlot.UPPER)
+            current.slot == MathFieldSlot.UPPER -> current.copy(slot = MathFieldSlot.LOWER)
+            current.slot == MathFieldSlot.LOWER && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
+            else -> null
+        }
+        is MathProduct -> when {
+            current.slot == MathFieldSlot.BODY -> current.copy(slot = MathFieldSlot.UPPER)
+            current.slot == MathFieldSlot.UPPER -> current.copy(slot = MathFieldSlot.LOWER)
+            current.slot == MathFieldSlot.LOWER && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
+            else -> null
+        }
         else -> null
     }
 
@@ -1098,12 +1410,35 @@ data class MathFieldDocument(
         is MathSystem -> if (current.argumentIndex + 1 < owner.rows.size) current.copy(argumentIndex = current.argumentIndex + 1) else null
         is MathMatrix -> if (current.slot == MathFieldSlot.CELL && current.argumentIndex + 1 < owner.cells.size) current.copy(argumentIndex = current.argumentIndex + 1) else null
         is MathRoot -> if (current.slot == MathFieldSlot.INDEX) current.copy(slot = MathFieldSlot.RADICAND) else null
+        is MathDerivative -> when {
+            current.slot == MathFieldSlot.ORDER && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
+            current.slot == MathFieldSlot.ORDER -> current.copy(slot = MathFieldSlot.BODY)
+            current.slot == MathFieldSlot.VARIABLE -> current.copy(slot = MathFieldSlot.BODY)
+            else -> null
+        }
         is MathIntegral -> when {
             current.slot == MathFieldSlot.LOWER && owner.upper != null -> current.copy(slot = MathFieldSlot.UPPER)
             current.slot == MathFieldSlot.UPPER -> current.copy(slot = MathFieldSlot.BODY)
+            current.slot == MathFieldSlot.BODY && owner.variableSeq != null -> current.copy(slot = MathFieldSlot.VARIABLE)
             else -> null
         }
-        is MathLimit -> if (current.slot == MathFieldSlot.TARGET) current.copy(slot = MathFieldSlot.BODY) else null
+        is MathLimit -> when {
+            current.slot == MathFieldSlot.VARIABLE -> current.copy(slot = MathFieldSlot.TARGET)
+            current.slot == MathFieldSlot.TARGET -> current.copy(slot = MathFieldSlot.BODY)
+            else -> null
+        }
+        is MathSum -> when {
+            current.slot == MathFieldSlot.VARIABLE -> current.copy(slot = MathFieldSlot.LOWER)
+            current.slot == MathFieldSlot.LOWER -> current.copy(slot = MathFieldSlot.UPPER)
+            current.slot == MathFieldSlot.UPPER -> current.copy(slot = MathFieldSlot.BODY)
+            else -> null
+        }
+        is MathProduct -> when {
+            current.slot == MathFieldSlot.VARIABLE -> current.copy(slot = MathFieldSlot.LOWER)
+            current.slot == MathFieldSlot.LOWER -> current.copy(slot = MathFieldSlot.UPPER)
+            current.slot == MathFieldSlot.UPPER -> current.copy(slot = MathFieldSlot.BODY)
+            else -> null
+        }
         else -> null
     }
 
@@ -1129,16 +1464,37 @@ data class MathFieldDocument(
         is MathGroup -> if (ref.slot == MathFieldSlot.BODY) node.body else null
         is MathFunctionCall -> if (ref.slot == MathFieldSlot.ARGUMENT) node.arguments.getOrNull(ref.argumentIndex) else null
         is MathSystem -> if (ref.slot == MathFieldSlot.ROW) node.rows.getOrNull(ref.argumentIndex) else null
-        is MathDerivative -> if (ref.slot == MathFieldSlot.BODY) node.body else null
+        is MathDerivative -> when (ref.slot) {
+            MathFieldSlot.BODY -> node.body
+            MathFieldSlot.VARIABLE -> node.variableSeq
+            MathFieldSlot.ORDER -> node.orderSeq
+            else -> null
+        }
         is MathIntegral -> when (ref.slot) {
             MathFieldSlot.LOWER -> node.lower
             MathFieldSlot.UPPER -> node.upper
             MathFieldSlot.BODY -> node.body
+            MathFieldSlot.VARIABLE -> node.variableSeq
             else -> null
         }
         is MathLimit -> when (ref.slot) {
             MathFieldSlot.TARGET -> node.target
             MathFieldSlot.BODY -> node.body
+            MathFieldSlot.VARIABLE -> node.variableSeq
+            else -> null
+        }
+        is MathSum -> when (ref.slot) {
+            MathFieldSlot.LOWER -> node.lower
+            MathFieldSlot.UPPER -> node.upper
+            MathFieldSlot.BODY -> node.body
+            MathFieldSlot.VARIABLE -> node.variableSeq
+            else -> null
+        }
+        is MathProduct -> when (ref.slot) {
+            MathFieldSlot.LOWER -> node.lower
+            MathFieldSlot.UPPER -> node.upper
+            MathFieldSlot.BODY -> node.body
+            MathFieldSlot.VARIABLE -> node.variableSeq
             else -> null
         }
         is MathMatrix -> if (ref.slot == MathFieldSlot.CELL) node.cells.getOrNull(ref.argumentIndex) else null
@@ -1169,7 +1525,7 @@ data class MathFieldDocument(
 
     companion object {
         const val MAX_NESTING_DEPTH = 5
-        private const val BINARY_OPERATORS = "+−-*/÷×^"
+        private const val BINARY_OPERATORS = "+−-*/÷×^∠"
         private const val RELATIONAL_OPERATORS = "=<>≤≥"
     }
 }
@@ -1200,6 +1556,14 @@ class MathFieldController(
             document = next
         }
         return document
+    }
+
+    fun pushUndoCheckpoint(before: MathFieldDocument) {
+        if (document != before) {
+            undoStack.addLast(before)
+            while (undoStack.size > historyLimit) undoStack.removeFirst()
+            redoStack.clear()
+        }
     }
 
     fun moveTo(path: List<MathSlotRef>, offset: Int): MathFieldDocument {
@@ -1343,6 +1707,14 @@ object MathFieldSerializer {
                 MathSequence(listOf(MathRoot(convert(node.arguments[1]), convert(node.arguments[0]))))
             node.name == "diff" && node.arguments.size == 2 ->
                 MathSequence(listOf(MathDerivative(convert(node.arguments[0]), render(convert(node.arguments[1]), false).ifBlank { "x" })))
+            node.name == "diffn" && node.arguments.size == 3 -> {
+                val ord = render(convert(node.arguments[2]), false).toIntOrNull()?.coerceIn(1, 5) ?: 1
+                MathSequence(listOf(MathDerivative(
+                    body = convert(node.arguments[0]),
+                    variable = render(convert(node.arguments[1]), false).ifBlank { "x" },
+                    order = ord
+                )))
+            }
             node.name == "int" && node.arguments.size == 2 ->
                 MathSequence(listOf(MathIntegral(convert(node.arguments[0]), variable = render(convert(node.arguments[1]), false).ifBlank { "x" })))
             node.name == "defint" && node.arguments.size == 4 ->
@@ -1352,12 +1724,42 @@ object MathFieldSerializer {
                     upper = convert(node.arguments[3]),
                     variable = render(convert(node.arguments[1]), false).ifBlank { "x" }
                 )))
-            node.name == "limit" && node.arguments.size == 3 ->
+            node.name == "limit" && node.arguments.size in 3..4 -> {
+                val dirText = node.arguments.getOrNull(3)?.let { render(convert(it), false).lowercase() }
+                val dir = when (dirText) {
+                    "left", "-1" -> LimitDirection.LEFT
+                    "right", "1" -> LimitDirection.RIGHT
+                    else -> LimitDirection.BOTH
+                }
                 MathSequence(listOf(MathLimit(
                     body = convert(node.arguments[0]),
                     target = convert(node.arguments[2]),
-                    variable = render(convert(node.arguments[1]), false).ifBlank { "x" }
+                    variable = render(convert(node.arguments[1]), false).ifBlank { "x" },
+                    direction = dir
                 )))
+            }
+            node.name == "sum" && node.arguments.size == 4 -> {
+                val v = render(convert(node.arguments[1]), false).ifBlank { "k" }
+                MathSequence(listOf(MathSum(
+                    body = convert(node.arguments[0]),
+                    lower = convert(node.arguments[2]),
+                    upper = convert(node.arguments[3]),
+                    variable = v,
+                    variableSeq = convert(node.arguments[1])
+                )))
+            }
+            node.name == "prod" && node.arguments.size == 4 -> {
+                val v = render(convert(node.arguments[1]), false).ifBlank { "k" }
+                MathSequence(listOf(MathProduct(
+                    body = convert(node.arguments[0]),
+                    lower = convert(node.arguments[2]),
+                    upper = convert(node.arguments[3]),
+                    variable = v,
+                    variableSeq = convert(node.arguments[1])
+                )))
+            }
+            node.name == "polar" && node.arguments.size == 2 ->
+                MathSequence(convert(node.arguments[0]).children + MathOperator("∠") + convert(node.arguments[1]).children)
             node.name == "__list__" -> convertListNode(node, ::convert)
             else -> MathSequence(listOf(MathFunctionCall(node.name, node.arguments.map(::convert))))
         }
@@ -1391,7 +1793,8 @@ object MathFieldSerializer {
             BinaryOperator.MULTIPLY -> {
                 val rightBase = if (node.right is BinaryExpression && node.right.operator == BinaryOperator.POWER) node.right.left else node.right
                 val omitStar = (node.left is NumberLiteral || node.left is GroupExpression) &&
-                    (rightBase is Constant || rightBase is GroupExpression || rightBase is ParsedFunctionCall)
+                    (rightBase is Constant || rightBase is GroupExpression || rightBase is ParsedFunctionCall ||
+                        (rightBase is UnaryExpression && rightBase.operator == UnaryOperator.SQUARE_ROOT))
                 val middle = if (omitStar) emptyList() else listOf(MathOperator("×"))
                 MathSequence(convertForDisplay(node.left).children + middle + convertForDisplay(node.right).children)
             }
@@ -1405,6 +1808,8 @@ object MathFieldSerializer {
                 MathSequence(listOf(MathRoot(convertForDisplay(node.arguments.single()), MathSequence(listOf(MathNumber("3"))))))
             node.name == "root" && node.arguments.size == 2 ->
                 MathSequence(listOf(MathRoot(convertForDisplay(node.arguments[1]), convertForDisplay(node.arguments[0]))))
+            node.name == "polar" && node.arguments.size == 2 ->
+                MathSequence(convertForDisplay(node.arguments[0]).children + MathOperator("∠") + convertForDisplay(node.arguments[1]).children)
             node.name == "__list__" -> convertListNode(node, ::convertForDisplay)
             else -> MathSequence(listOf(MathFunctionCall(node.name, node.arguments.map(::convertForDisplay))))
         }
@@ -1454,13 +1859,44 @@ object MathFieldSerializer {
         }
         is MathFunctionCall -> "${node.name}(${node.arguments.joinToString(";", transform = { render(it, showPlaceholders) })})"
         is MathSystem -> node.rows.joinToString("\n") { render(it, showPlaceholders) }
-        is MathDerivative -> "diff(${render(node.body, showPlaceholders)};${node.variable})"
-        is MathIntegral -> if (node.lower != null && node.upper != null) {
-            "defint(${render(node.body, showPlaceholders)};${node.variable};${render(node.lower, showPlaceholders)};${render(node.upper, showPlaceholders)})"
-        } else {
-            "int(${render(node.body, showPlaceholders)};${node.variable})"
+        is MathDerivative -> {
+            val varName = (node.variableSeq?.let { render(it, showPlaceholders) } ?: node.variable)
+            val ordStr = node.orderSeq?.let { render(it, showPlaceholders) }
+            val ordInt = ordStr?.toIntOrNull()
+            when {
+                node.orderSeq != null -> {
+                    val ordArg = ordStr?.ifEmpty { if (showPlaceholders) "□" else "" } ?: node.order.toString()
+                    "diffn(${render(node.body, showPlaceholders)};$varName;$ordArg)"
+                }
+                node.order > 1 -> "diffn(${render(node.body, showPlaceholders)};$varName;${node.order})"
+                else -> "diff(${render(node.body, showPlaceholders)};$varName)"
+            }
         }
-        is MathLimit -> "limit(${render(node.body, showPlaceholders)};${node.variable};${render(node.target, showPlaceholders)})"
+        is MathIntegral -> {
+            val varName = node.variableSeq?.let { render(it, showPlaceholders) } ?: node.variable
+            if (node.lower != null && node.upper != null) {
+                "defint(${render(node.body, showPlaceholders)};$varName;${render(node.lower, showPlaceholders)};${render(node.upper, showPlaceholders)})"
+            } else {
+                "int(${render(node.body, showPlaceholders)};$varName)"
+            }
+        }
+        is MathLimit -> {
+            val varName = node.variableSeq?.let { render(it, showPlaceholders) } ?: node.variable
+            val baseArgs = "${render(node.body, showPlaceholders)};$varName;${render(node.target, showPlaceholders)}"
+            when (node.direction) {
+                LimitDirection.BOTH -> "limit($baseArgs)"
+                LimitDirection.LEFT -> "limit($baseArgs;left)"
+                LimitDirection.RIGHT -> "limit($baseArgs;right)"
+            }
+        }
+        is MathSum -> {
+            val varName = node.variableSeq?.let { render(it, showPlaceholders) } ?: node.variable
+            "sum(${render(node.body, showPlaceholders)};$varName;${render(node.lower, showPlaceholders)};${render(node.upper, showPlaceholders)})"
+        }
+        is MathProduct -> {
+            val varName = node.variableSeq?.let { render(it, showPlaceholders) } ?: node.variable
+            "prod(${render(node.body, showPlaceholders)};$varName;${render(node.lower, showPlaceholders)};${render(node.upper, showPlaceholders)})"
+        }
         is MathMatrix -> buildString {
             append('[')
             for (r in 0 until node.rows) {
@@ -1538,13 +1974,32 @@ object MathFieldDocumentCodec {
                     node.rows.forEach { encodeSeq(it, out) }
                 }
                 is MathDerivative -> {
-                    out.append('D')
+                    out.append('d')
                     encodeString(node.variable, out)
+                    out.append(node.order).append(':')
+                    if (node.variableSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.variableSeq, out)
+                    } else {
+                        out.append('0')
+                    }
+                    if (node.orderSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.orderSeq, out)
+                    } else {
+                        out.append('0')
+                    }
                     encodeSeq(node.body, out)
                 }
                 is MathIntegral -> {
-                    out.append('I')
+                    out.append('i')
                     encodeString(node.variable, out)
+                    if (node.variableSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.variableSeq, out)
+                    } else {
+                        out.append('0')
+                    }
                     if (node.lower != null && node.upper != null) {
                         out.append('1')
                         encodeSeq(node.lower, out)
@@ -1555,9 +2010,42 @@ object MathFieldDocumentCodec {
                     encodeSeq(node.body, out)
                 }
                 is MathLimit -> {
-                    out.append('L')
+                    out.append('l')
                     encodeString(node.variable, out)
+                    encodeString(node.direction.name, out)
+                    if (node.variableSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.variableSeq, out)
+                    } else {
+                        out.append('0')
+                    }
                     encodeSeq(node.target, out)
+                    encodeSeq(node.body, out)
+                }
+                is MathSum -> {
+                    out.append('Y')
+                    encodeString(node.variable, out)
+                    if (node.variableSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.variableSeq, out)
+                    } else {
+                        out.append('0')
+                    }
+                    encodeSeq(node.lower, out)
+                    encodeSeq(node.upper, out)
+                    encodeSeq(node.body, out)
+                }
+                is MathProduct -> {
+                    out.append('Z')
+                    encodeString(node.variable, out)
+                    if (node.variableSeq != null) {
+                        out.append('1')
+                        encodeSeq(node.variableSeq, out)
+                    } else {
+                        out.append('0')
+                    }
+                    encodeSeq(node.lower, out)
+                    encodeSeq(node.upper, out)
                     encodeSeq(node.body, out)
                 }
                 is MathMatrix -> {
@@ -1626,6 +2114,13 @@ object MathFieldDocumentCodec {
                     val variable = r.readString()
                     MathDerivative(decodeSeq(r), variable)
                 }
+                'd' -> {
+                    val variable = r.readString()
+                    val order = r.readIntUntil(':')
+                    val varSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    val ordSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    MathDerivative(decodeSeq(r), variable, order, varSeq, ordSeq)
+                }
                 'I' -> {
                     val variable = r.readString()
                     val hasBounds = r.readChar() == '1'
@@ -1633,10 +2128,39 @@ object MathFieldDocumentCodec {
                     val high = if (hasBounds) decodeSeq(r) else null
                     MathIntegral(decodeSeq(r), low, high, variable)
                 }
+                'i' -> {
+                    val variable = r.readString()
+                    val varSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    val hasBounds = r.readChar() == '1'
+                    val low = if (hasBounds) decodeSeq(r) else null
+                    val high = if (hasBounds) decodeSeq(r) else null
+                    MathIntegral(decodeSeq(r), low, high, variable, varSeq)
+                }
                 'L' -> {
                     val variable = r.readString()
                     val target = decodeSeq(r)
                     MathLimit(decodeSeq(r), target, variable)
+                }
+                'l' -> {
+                    val variable = r.readString()
+                    val dir = runCatching { LimitDirection.valueOf(r.readString()) }.getOrDefault(LimitDirection.BOTH)
+                    val varSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    val target = decodeSeq(r)
+                    MathLimit(decodeSeq(r), target, variable, dir, varSeq)
+                }
+                'Y' -> {
+                    val variable = r.readString()
+                    val varSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    val low = decodeSeq(r)
+                    val high = decodeSeq(r)
+                    MathSum(decodeSeq(r), low, high, variable, varSeq)
+                }
+                'Z' -> {
+                    val variable = r.readString()
+                    val varSeq = if (r.readChar() == '1') decodeSeq(r) else null
+                    val low = decodeSeq(r)
+                    val high = decodeSeq(r)
+                    MathProduct(decodeSeq(r), low, high, variable, varSeq)
                 }
                 'X' -> {
                     val rows = r.readIntUntil(':')

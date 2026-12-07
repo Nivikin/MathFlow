@@ -13,8 +13,11 @@ interface CalculationDao {
     @Insert
     suspend fun insert(item: CalculationEntity)
 
-    @Query("SELECT * FROM calculations WHERE expression = :expression AND result = :result AND calculationType = :calculationType AND createdAt >= :since ORDER BY createdAt DESC LIMIT 1")
-    suspend fun findRecent(expression: String, result: String, calculationType: String, since: Long): CalculationEntity?
+    @Query("SELECT * FROM calculations ORDER BY createdAt DESC LIMIT 1")
+    suspend fun getLatest(): CalculationEntity?
+
+    @Query("UPDATE calculations SET createdAt = :createdAt WHERE id = :id")
+    suspend fun updateTimestamp(id: Long, createdAt: Long)
 
     @Query("DELETE FROM calculations WHERE id = :id")
     suspend fun delete(id: Long)

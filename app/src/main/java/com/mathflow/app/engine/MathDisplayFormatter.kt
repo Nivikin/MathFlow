@@ -3,6 +3,10 @@ package com.mathflow.app.engine
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Formats mathematical expressions and answers for human-friendly UI display:
@@ -63,8 +67,43 @@ object MathDisplayFormatter {
         }
     }.joinToString("")
 
+    fun formatEngineeringSi(value: Double, decimalSeparator: Char = ',', precision: Int = 4): String? {
+        if (!value.isFinite() || value == 0.0) return null
+        val a = abs(value)
+        if (a < 1000.0 && a >= 1e-2) return null
+        var exp3 = (floor(log10(a) / 3.0).toInt() * 3).coerceIn(-12, 12)
+        if (exp3 == 0) return null
+        var scaled = value / 10.0.pow(exp3.toDouble())
+        var bd = BigDecimal.valueOf(scaled).setScale(precision.coerceIn(1, 6), RoundingMode.HALF_UP)
+        if (bd.abs() >= BigDecimal("1000") && exp3 < 12) {
+            exp3 += 3
+            scaled = value / 10.0.pow(exp3.toDouble())
+            bd = BigDecimal.valueOf(scaled).setScale(precision.coerceIn(1, 6), RoundingMode.HALF_UP)
+        }
+        val prefix = when (exp3) {
+            -12 -> "п"
+            -9 -> "н"
+            -6 -> "мк"
+            -3 -> "м"
+            3 -> "к"
+            6 -> "М"
+            9 -> "Г"
+            12 -> "Т"
+            else -> return null
+        }
+        if (bd.abs() >= BigDecimal("1000000") || (bd.compareTo(BigDecimal.ZERO) != 0 && bd.abs() < BigDecimal("0.001"))) {
+            return null
+        }
+        var plain = bd.stripTrailingZeros().toPlainString()
+        if (plain == "-0") plain = "0"
+        val typographic = plain.replace('-', '−')
+        val localized = if (decimalSeparator != '.') typographic.replace('.', decimalSeparator) else typographic
+        return "$localized $prefix"
+    }
+
     fun formatPercentage(exactFraction: String, decimalSeparator: Char = ','): String? {
-        val parts = exactFraction.trim().split('/')
+        val cleaned = exactFraction.trim().removePrefix("≈").removeSuffix("…").trim().replace('−', '-')
+        val parts = cleaned.split('/')
         val rational = try {
             when (parts.size) {
                 1 -> Rational.fromDecimalLiteral(parts.single())

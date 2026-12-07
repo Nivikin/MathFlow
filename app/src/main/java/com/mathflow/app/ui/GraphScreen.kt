@@ -1,20 +1,30 @@
 package com.mathflow.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +45,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -46,6 +62,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LocalHapticsEnabled
+import com.mathflow.app.ui.theme.liquidGlassBorderBrush
+import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.CompiledGraphSpec
 import com.mathflow.app.engine.ExpressionNode
@@ -64,6 +84,12 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
+
+private enum class GraphInteractionMode(val label: String) {
+    PAN("Панорама"),
+    TRACE("Точка"),
+    TABLE("Таблица")
+}
 
 @Composable
 fun GraphScreen(
@@ -109,6 +135,10 @@ fun GraphScreen(
     var centerY by remember(expression, regressionPlot) { mutableDoubleStateOf(initialViewport.second) }
     var halfWidth by remember(expression, regressionPlot) { mutableDoubleStateOf(initialViewport.third) }
     var selectedPoint by remember(expression, regressionPlot) { mutableStateOf<GraphKeyPoint?>(null) }
+    var interactionMode by rememberSaveable { mutableStateOf(GraphInteractionMode.PAN) }
+    var tableStep by remember { mutableDoubleStateOf(1.0) }
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -163,7 +193,11 @@ fun GraphScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Панорама · зум 2 пальцами",
+                        text = when (interactionMode) {
+                            GraphInteractionMode.PAN -> "Панорама · зум 2 пальцами"
+                            GraphInteractionMode.TRACE -> "Водите пальцем по кривой"
+                            GraphInteractionMode.TABLE -> "Нажмите строку таблицы для фокуса"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = labelColor,
                         maxLines = 1,
@@ -181,6 +215,25 @@ fun GraphScreen(
                     Text("Сброс вида")
                 }
             }
+
+            LiquidSegmentedSlider(
+                options = GraphInteractionMode.entries,
+                selected = interactionMode,
+                label = { it.label },
+                onSelect = { mode ->
+                    interactionMode = mode
+                    if (mode == GraphInteractionMode.TRACE && selectedPoint == null && spec != null) {
+                        val yCenter = GraphEngine.evalSpecY(spec, centerX, angle)
+                        if (yCenter.isFinite()) {
+                            selectedPoint = GraphKeyPoint(centerX, yCenter, GraphKeyPointKind.Y_INTERCEPT, GraphEngine.formatCoord(centerX, yCenter))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                height = 32.dp,
+                cornerRadius = 14.dp,
+                fontSize = 11.5.sp
+            )
 
             // Legend for dual curves, implicit equations, or regression scatter plot
             if (spec is CompiledGraphSpec.EquationComparison ||
@@ -222,7 +275,7 @@ fun GraphScreen(
             // Interactive Canvas
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(if (interactionMode == GraphInteractionMode.TABLE) 0.56f else 1f)
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .clip(RoundedCornerShape(20.dp))
@@ -235,21 +288,88 @@ fun GraphScreen(
                         color = MaterialTheme.colorScheme.error
                     )
                 } else {
+                    val latestKeyPoints by rememberUpdatedState(keyPoints)
+                    val latestCenterX by rememberUpdatedState(centerX)
+                    val latestHalfWidth by rememberUpdatedState(halfWidth)
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(spec) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val w = size.width.toDouble().coerceAtLeast(1.0)
-                                    val unitsPerPx = (2.0 * halfWidth) / w
-                                    val safeZoom = zoom.toDouble().coerceIn(0.5, 2.0)
-                                    val nextHalf = (halfWidth / safeZoom).coerceIn(0.05, 5000.0)
-                                    halfWidth = nextHalf
-                                    centerX -= pan.x * unitsPerPx
-                                    centerY += pan.y * unitsPerPx
+                            .then(
+                                if (interactionMode == GraphInteractionMode.TRACE) {
+                                    Modifier.pointerInput(spec, interactionMode, hapticsEnabled) {
+                                        val snapPx = 16.dp.toPx()
+                                        var lastSnapLabel: String? = null
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            var curX = down.position.x
+                                            fun updateTraceAt(pxX: Float) {
+                                                val w = size.width.toDouble().coerceAtLeast(1.0)
+                                                val xRangeMin = latestCenterX - latestHalfWidth
+                                                val xRangeMax = latestCenterX + latestHalfWidth
+                                                val candidates = latestKeyPoints + if (spec is CompiledGraphSpec.RegressionPlot) {
+                                                    spec.points.map { (px, py) ->
+                                                        GraphKeyPoint(px, py, GraphKeyPointKind.INTERSECTION, GraphEngine.formatCoord(px, py))
+                                                    }
+                                                } else emptyList()
+                                                val snapped = GraphEngine.findMagneticSnapPoint(
+                                                    pointerPxX = pxX,
+                                                    xMin = xRangeMin,
+                                                    xMax = xRangeMax,
+                                                    canvasWidthPx = w.toFloat(),
+                                                    snapThresholdPx = snapPx,
+                                                    candidates = candidates
+                                                )
+                                                if (snapped != null) {
+                                                    selectedPoint = snapped
+                                                    if (snapped.label != lastSnapLabel && hapticsEnabled) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    lastSnapLabel = snapped.label
+                                                } else {
+                                                    lastSnapLabel = null
+                                                    val wx = xRangeMin + (pxX / w) * (xRangeMax - xRangeMin)
+                                                    val wy = GraphEngine.evalSpecY(spec, wx, angle)
+                                                    if (wy.isFinite()) {
+                                                        selectedPoint = GraphKeyPoint(
+                                                            x = wx,
+                                                            y = wy,
+                                                            kind = GraphKeyPointKind.Y_INTERCEPT,
+                                                            label = GraphEngine.formatCoord(wx, wy)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            down.consume()
+                                            updateTraceAt(curX)
+                                            while (true) {
+                                                val ev = awaitPointerEvent(PointerEventPass.Main)
+                                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: ev.changes.firstOrNull()
+                                                if (ch == null || !ch.pressed) {
+                                                    ch?.consume()
+                                                    break
+                                                }
+                                                ch.consume()
+                                                curX = ch.position.x.coerceIn(0f, size.width.toFloat())
+                                                updateTraceAt(curX)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Modifier.pointerInput(spec, interactionMode) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            val w = size.width.toDouble().coerceAtLeast(1.0)
+                                            val unitsPerPx = (2.0 * halfWidth) / w
+                                            val safeZoom = zoom.toDouble().coerceIn(0.5, 2.0)
+                                            val nextHalf = (halfWidth / safeZoom).coerceIn(0.05, 5000.0)
+                                            halfWidth = nextHalf
+                                            centerX -= pan.x * unitsPerPx
+                                            centerY += pan.y * unitsPerPx
+                                        }
+                                    }
                                 }
-                            }
-                            .pointerInput(spec, keyPoints, centerX, centerY, halfWidth) {
+                            )
+                            .pointerInput(spec, keyPoints, centerX, centerY, halfWidth, interactionMode) {
+                                if (interactionMode == GraphInteractionMode.TRACE) return@pointerInput
                                 detectTapGestures { tapOffset ->
                                     val w = size.width.toDouble().coerceAtLeast(1.0)
                                     val h = size.height.toDouble().coerceAtLeast(1.0)
@@ -279,13 +399,7 @@ fun GraphScreen(
                                         null
                                     } else {
                                         val worldX = xRangeMin + (tapOffset.x / w) * (xRangeMax - xRangeMin)
-                                        val sampleY = when (spec) {
-                                            is CompiledGraphSpec.SingleFunction -> GraphEngine.evalFast(spec.body, worldX, angle)
-                                            is CompiledGraphSpec.EquationComparison -> GraphEngine.evalFast(spec.left, worldX, angle)
-                                            is CompiledGraphSpec.DerivativeComparison -> GraphEngine.evalFast(spec.original, worldX, angle)
-                                            is CompiledGraphSpec.RegressionPlot -> GraphEngine.evalFast(spec.curve, worldX, angle)
-                                            is CompiledGraphSpec.ImplicitEquation -> Double.NaN
-                                        }
+                                        val sampleY = GraphEngine.evalSpecY(spec, worldX, angle)
                                         if (sampleY.isFinite()) {
                                             GraphKeyPoint(
                                                 x = worldX,
@@ -447,16 +561,26 @@ fun GraphScreen(
                                     GraphKeyPointKind.ROOT -> primaryColor
                                     GraphKeyPointKind.Y_INTERCEPT -> secondaryColor
                                     GraphKeyPointKind.INTERSECTION -> tertiaryColor
+                                    GraphKeyPointKind.MIN, GraphKeyPointKind.MAX -> secondaryColor
                                 }
                                 drawCircle(Color.White, radius = 6.dp.toPx(), center = Offset(sx, sy))
                                 drawCircle(dotColor, radius = 4.2.dp.toPx(), center = Offset(sx, sy))
                             }
                         }
 
-                        // Highlight selected point + inline callout label
+                        // Highlight selected point + trace crosshair + inline callout label
                         selectedPoint?.let { pt ->
                             val sx = toScreenX(pt.x)
                             val sy = toScreenY(pt.y)
+                            if (interactionMode == GraphInteractionMode.TRACE && sx in 0f..w.toFloat()) {
+                                drawLine(
+                                    color = primaryColor.copy(alpha = 0.45f),
+                                    start = Offset(sx, 0f),
+                                    end = Offset(sx, h.toFloat()),
+                                    strokeWidth = 1.2.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                )
+                            }
                             if (sx in 0f..w.toFloat() && sy in 0f..h.toFloat()) {
                                 drawCircle(primaryColor.copy(alpha = 0.25f), radius = 12.dp.toPx(), center = Offset(sx, sy))
                                 drawCircle(primaryColor, radius = 5.dp.toPx(), center = Offset(sx, sy))
@@ -483,6 +607,8 @@ fun GraphScreen(
                         val prefix = when (pt.kind) {
                             GraphKeyPointKind.ROOT -> "Корень: "
                             GraphKeyPointKind.INTERSECTION -> "Пересечение: "
+                            GraphKeyPointKind.MIN -> "Мин.: "
+                            GraphKeyPointKind.MAX -> "Макс.: "
                             GraphKeyPointKind.Y_INTERCEPT -> "Точка: "
                         }
                         Text(
@@ -496,8 +622,106 @@ fun GraphScreen(
                 }
             }
 
-            // Key point quick-select bar at bottom
-            if (keyPoints.isNotEmpty()) {
+            if (interactionMode == GraphInteractionMode.TABLE && spec != null) {
+                val isDark = surfaceColor.red < 0.5f && surfaceColor.green < 0.5f
+                val isAmoled = surfaceColor == Color.Black
+                val tableColorScheme = MaterialTheme.colorScheme
+                val tableSurface = remember(tableColorScheme, isDark, isAmoled) {
+                    liquidGlassSurfaceColor(tableColorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)
+                }
+                val tableBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+                val stepOptions = remember { listOf(0.5, 1.0, 2.0) }
+                val rows = remember(spec, centerX, tableStep, angle) {
+                    GraphEngine.buildValueTable(spec, centerX, tableStep, halfCount = 12, angleMode = angle)
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(0.44f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = tableSurface,
+                    border = BorderStroke(1.dp, tableBorder)
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Таблица значений",
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            LiquidSegmentedSlider(
+                                options = stepOptions,
+                                selected = tableStep,
+                                label = { s ->
+                                    when (s) {
+                                        0.5 -> "0,5"
+                                        2.0 -> "2"
+                                        else -> "1"
+                                    }
+                                },
+                                onSelect = { tableStep = it },
+                                modifier = Modifier.width(136.dp),
+                                height = 26.dp,
+                                cornerRadius = 11.dp,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("x", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold)
+                            Text("f(x)", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 2.dp)
+                        ) {
+                            itemsIndexed(rows) { _, (rx, ry) ->
+                                val xStr = GraphEngine.formatAxisNumber(rx)
+                                val yStr = if (ry.isFinite()) GraphEngine.formatAxisNumber(ry) else "—"
+                                val isRowSelected = selectedPoint != null && abs(selectedPoint!!.x - rx) < 1e-6
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isRowSelected) primaryColor.copy(alpha = 0.14f) else Color.Transparent
+                                        )
+                                        .clickable(enabled = ry.isFinite()) {
+                                            selectedPoint = GraphKeyPoint(rx, ry, GraphKeyPointKind.Y_INTERCEPT, GraphEngine.formatCoord(rx, ry))
+                                            centerX = rx
+                                            centerY = ry
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = xStr,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (isRowSelected) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = yStr,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = if (ry.isFinite()) primaryColor else labelColor,
+                                        fontWeight = if (ry.isFinite()) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (keyPoints.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -512,6 +736,8 @@ fun GraphScreen(
                             GraphKeyPointKind.ROOT -> "x₀"
                             GraphKeyPointKind.Y_INTERCEPT -> "OY"
                             GraphKeyPointKind.INTERSECTION -> "∩"
+                            GraphKeyPointKind.MIN -> "min"
+                            GraphKeyPointKind.MAX -> "max"
                         }
                         Surface(
                             onClick = {

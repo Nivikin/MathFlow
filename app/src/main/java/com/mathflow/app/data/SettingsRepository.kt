@@ -19,7 +19,8 @@ data class AppSettings(
     val precision: Int = 8,
     val decimalSeparator: String = ",",
     val hapticsEnabled: Boolean = true,
-    val keypadHeightMode: String = "STANDARD"
+    val keypadHeightMode: String = "STANDARD",
+    val hasCompletedOnboarding: Boolean = false
 ) {
     val decimalSeparatorChar: Char get() = decimalSeparator.firstOrNull() ?: ','
 }
@@ -33,6 +34,7 @@ class SettingsRepository(private val context: Context) {
     private val decimalSepKey = stringPreferencesKey("decimal_separator")
     private val hapticsKey = booleanPreferencesKey("haptics_enabled")
     private val keypadHeightKey = stringPreferencesKey("keypad_height_mode")
+    private val onboardingCompletedKey = booleanPreferencesKey("has_completed_onboarding")
 
     val settings: Flow<AppSettings> = context.mathFlowDataStore.data.map { prefs ->
         val rawTheme = prefs[themeKey]
@@ -46,7 +48,8 @@ class SettingsRepository(private val context: Context) {
             precision = normalizePrecision(prefs[precisionKey]),
             decimalSeparator = normalizeDecimalSeparator(prefs[decimalSepKey]),
             hapticsEnabled = prefs[hapticsKey] ?: true,
-            keypadHeightMode = normalizeKeypadHeight(prefs[keypadHeightKey])
+            keypadHeightMode = normalizeKeypadHeight(prefs[keypadHeightKey]),
+            hasCompletedOnboarding = prefs[onboardingCompletedKey] ?: false
         )
     }
 
@@ -89,6 +92,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setKeypadHeightMode(value: String) {
         val normalized = normalizeKeypadHeight(value)
         context.mathFlowDataStore.edit { it[keypadHeightKey] = normalized }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.mathFlowDataStore.edit { it[onboardingCompletedKey] = completed }
     }
 
     companion object {

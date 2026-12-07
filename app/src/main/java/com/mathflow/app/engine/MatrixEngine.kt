@@ -73,10 +73,12 @@ data class ExactMatrix(
 
     fun determinant(): Rational {
         if (!isSquare) throw DomainError("Определитель определён только для квадратной матрицы", ZERO_RANGE)
+        val budget = CalculationBudgetScope.currentOrNull()
         val n = rows
         val work = Array(n) { r -> cells[r].toTypedArray() }
         var det = Rational.ONE
         for (col in 0 until n) {
+            budget?.check()
             var pivot = -1
             for (r in col until n) {
                 if (work[r][col] != Rational.ZERO) {
@@ -94,6 +96,7 @@ data class ExactMatrix(
             val pivotVal = work[col][col]
             det *= pivotVal
             for (r in col + 1 until n) {
+                budget?.check()
                 val factor = work[r][col]
                 if (factor == Rational.ZERO) continue
                 val ratio = factor / pivotVal
@@ -106,9 +109,11 @@ data class ExactMatrix(
     }
 
     fun rank(): Int {
+        val budget = CalculationBudgetScope.currentOrNull()
         val work = Array(rows) { r -> cells[r].toTypedArray() }
         var r = 0
         for (c in 0 until cols) {
+            budget?.check()
             if (r >= rows) break
             var pivot = -1
             for (i in r until rows) {
@@ -128,6 +133,7 @@ data class ExactMatrix(
                 work[r][j] = work[r][j] / pivotVal
             }
             for (i in 0 until rows) {
+                budget?.check()
                 if (i == r || work[i][c] == Rational.ZERO) continue
                 val factor = work[i][c]
                 for (j in c until cols) {
@@ -141,6 +147,7 @@ data class ExactMatrix(
 
     fun inverse(): ExactMatrix {
         if (!isSquare) throw DomainError("Обратная матрица определена только для квадратной матрицы", ZERO_RANGE)
+        val budget = CalculationBudgetScope.currentOrNull()
         val n = rows
         val aug = Array(n) { r ->
             Array(2 * n) { c ->
@@ -152,6 +159,7 @@ data class ExactMatrix(
             }
         }
         for (col in 0 until n) {
+            budget?.check()
             var pivot = -1
             for (r in col until n) {
                 if (aug[r][col] != Rational.ZERO) {
@@ -172,6 +180,7 @@ data class ExactMatrix(
                 aug[col][c] = aug[col][c] / pivotVal
             }
             for (r in 0 until n) {
+                budget?.check()
                 if (r == col || aug[r][col] == Rational.ZERO) continue
                 val factor = aug[r][col]
                 for (c in 0 until 2 * n) {
@@ -188,11 +197,13 @@ data class ExactMatrix(
         if (!isSquare) throw DomainError("В степень можно возводить только квадратную матрицу", ZERO_RANGE)
         if (abs(exponent) > 64) throw ExpressionTooComplex("Показатель степени матрицы не должен превышать 64")
         if (exponent == 0) return identity(rows)
+        val budget = CalculationBudgetScope.currentOrNull()
         val base = if (exponent < 0) inverse() else this
         var exp = abs(exponent)
         var res = identity(rows)
         var cur = base
         while (exp > 0) {
+            budget?.check()
             if ((exp and 1) == 1) res *= cur
             exp = exp ushr 1
             if (exp > 0) cur *= cur
@@ -353,17 +364,123 @@ object MatrixExpressionEngine {
         precision: Int,
         ansValue: NumericValue?
     ): MathResult {
-        return when (val v = evalValue(node, angleMode, ansValue)) {
-            is MatrixValue.ExactMat -> toMatrixResult(v.matrix, precision)
-            is MatrixValue.ApproxMat -> toApproxMatrixResult(v.matrix, precision)
-            is MatrixValue.ExactScalar -> MathResult.ExactScalar(v.value.toString())
+        val v = evalValue(node, angleMode, ansValue)
+        val steps = buildMatrixSteps(node, v, angleMode, precision, ansValue)
+        return when (v) {
+            is MatrixValue.ExactMat -> toMatrixResult(v.matrix, precision).copy(steps = steps)
+            is MatrixValue.ApproxMat -> toApproxMatrixResult(v.matrix, precision).copy(steps = steps)
+            is MatrixValue.ExactScalar -> MathResult.ExactScalar(v.value.toString(), steps = steps)
             is MatrixValue.ApproxScalar -> MathResult.ApproximateScalar(
                 v.value,
                 NumericExpressionEngine.formatApproximation(v.value, precision),
-                precision
+                precision,
+                steps = steps
             )
         }
     }
+
+    private fun buildMatrixSteps(
+        node: ExpressionNode,
+        resultValue: MatrixValue,
+        angleMode: AngleMode,
+        precision: Int,
+        ansValue: NumericValue?
+    ): List<SolutionStep> {
+        val unwrapped = unwrapGroup(node)
+        fun fmtVal(mv: MatrixValue): String = when (mv) {
+            is MatrixValue.ExactMat -> formatExactMatrixRows(mv.matrix)
+            is MatrixValue.ApproxMat -> formatApproxMatrixRows(mv.matrix, precision)
+            is MatrixValue.ExactScalar -> mv.value.toString().replace('-', '−')
+            is MatrixValue.ApproxScalar -> NumericExpressionEngine.formatApproximation(mv.value, precision).replace('-', '−')
+        }
+        return when {
+            unwrapped is FunctionCall && unwrapped.name == "det" && unwrapped.arguments.size == 1 -> {
+                val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
+                val resText = fmtVal(resultValue)
+                buildList {
+                    add(SolutionStep("Исходная матрица", fmtVal(argVal)))
+                    when {
+                        argVal is MatrixValue.ExactMat && argVal.matrix.rows == 2 && argVal.matrix.cols == 2 -> {
+                            val c = argVal.matrix.cells
+                            add(SolutionStep("Определитель 2×2", "(${fmtRat(c[0][0])})·(${fmtRat(c[1][1])}) − (${fmtRat(c[0][1])})·(${fmtRat(c[1][0])})"))
+                        }
+                        argVal is MatrixValue.ApproxMat && argVal.matrix.rows == 2 && argVal.matrix.cols == 2 -> {
+                            val c = argVal.matrix.cells
+                            val f = { d: Double -> NumericExpressionEngine.formatApproximation(d, precision).replace('-', '−') }
+                            add(SolutionStep("Определитель 2×2", "(${f(c[0][0])})·(${f(c[1][1])}) − (${f(c[0][1])})·(${f(c[1][0])})"))
+                        }
+                        else -> add(SolutionStep("Метод Гаусса", "Приведение к треугольному виду"))
+                    }
+                    add(SolutionStep("Определитель", "det = $resText"))
+                }
+            }
+            unwrapped is FunctionCall && unwrapped.name == "inv" && unwrapped.arguments.size == 1 -> {
+                val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
+                val detText = when (argVal) {
+                    is MatrixValue.ExactMat -> runCatching { fmtRat(argVal.matrix.determinant()) }.getOrNull()
+                    is MatrixValue.ApproxMat -> runCatching { NumericExpressionEngine.formatApproximation(argVal.matrix.determinant(), precision).replace('-', '−') }.getOrNull()
+                    else -> null
+                }
+                buildList {
+                    add(SolutionStep("Исходная матрица A", fmtVal(argVal)))
+                    if (detText != null) add(SolutionStep("Проверка невырожденности", "det(A) = $detText ≠ 0"))
+                    add(SolutionStep("Метод Гаусса–Жордана", "[A | I] → [I | A⁻¹]"))
+                    add(SolutionStep("Обратная матрица A⁻¹", fmtVal(resultValue)))
+                }
+            }
+            unwrapped is FunctionCall && unwrapped.name == "trans" && unwrapped.arguments.size == 1 -> {
+                val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
+                listOf(
+                    SolutionStep("Исходная матрица A", fmtVal(argVal)),
+                    SolutionStep("Транспонирование", "(Aᵀ)ᵢⱼ = Aⱼᵢ"),
+                    SolutionStep("Результат Aᵀ", fmtVal(resultValue))
+                )
+            }
+            unwrapped is FunctionCall && (unwrapped.name == "rank" || unwrapped.name == "trace") && unwrapped.arguments.size == 1 -> {
+                val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
+                val title = if (unwrapped.name == "rank") "Ранг матрицы" else "След матрицы"
+                val opFormula = if (unwrapped.name == "rank") "rank(A) = число ненулевых строк RREF" else "tr(A) = ∑ aᵢᵢ"
+                listOf(
+                    SolutionStep("Исходная матрица A", fmtVal(argVal)),
+                    SolutionStep(title, "$opFormula = ${fmtVal(resultValue)}")
+                )
+            }
+            unwrapped is BinaryExpression && (resultValue is MatrixValue.ExactMat || resultValue is MatrixValue.ApproxMat) -> {
+                val lVal = runCatching { evalValue(unwrapped.left, angleMode, ansValue) }.getOrNull()
+                val rVal = runCatching { evalValue(unwrapped.right, angleMode, ansValue) }.getOrNull()
+                if (lVal != null && rVal != null) {
+                    val opSym = when (unwrapped.operator) {
+                        BinaryOperator.ADD -> "+"
+                        BinaryOperator.SUBTRACT -> "−"
+                        BinaryOperator.MULTIPLY -> "×"
+                        BinaryOperator.DIVIDE -> "÷"
+                        BinaryOperator.POWER -> "^"
+                    }
+                    listOf(
+                        SolutionStep("Операнд 1", fmtVal(lVal)),
+                        SolutionStep("Операция ($opSym)", fmtVal(rVal)),
+                        SolutionStep("Результат", fmtVal(resultValue))
+                    )
+                } else emptyList()
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun unwrapGroup(node: ExpressionNode): ExpressionNode =
+        if (node is GroupExpression) unwrapGroup(node.expression) else node
+
+    private fun fmtRat(r: Rational): String = r.toString().replace('-', '−')
+
+    private fun formatExactMatrixRows(m: ExactMatrix): String =
+        m.cells.joinToString("\n") { row ->
+            "[${row.joinToString("  ") { fmtRat(it) }}]"
+        }
+
+    private fun formatApproxMatrixRows(m: ApproxMatrix, precision: Int): String =
+        m.cells.joinToString("\n") { row ->
+            "[${row.joinToString("  ") { NumericExpressionEngine.formatApproximation(it, precision).replace('-', '−') }}]"
+        }
 
     internal fun parseExactMatrixNodeOrNull(
         node: ExpressionNode,

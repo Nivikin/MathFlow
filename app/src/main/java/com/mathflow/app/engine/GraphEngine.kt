@@ -8,8 +8,10 @@ import kotlin.math.atan
 import kotlin.math.cbrt
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.cosh
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.max
@@ -17,10 +19,12 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
+import kotlin.math.sinh
 import kotlin.math.sqrt
 import kotlin.math.tan
+import kotlin.math.tanh
 
-enum class GraphKeyPointKind { ROOT, Y_INTERCEPT, INTERSECTION }
+enum class GraphKeyPointKind { ROOT, Y_INTERCEPT, INTERSECTION, MIN, MAX }
 
 data class GraphKeyPoint(
     val x: Double,
@@ -137,7 +141,7 @@ object GraphEngine {
         }
     }
 
-    private fun evalFuncFast(name: String, args: DoubleArray, angleMode: AngleMode): Double {
+    internal fun evalFuncFast(name: String, args: DoubleArray, angleMode: AngleMode): Double {
         val a0 = args[0]
         fun toRad(v: Double) = if (angleMode == AngleMode.DEG) v * PI / 180.0 else v
         fun fromRad(v: Double) = if (angleMode == AngleMode.DEG) v * 180.0 / PI else v
@@ -148,9 +152,47 @@ object GraphEngine {
                 val r = toRad(a0)
                 if (abs(cos(r)) < 1e-6) Double.NaN else tan(r)
             }
+            "cot" -> {
+                val r = toRad(a0)
+                val s = sin(r)
+                if (abs(s) < 1e-6) Double.NaN else cos(r) / s
+            }
+            "sec" -> {
+                val r = toRad(a0)
+                val c = cos(r)
+                if (abs(c) < 1e-6) Double.NaN else 1.0 / c
+            }
+            "csc" -> {
+                val r = toRad(a0)
+                val s = sin(r)
+                if (abs(s) < 1e-6) Double.NaN else 1.0 / s
+            }
             "asin" -> if (a0 in -1.0..1.0) fromRad(asin(a0)) else Double.NaN
             "acos" -> if (a0 in -1.0..1.0) fromRad(acos(a0)) else Double.NaN
             "atan" -> fromRad(atan(a0))
+            "acot" -> fromRad(PI / 2.0 - atan(a0))
+            "asec" -> if (abs(a0) >= 1.0) fromRad(acos(1.0 / a0)) else Double.NaN
+            "acsc" -> if (abs(a0) >= 1.0) fromRad(asin(1.0 / a0)) else Double.NaN
+            "sinh" -> sinh(a0)
+            "cosh" -> cosh(a0)
+            "tanh" -> tanh(a0)
+            "coth" -> if (abs(a0) < 1e-6) Double.NaN else 1.0 / tanh(a0)
+            "sech" -> if (abs(a0) > 709.0) 0.0 else 1.0 / cosh(a0)
+            "csch" -> if (abs(a0) < 1e-6) Double.NaN else if (abs(a0) > 709.0) 0.0 else 1.0 / sinh(a0)
+            "arsinh" -> when {
+                a0 == 0.0 -> 0.0
+                a0 < 0.0 -> -ln(-a0 + hypot(a0, 1.0))
+                else -> ln(a0 + hypot(a0, 1.0))
+            }
+            "arcosh" -> if (a0 < 1.0) Double.NaN else ln(a0 + sqrt(a0 - 1.0) * sqrt(a0 + 1.0))
+            "artanh" -> if (abs(a0) >= 1.0) Double.NaN else 0.5 * ln((1.0 + a0) / (1.0 - a0))
+            "arcoth" -> if (abs(a0) <= 1.0) Double.NaN else 0.5 * ln((a0 + 1.0) / (a0 - 1.0))
+            "arsech" -> if (a0 <= 0.0 || a0 > 1.0) Double.NaN else ln((1.0 + sqrt(1.0 - a0 * a0)) / a0)
+            "arcsch" -> if (abs(a0) < 1e-12) Double.NaN else {
+                val ax = abs(a0)
+                val res = ln(1.0 / ax + hypot(1.0 / ax, 1.0))
+                if (a0 < 0.0) -res else res
+            }
             "sqrt" -> if (a0 < 0.0) Double.NaN else sqrt(a0)
             "cbrt" -> cbrt(a0)
             "root" -> if (args.size == 2) {
@@ -423,7 +465,107 @@ object GraphEngine {
                 points += GraphKeyPoint(cleanX, yCoord, kindForZeros, formatCoord(cleanX, yCoord))
             }
         }
-        return points.take(12)
+
+        // Local minima and maxima for single/derivative/regression curves
+        val extremaBody = when (spec) {
+            is CompiledGraphSpec.SingleFunction -> spec.body
+            is CompiledGraphSpec.DerivativeComparison -> spec.original
+            is CompiledGraphSpec.RegressionPlot -> spec.curve
+            else -> null
+        }
+        if (extremaBody != null) {
+            val fEx: (Double) -> Double = { x -> evalFast(extremaBody, x, angleMode) }
+            val slopeSamples = 140
+            val dxs = (xMax - xMin) / slopeSamples
+            var px = xMin
+            var py = fEx(px)
+            var prevSlope = Double.NaN
+            for (i in 1..slopeSamples) {
+                val cx = xMin + i * dxs
+                val cy = fEx(cx)
+                val slope = if (py.isFinite() && cy.isFinite()) (cy - py) / dxs else Double.NaN
+                if (prevSlope.isFinite() && slope.isFinite() && prevSlope != 0.0 && prevSlope * slope <= 0.0) {
+                    val isMin = prevSlope < 0.0 && slope >= 0.0
+                    val refinedX = refineExtremum(fEx, px - dxs, cx, isMin = isMin)
+                    val refinedY = refinedX?.let(fEx) ?: Double.NaN
+                    if (refinedX != null && refinedY.isFinite() &&
+                        refinedY in (yMin - viewSpan * 0.25)..(yMax + viewSpan * 0.25)
+                    ) {
+                        val cleanX = if (abs(refinedX) < 1e-6) 0.0 else refinedX
+                        val cleanY = if (abs(refinedY) < 1e-6) 0.0 else refinedY
+                        val kind = if (isMin) GraphKeyPointKind.MIN else GraphKeyPointKind.MAX
+                        if (points.none { abs(it.x - cleanX) < tol && abs(it.y - cleanY) < tol }) {
+                            points += GraphKeyPoint(cleanX, cleanY, kind, formatCoord(cleanX, cleanY))
+                        }
+                    }
+                }
+                px = cx
+                py = cy
+                prevSlope = slope
+            }
+        }
+        return points.take(14)
+    }
+
+    private fun refineExtremum(f: (Double) -> Double, a0: Double, b0: Double, isMin: Boolean): Double? {
+        var lo = min(a0, b0)
+        var hi = max(a0, b0)
+        repeat(28) {
+            val m1 = lo + (hi - lo) / 3.0
+            val m2 = hi - (hi - lo) / 3.0
+            val f1 = f(m1)
+            val f2 = f(m2)
+            if (!f1.isFinite() || !f2.isFinite()) return null
+            val goLeft = if (isMin) f1 < f2 else f1 > f2
+            if (goLeft) hi = m2 else lo = m1
+        }
+        return 0.5 * (lo + hi)
+    }
+
+    fun evalSpecY(spec: CompiledGraphSpec, x: Double, angleMode: AngleMode): Double = when (spec) {
+        is CompiledGraphSpec.SingleFunction -> evalFast(spec.body, x, angleMode)
+        is CompiledGraphSpec.EquationComparison -> evalFast(spec.left, x, angleMode)
+        is CompiledGraphSpec.DerivativeComparison -> evalFast(spec.original, x, angleMode)
+        is CompiledGraphSpec.RegressionPlot -> evalFast(spec.curve, x, angleMode)
+        is CompiledGraphSpec.ImplicitEquation -> Double.NaN
+    }
+
+    fun buildValueTable(
+        spec: CompiledGraphSpec,
+        centerX: Double,
+        step: Double,
+        halfCount: Int = 12,
+        angleMode: AngleMode = AngleMode.DEG
+    ): List<Pair<Double, Double>> {
+        val safeStep = step.coerceAtLeast(0.1)
+        val anchor = (centerX / safeStep).roundToLong() * safeStep
+        return (-halfCount..halfCount).map { k ->
+            val rawX = anchor + k * safeStep
+            val cleanX = if (abs(rawX) < 1e-9) 0.0 else (rawX * 1000.0).roundToLong() / 1000.0
+            val y = evalSpecY(spec, cleanX, angleMode)
+            cleanX to (if (y.isFinite() && abs(y) < 1e-11) 0.0 else y)
+        }
+    }
+
+    fun findMagneticSnapPoint(
+        pointerPxX: Float,
+        xMin: Double,
+        xMax: Double,
+        canvasWidthPx: Float,
+        snapThresholdPx: Float,
+        candidates: List<GraphKeyPoint>
+    ): GraphKeyPoint? {
+        if (canvasWidthPx <= 1f || xMax <= xMin) return null
+        return candidates
+            .asSequence()
+            .filter { it.x in xMin..xMax }
+            .map { pt ->
+                val sx = ((pt.x - xMin) / (xMax - xMin) * canvasWidthPx).toFloat()
+                pt to abs(sx - pointerPxX)
+            }
+            .filter { it.second <= snapThresholdPx }
+            .minByOrNull { it.second }
+            ?.first
     }
 
     private fun findImplicitIntercepts(

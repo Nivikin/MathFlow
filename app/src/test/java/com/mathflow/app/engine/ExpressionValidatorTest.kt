@@ -52,7 +52,8 @@ class ExpressionValidatorTest {
         assertEquals(ExpressionStatus.INCOMPLETE, ExpressionValidator.validate("√").status)
         assertEquals(ExpressionStatus.INCOMPLETE, ExpressionValidator.validate(",").status)
         assertEquals(ExpressionStatus.INCOMPLETE, ExpressionValidator.validate("2+,").status)
-        assertEquals(ExpressionStatus.UNSUPPORTED, ExpressionValidator.validate("cot(1)", ValidationMode.NUMERIC, checkNumericDomain = false).status)
+        assertEquals(ExpressionStatus.VALID_EXPRESSION, ExpressionValidator.validate("cot(1)", ValidationMode.NUMERIC, checkNumericDomain = false).status)
+        assertEquals(ExpressionStatus.UNSUPPORTED, ExpressionValidator.validate("unknownFunc(1)", ValidationMode.NUMERIC, checkNumericDomain = false).status)
 
         val plan = ExpressionValidator.validatePlan("2x+5=15", ValidationMode.ALGEBRA)
         assertEquals(ExpressionStatus.VALID_EQUATION, plan.validation.status)

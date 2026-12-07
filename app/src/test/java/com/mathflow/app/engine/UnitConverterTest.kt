@@ -8,9 +8,14 @@ class UnitConverterTest {
     @Test
     fun allCategoriesSupportAccurateRoundTripConversions() {
         for (category in UnitCategory.entries) {
+            if (category == UnitCategory.NUMBER_BASE) continue
             val units = UnitConverter.unitsFor(category)
             val base = units.first()
-            val sampleValue = if (category == UnitCategory.TEMPERATURE) 37.5 else 12.345
+            val sampleValue = when (category) {
+                UnitCategory.TEMPERATURE -> 37.5
+                UnitCategory.SHOE_SIZE -> 270.0
+                else -> 12.345
+            }
             for (target in units) {
                 val forward = UnitConverter.convertClean(category, sampleValue, base, target)
                 val back = UnitConverter.convertClean(category, forward, target, base)

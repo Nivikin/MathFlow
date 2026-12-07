@@ -1,12 +1,15 @@
 package com.mathflow.app.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,15 +36,19 @@ import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 
 enum class QuickToolTemplate(val title: String, val badge: String) {
-    SYSTEM("Система { }", "{ }"),
-    MATRIX("Матрица", "[□]"),
-    DERIVATIVE("Производная d/dx", "d/dx"),
-    INTEGRAL("Интеграл ∫", "∫dx")
+    SYSTEM("Система", "{ }"),
+    MATRIX("Матрица", "[ ]"),
+    DERIVATIVE("Производная", "d/dx"),
+    INTEGRAL("Интеграл", "∫")
 }
 
 @Composable
 fun ToolsHubScreen(
+    variableCount: Int = 0,
+    onOpenVariables: () -> Unit = {},
     onOpenConverter: () -> Unit,
+    onOpenFinance: () -> Unit,
+    onOpenGeometry3D: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenGraph: () -> Unit,
     onSelectTemplate: (QuickToolTemplate) -> Unit,
@@ -59,7 +66,7 @@ fun ToolsHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -73,7 +80,7 @@ fun ToolsHubScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Графики, статистика, конвертер и 2D-шаблоны",
+                    text = "Графики, финансы, статистика и конвертер",
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -85,11 +92,40 @@ fun ToolsHubScreen(
 
         ToolsFeatureCard(
             title = "Конвертер единиц",
-            subtitle = "12 категорий, мгновенный офлайн-пересчёт",
+            subtitle = "25 категорий · кулинария, обувь, физ. величины",
             badgeText = "⇄",
             surfaceColor = cardSurface,
             borderBrush = cardBorder,
             onClick = onOpenConverter
+        )
+
+        ToolsFeatureCard(
+            title = "Финансы и кредиты",
+            subtitle = "Ипотека, кредит, вклад, скидка и НДС офлайн",
+            badgeText = "₽",
+            iconRes = R.drawable.ic_finance,
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenFinance
+        )
+
+        ToolsFeatureCard(
+            title = "3D-геометрия",
+            subtitle = "10 фигур · объём, площади и 3D-модель",
+            badgeText = "3D",
+            iconRes = R.drawable.ic_geometry_3d,
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenGeometry3D
+        )
+
+        ToolsFeatureCard(
+            title = "Переменные",
+            subtitle = if (variableCount > 0) "Сохранено: $variableCount · блокнот формул и цепей" else "Инженерный блокнот · U, R, Z и константы",
+            badgeText = "x=",
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenVariables
         )
 
         ToolsFeatureCard(
@@ -147,7 +183,7 @@ fun ToolsHubScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -155,23 +191,33 @@ fun ToolsHubScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     color = colorScheme.primary.copy(alpha = 0.16f),
                                     contentColor = colorScheme.primary,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 34.dp)
+                                        .height(30.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 5.dp)
+                                    ) {
                                         Text(
                                             text = tpl.badge,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
                                 Text(
                                     text = tpl.title,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 15.sp
+                                    ),
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -187,6 +233,7 @@ private fun ToolsFeatureCard(
     title: String,
     subtitle: String,
     badgeText: String,
+    @DrawableRes iconRes: Int? = null,
     surfaceColor: Color,
     borderBrush: androidx.compose.ui.graphics.Brush,
     onClick: () -> Unit
@@ -215,11 +262,19 @@ private fun ToolsFeatureCard(
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (iconRes != null) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

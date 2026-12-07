@@ -28,8 +28,11 @@ class CalculationRepositoryTest {
         val items = mutableListOf<CalculationEntity>()
         override fun observeAll(): Flow<List<CalculationEntity>> = flowOf(items.toList())
         override suspend fun insert(item: CalculationEntity) { items += item.copy(id = items.size.toLong() + 1) }
-        override suspend fun findRecent(expression: String, result: String, calculationType: String, since: Long): CalculationEntity? =
-            items.lastOrNull { it.expression == expression && it.result == result && it.calculationType == calculationType && it.createdAt >= since }
+        override suspend fun getLatest(): CalculationEntity? = items.maxByOrNull { it.createdAt }
+        override suspend fun updateTimestamp(id: Long, createdAt: Long) {
+            val index = items.indexOfFirst { it.id == id }
+            if (index >= 0) items[index] = items[index].copy(createdAt = createdAt)
+        }
         override suspend fun delete(id: Long) { items.removeAll { it.id == id } }
         override suspend fun clear() { items.clear() }
         override suspend fun setFavorite(id: Long, favorite: Boolean) {
