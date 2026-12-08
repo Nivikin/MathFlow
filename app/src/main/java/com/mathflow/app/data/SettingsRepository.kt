@@ -37,6 +37,7 @@ class SettingsRepository(private val context: Context) {
     private val hapticsKey = booleanPreferencesKey("haptics_enabled")
     private val keypadHeightKey = stringPreferencesKey("keypad_height_mode")
     private val onboardingCompletedKey = booleanPreferencesKey("has_completed_onboarding")
+    private val liveSheetKey = stringPreferencesKey("live_sheet_lines_v1")
 
     val settings: Flow<AppSettings> = context.mathFlowDataStore.data.map { prefs ->
         val rawTheme = prefs[themeKey]
@@ -57,6 +58,9 @@ class SettingsRepository(private val context: Context) {
 
     val themeMode: Flow<String> = settings.map { it.themeMode }
     val angleMode: Flow<String> = settings.map { it.angleMode }
+    val liveSheetLines: Flow<List<String>?> = context.mathFlowDataStore.data.map { prefs ->
+        prefs[liveSheetKey]?.split(LIVE_SHEET_SEPARATOR)?.takeIf { it.isNotEmpty() }
+    }
 
     suspend fun setThemeMode(value: String) {
         val normalized = normalizeThemeMode(value)
@@ -100,7 +104,15 @@ class SettingsRepository(private val context: Context) {
         context.mathFlowDataStore.edit { it[onboardingCompletedKey] = completed }
     }
 
+    suspend fun setLiveSheetLines(lines: List<String>) {
+        val sanitized = lines.take(40)
+        context.mathFlowDataStore.edit {
+            it[liveSheetKey] = sanitized.joinToString(LIVE_SHEET_SEPARATOR)
+        }
+    }
+
     companion object {
+        private const val LIVE_SHEET_SEPARATOR = "\u001E"
         private val ALLOWED_THEMES = setOf("SYSTEM", "LIGHT", "DARK", "AMOLED")
         private val ALLOWED_ACCENTS = setOf("BLUE", "VIOLET", "EMERALD", "ROSE", "GRAPHITE")
         private val ALLOWED_ANGLES = setOf("DEG", "RAD")

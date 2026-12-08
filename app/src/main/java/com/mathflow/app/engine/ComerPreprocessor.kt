@@ -34,17 +34,63 @@ object ComerPreprocessor {
     const val PADDING = 16
 
     fun prepare(image: GrayImage): ComerInput? {
-        val prepared = ImagePreprocessor.preprocessForOcr(image, binarize = true)
-        val bounds = inkBounds(prepared) ?: return null
+        // Use grayscale illumination-flattened + moiré-descreened pipeline (binarize = false)
+        // so subtle monitor pixel grids and paper shadows don't explode into hard binary speckles.
+        val prepared = ImagePreprocessor.preprocessForOcr(image, binarize = false)
+        val w = prepared.width
+        val h = prepared.height
+
+        // Estimate paper/screen background (85th percentile) and ink darkness (2nd percentile)
+        val hist = IntArray(256)
+        for (p in prepared.pixels) hist[p.coerceIn(0, 255)]++
+        val total = prepared.pixels.size
+        val darkTarget = (total * 0.02).toInt().coerceAtLeast(1)
+        val bgTarget = (total * 0.85).toInt().coerceAtLeast(1)
+        var acc = 0
+        var darkVal = 0
+        var bgVal = 255
+        var gotDark = false
+        for (i in 0..255) {
+            acc += hist[i]
+            if (!gotDark && acc >= darkTarget) {
+                darkVal = i
+                gotDark = true
+            }
+            if (acc >= bgTarget) {
+                bgVal = i
+                break
+            }
+        }
+        val contrastSpan = max(30.0f, (bgVal - darkVal).toFloat())
+        val noiseFloor = 0.36f
+        val invActiveRange = 1.0f / (1.0f - noiseFloor)
+
+        // Build clean anti-aliased soft-ink image (0 = background, 255 = crisp dark ink)
+        val softInk = IntArray(total)
+        val borderMargin = if (w > 24 && h > 24) 3 else 0
+        for (y in borderMargin until (h - borderMargin)) {
+            val rowOff = y * w
+            for (x in borderMargin until (w - borderMargin)) {
+                val raw = ((bgVal - prepared.pixels[rowOff + x]) / contrastSpan).coerceIn(0f, 1f)
+                if (raw > noiseFloor) {
+                    val clean = ((raw - noiseFloor) * invActiveRange).coerceIn(0f, 1f)
+                    softInk[rowOff + x] = (clean * 255.0f).roundToInt().coerceIn(0, 255)
+                }
+            }
+        }
+
+        // Convert to dark-on-white GrayImage for inkBounds & component noise filtering
+        val cleanWhiteBg = GrayImage(w, h, IntArray(total) { 255 - softInk[it] })
+        val bounds = inkBounds(cleanWhiteBg) ?: return null
         if (bounds.right - bounds.left < 2 || bounds.bottom - bounds.top < 2) return null
 
         // Exactly match ink-on preprocessing: the source canvas is the ink bounding box
-        // expanded by 16 px on every side (clamped to the image), then scaled so its height
+        // expanded by 12..16 px on every side (clamped to the image), then scaled so its height
         // is at most 128 px and its width at most 1024 px.
         val cropLeft = (bounds.left - PADDING).coerceAtLeast(0)
         val cropTop = (bounds.top - PADDING).coerceAtLeast(0)
-        val cropRight = (bounds.right + PADDING).coerceAtMost(prepared.width)
-        val cropBottom = (bounds.bottom + PADDING).coerceAtMost(prepared.height)
+        val cropRight = (bounds.right + PADDING).coerceAtMost(w)
+        val cropBottom = (bounds.bottom + PADDING).coerceAtMost(h)
         val cropWidth = (cropRight - cropLeft).coerceAtLeast(1)
         val cropHeight = (cropBottom - cropTop).coerceAtLeast(1)
 
@@ -72,22 +118,19 @@ object ComerPreprocessor {
             val row = y * canvasWidth
             for (x in 0 until contentWidth) {
                 val sourceX = cropLeft + (x / scale)
-                var gray = sampleBilinear(prepared, sourceX, sourceY)
-                // При сильном уменьшении фото тонкие штрихи (черта дроби, минус, индексы)
-                // размываются билинейной фильтрацией; лёгкий min-сэмплинг сохраняет их контраст для CoMER.
+                var gray = sampleBilinear(cleanWhiteBg, sourceX, sourceY)
                 if (downsampleStep > 0.0 && gray > 40) {
-                    val g1 = sampleBilinear(prepared, sourceX - downsampleStep, sourceY)
-                    val g2 = sampleBilinear(prepared, sourceX + downsampleStep, sourceY)
-                    val g3 = sampleBilinear(prepared, sourceX, sourceY - downsampleStep)
-                    val g4 = sampleBilinear(prepared, sourceX, sourceY + downsampleStep)
+                    val g1 = sampleBilinear(cleanWhiteBg, sourceX - downsampleStep, sourceY)
+                    val g2 = sampleBilinear(cleanWhiteBg, sourceX + downsampleStep, sourceY)
+                    val g3 = sampleBilinear(cleanWhiteBg, sourceX, sourceY - downsampleStep)
+                    val g4 = sampleBilinear(cleanWhiteBg, sourceX, sourceY + downsampleStep)
                     val darkest = min(min(g1, g2), min(g3, g4))
                     if (darkest < gray) {
                         gray = ((gray + darkest * 2) / 3)
                     }
                 }
-                // prepared image: dark ink on white paper -> model: white ink on black canvas
                 val rawInk = ((255 - gray).coerceIn(0, 255)) / 255.0f
-                pixels[row + x] = if (rawInk > 0.06f) min(1.0f, sqrt(rawInk)) else 0.0f
+                pixels[row + x] = if (rawInk > 0.05f) min(1.0f, sqrt(rawInk)) else 0.0f
             }
         }
 

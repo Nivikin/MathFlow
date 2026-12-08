@@ -22,8 +22,13 @@ object LatexMathParser {
         if (latex.isBlank()) {
             return LatexParseResult("", error = "Пустой LaTeX")
         }
-        val parser = Parser(tokenize(latex))
-        val text = parser.parse().trim()
+        // Homework/exam expressions frequently end with trailing '=' or duplicated '= =' from OCR.
+        val cleanedLatex = latex.trim().replace(Regex("""(?:\s*=\s*)+$"""), "").trim()
+        if (cleanedLatex.isBlank()) {
+            return LatexParseResult("", error = "Пустой LaTeX")
+        }
+        val parser = Parser(tokenize(cleanedLatex))
+        val text = parser.parse().trim().replace(Regex("""(?:\s*=\s*)+$"""), "").trim()
         val parserError = parser.error
         if (text.isBlank()) {
             return LatexParseResult("", error = parserError ?: "Не удалось разобрать LaTeX")

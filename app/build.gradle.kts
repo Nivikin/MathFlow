@@ -26,7 +26,7 @@ fun parseVersionCodeFromSemver(versionName: String): Int {
 val resolvedVersionName = (project.findProperty("versionName") as String?)
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "3.0.0"
+    ?: "3.0.1"
 val resolvedVersionCode = (project.findProperty("versionCode") as String?)
     ?.toIntOrNull()
     ?: parseVersionCodeFromSemver(resolvedVersionName)
@@ -148,10 +148,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     packaging {
         jniLibs {
             // Deflate-compress native .so libraries inside the APK (cuts ML Kit native footprint by ~60%)
@@ -170,6 +166,12 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {

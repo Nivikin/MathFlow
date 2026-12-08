@@ -1038,6 +1038,9 @@ private fun ScanReviewContent(
         var cropR by remember(bitmap) { mutableFloatStateOf(0.95f) }
         var cropT by remember(bitmap) { mutableFloatStateOf(0.05f) }
         var cropB by remember(bitmap) { mutableFloatStateOf(0.95f) }
+        val cropMaskPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
+        val cropDensity = androidx.compose.ui.platform.LocalDensity.current
+        val cropBorderStroke = remember(cropDensity) { Stroke(width = with(cropDensity) { 2.dp.toPx() }) }
 
         Box(
             modifier = Modifier
@@ -1059,17 +1062,15 @@ private fun ScanReviewContent(
                     val r = size.width * cropR
                     val t = size.height * cropT
                     val b = size.height * cropB
-                    val mask = Path().apply {
-                        fillType = PathFillType.EvenOdd
-                        addRect(Rect(0f, 0f, size.width, size.height))
-                        addRect(Rect(l, t, r, b))
-                    }
-                    drawPath(mask, Color.Black.copy(alpha = 0.52f))
+                    cropMaskPath.reset()
+                    cropMaskPath.addRect(Rect(0f, 0f, size.width, size.height))
+                    cropMaskPath.addRect(Rect(l, t, r, b))
+                    drawPath(cropMaskPath, Color.Black.copy(alpha = 0.52f))
                     drawRect(
                         color = colorScheme.primary,
                         topLeft = Offset(l, t),
                         size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
-                        style = Stroke(width = 2.dp.toPx())
+                        style = cropBorderStroke
                     )
                 }
             }

@@ -84,7 +84,7 @@ app/src/main/java/com/mathflow/app/
 
 В репозитории есть Gradle Wrapper 8.13: используйте `./gradlew` (`.\gradlew.bat` в Windows).
 
-Release-сборка задаёт версию тегом и параметром: `./gradlew assembleRelease -PversionName=v3.0.0`; `versionCode` выводится из semver автоматически (`30000`).
+Release-сборка задаёт версию тегом и параметром: `./gradlew assembleRelease -PversionName=v3.0.1`; `versionCode` выводится из semver автоматически (`30001`).
 
 ## Тесты
 
@@ -92,7 +92,7 @@ Release-сборка задаёт версию тегом и параметро�
 ./gradlew test
 ```
 
-В Windows: `.\gradlew.bat test`. Актуальное состояние: 313 unit-тестов в 58 тестовых файлах (см. `docs/PROJECT_STATUS.md`).
+В Windows: `.\gradlew.bat test`. Актуальное состояние: 316 unit-тестов в 59 тестовых файлах (см. `docs/PROJECT_STATUS.md`).
 
 ## CI
 

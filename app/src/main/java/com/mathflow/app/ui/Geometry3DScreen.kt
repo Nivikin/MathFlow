@@ -425,7 +425,8 @@ fun Geometry3DScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .combinedClickable(
-                                                    onClick = {},
+                                                    onClickLabel = "Скопировать",
+                                                    onClick = { copyMetricValue(m.exactForm ?: m.decimalValue) },
                                                     onLongClickLabel = "Скопировать",
                                                     onLongClick = { copyMetricValue(m.exactForm ?: m.decimalValue) }
                                                 )
@@ -479,7 +480,8 @@ private fun HeroGeometryKpi(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
-                onClick = {},
+                onClickLabel = "Скопировать",
+                onClick = onLongCopy,
                 onLongClickLabel = "Скопировать",
                 onLongClick = onLongCopy
             )

@@ -694,15 +694,20 @@ internal data class IntervalSegment(
     val left: Double?,      // null = -∞
     val right: Double?,     // null = +∞
     val leftClosed: Boolean,
-    val rightClosed: Boolean
+    val rightClosed: Boolean,
+    val leftLabel: String? = null,
+    val rightLabel: String? = null
 )
 
 /**
- * Parses MathFlow inequality solutions like `x ∈ (−∞; 2) ∪ (3; +∞)` or `x ∈ [−1; 4]`
- * into visual intervals for the school-style number line (метод интервалов).
+ * Parses MathFlow inequality solutions like `x ∈ (−∞; 2) ∪ (3; +∞)`, `x ∈ [−√2; √2]`,
+ * or `x ∈ ℝ` into visual intervals for the school-style number line (метод интервалов).
  */
 internal fun parseIntervalNumberLine(result: String): List<IntervalSegment> {
     if ('∈' !in result && '∪' !in result) return emptyList()
+    if ('ℝ' in result) {
+        return listOf(IntervalSegment(left = null, right = null, leftClosed = false, rightClosed = false))
+    }
     val norm = result
         .replace('−', '-')
         .replace('–', '-')
@@ -720,7 +725,9 @@ internal fun parseIntervalNumberLine(result: String): List<IntervalSegment> {
             left = leftVal,
             right = rightVal,
             leftClosed = leftBracket == "[",
-            rightClosed = rightBracket == "]"
+            rightClosed = rightBracket == "]",
+            leftLabel = if (leftVal != null) leftRaw.replace('-', '−') else null,
+            rightLabel = if (rightVal != null) rightRaw.replace('-', '−') else null
         )
     }
     return out
@@ -729,15 +736,25 @@ internal fun parseIntervalNumberLine(result: String): List<IntervalSegment> {
 private fun parseIntervalBound(raw: String): Double? {
     val clean = raw.trim().replace(',', '.')
     clean.toDoubleOrNull()?.let { return it }
-    if ('/' in clean) {
+    if ('/' in clean && '√' !in clean && 'π' !in clean) {
         val parts = clean.split('/')
         if (parts.size == 2) {
-            val a = parts[0].trim().toDoubleOrNull() ?: return null
-            val b = parts[1].trim().toDoubleOrNull() ?: return null
-            if (b != 0.0) return a / b
+            val a = parts[0].trim().toDoubleOrNull()
+            val b = parts[1].trim().toDoubleOrNull()
+            if (a != null && b != null && b != 0.0) return a / b
         }
     }
-    return null
+    // Support exact symbolic bounds such as `−√2`, `√3/2`, `π/2`, `1 + √5`
+    val evalExpr = clean
+        .replace(Regex("""√(\d+(?:\.\d+)?)"""), "sqrt($1)")
+        .replace("√(", "sqrt(")
+        .replace("pi", "π", ignoreCase = true)
+    return runCatching {
+        when (val v = com.mathflow.app.engine.NumericExpressionEngine.evaluateValue(evalExpr, com.mathflow.app.engine.AngleMode.RAD)) {
+            is com.mathflow.app.engine.NumericValue.Exact -> v.value.numerator.toDouble() / v.value.denominator.toDouble()
+            is com.mathflow.app.engine.NumericValue.Approximate -> v.value.takeIf { it.isFinite() }
+        }
+    }.getOrNull()
 }
 
 @Composable
@@ -751,10 +768,15 @@ private fun InequalityNumberLineView(
     val labelStyle = remember(colorScheme) {
         TextStyle(color = colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
-    val finiteBounds = remember(intervals) {
-        intervals.flatMap { listOfNotNull(it.left, it.right) }.distinct().sorted()
+    val finiteBoundsWithLabels = remember(intervals) {
+        val map = LinkedHashMap<Double, String>()
+        for (seg in intervals) {
+            if (seg.left != null) map.putIfAbsent(seg.left, seg.leftLabel ?: "")
+            if (seg.right != null) map.putIfAbsent(seg.right, seg.rightLabel ?: "")
+        }
+        map.entries.sortedBy { it.key }
     }
-    val summary = remember(intervals, decimalSeparator) {
+    val summary = remember(intervals) {
         "Числовая прямая с решением неравенства (${intervals.size} интервал.)"
     }
 
@@ -776,11 +798,10 @@ private fun InequalityNumberLineView(
         drawLine(colorScheme.onSurfaceVariant.copy(alpha = 0.6f), Offset(rightEdge - arr, axisY + arr * 0.65f), Offset(rightEdge, axisY), 1.6.dp.toPx(), StrokeCap.Round)
 
         fun mapBoundToX(v: Double): Float {
-            if (finiteBounds.isEmpty()) return leftEdge + spanPx * 0.5f
-            if (finiteBounds.size == 1) return leftEdge + spanPx * 0.5f
-            val lo = finiteBounds.first()
-            val hi = finiteBounds.last()
-            val t = ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
+            if (finiteBoundsWithLabels.size <= 1) return leftEdge + spanPx * 0.5f
+            val lo = finiteBoundsWithLabels.first().key
+            val hi = finiteBoundsWithLabels.last().key
+            val t = if (hi - lo > 1e-12) ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0.5f
             return leftEdge + spanPx * (0.20f + 0.60f * t)
         }
 
@@ -820,11 +841,15 @@ private fun InequalityNumberLineView(
             }
         }
 
-        for (v in finiteBounds) {
+        for ((v, rawLbl) in finiteBoundsWithLabels) {
             val x = mapBoundToX(v)
-            val txt = com.mathflow.app.engine.NumericExpressionEngine.formatApproximation(v, 3)
-                .replace('.', decimalSeparator)
-                .replace('-', '−')
+            val txt = if (rawLbl.isNotBlank() && ('√' in rawLbl || 'π' in rawLbl || '/' in rawLbl)) {
+                rawLbl.replace('.', decimalSeparator)
+            } else {
+                com.mathflow.app.engine.NumericExpressionEngine.formatApproximation(v, 3)
+                    .replace('.', decimalSeparator)
+                    .replace('-', '−')
+            }
             val measured = textMeasurer.measure(txt, labelStyle)
             val tx = (x - measured.size.width * 0.5f).coerceIn(2f, (size.width - measured.size.width - 2f).coerceAtLeast(2f))
             drawText(textMeasurer, txt, Offset(tx, axisY + 9.dp.toPx()), labelStyle)

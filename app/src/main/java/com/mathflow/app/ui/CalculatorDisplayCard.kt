@@ -525,7 +525,8 @@ fun CalculatorDisplayCard(
                                                             .combinedClickable(
                                                                 interactionSource = remember { MutableInteractionSource() },
                                                                 indication = null,
-                                                                onClick = {},
+                                                                onClickLabel = "Скопировать ответ",
+                                                                onClick = { triggerQuietCopy(copyableAnswer) },
                                                                 onLongClickLabel = "Скопировать ответ",
                                                                 onLongClick = { triggerQuietCopy(copyableAnswer) }
                                                             )

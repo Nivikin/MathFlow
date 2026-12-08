@@ -1,12 +1,11 @@
 package com.mathflow.app.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +43,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -178,7 +176,7 @@ fun Surface3DScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Вращайте пальцем · двойной тап — сброс ракурса",
+                        text = "Вращайте · щипок — зум · двойной тап — сброс",
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.onSurfaceVariant
                     )
@@ -328,45 +326,19 @@ fun Surface3DScreen(
                                     )
                                 }
                                 .pointerInput(Unit) {
-                                    val tracker = VelocityTracker()
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            tracker.resetTracking()
-                                            scope.launch {
-                                                yawAnim.stop()
-                                                pitchAnim.stop()
-                                            }
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            tracker.addPosition(change.uptimeMillis, change.position)
-                                            val nextYaw = yawAnim.value + dragAmount.x * 0.48f
-                                            val nextPitch = (pitchAnim.value + dragAmount.y * 0.45f).coerceIn(-78f, 80f)
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        if (kotlin.math.abs(zoom - 1f) > 0.005f) {
+                                            zoomScale = (zoomScale * zoom).coerceIn(0.55f, 2.3f)
+                                        }
+                                        if (pan != Offset.Zero) {
+                                            val nextYaw = yawAnim.value + pan.x * 0.48f
+                                            val nextPitch = (pitchAnim.value + pan.y * 0.45f).coerceIn(-78f, 80f)
                                             scope.launch {
                                                 yawAnim.snapTo(nextYaw)
                                                 pitchAnim.snapTo(nextPitch)
                                             }
-                                        },
-                                        onDragEnd = {
-                                            val vel = tracker.calculateVelocity()
-                                            val vYaw = (vel.x * 0.12f).coerceIn(-260f, 260f)
-                                            val vPitch = (vel.y * 0.10f).coerceIn(-200f, 200f)
-                                            scope.launch {
-                                                launch { yawAnim.animateDecay(vYaw, exponentialDecay(frictionMultiplier = 3.2f)) }
-                                                launch {
-                                                    pitchAnim.animateDecay(vPitch, exponentialDecay(frictionMultiplier = 3.6f)) {
-                                                        if (value > 80f || value < -78f) {
-                                                            val c = value.coerceIn(-78f, 80f)
-                                                            scope.launch {
-                                                                pitchAnim.stop()
-                                                                pitchAnim.snapTo(c)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
                                         }
-                                    )
+                                    }
                                 }
                         ) {
                             val w = size.width

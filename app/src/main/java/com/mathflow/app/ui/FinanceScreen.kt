@@ -1072,7 +1072,9 @@ private fun LoanSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClick = {},
+                onClickLabel = "Скопировать расчёт",
+                onClick = { onCopySummary(copyPayload) },
+                onLongClickLabel = "Скопировать расчёт",
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
@@ -1159,7 +1161,9 @@ private fun DepositSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClick = {},
+                onClickLabel = "Скопировать расчёт",
+                onClick = { onCopySummary(copyPayload) },
+                onLongClickLabel = "Скопировать расчёт",
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
@@ -1234,7 +1238,9 @@ private fun DiscountSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClick = {},
+                onClickLabel = "Скопировать расчёт",
+                onClick = { onCopySummary(copyPayload) },
+                onLongClickLabel = "Скопировать расчёт",
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
@@ -1303,7 +1309,9 @@ private fun VatSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClick = {},
+                onClickLabel = "Скопировать расчёт",
+                onClick = { onCopySummary(copyPayload) },
+                onLongClickLabel = "Скопировать расчёт",
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {

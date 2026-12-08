@@ -674,13 +674,20 @@ fun MathFlowApp(
                                 },
                                 onClose = closeTopOverlay
                             )
-                            AppOverlay.LiveSheet -> LiveSheetScreen(
-                                angleMode = settings.angleMode,
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                userVariables = userVariables,
-                                onClose = closeTopOverlay
-                            )
+                            AppOverlay.LiveSheet -> {
+                                val savedSheetLines by settingsRepository.liveSheetLines.collectAsStateWithLifecycle(initialValue = null)
+                                LiveSheetScreen(
+                                    angleMode = settings.angleMode,
+                                    precision = settings.precision,
+                                    decimalSeparator = settings.decimalSeparatorChar,
+                                    userVariables = userVariables,
+                                    initialSavedLines = savedSheetLines,
+                                    onSaveLines = { nextLines ->
+                                        scope.launch { settingsRepository.setLiveSheetLines(nextLines) }
+                                    },
+                                    onClose = closeTopOverlay
+                                )
+                            }
                             AppOverlay.Surface3D -> Surface3DScreen(
                                 angleMode = settings.angleMode,
                                 decimalSeparator = settings.decimalSeparatorChar,

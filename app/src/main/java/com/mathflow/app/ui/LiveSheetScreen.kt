@@ -76,6 +76,8 @@ fun LiveSheetScreen(
     precision: Int,
     decimalSeparator: Char,
     userVariables: Map<String, UserVariable>,
+    initialSavedLines: List<String>? = null,
+    onSaveLines: (List<String>) -> Unit = {},
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,13 +91,29 @@ fun LiveSheetScreen(
     val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
 
-    var nextId by remember { mutableLongStateOf(10L) }
+    var nextId by remember { mutableLongStateOf(100L) }
+    var initializedFromSaved by remember { mutableStateOf(false) }
     var lines by remember {
         mutableStateOf(
-            SHEET_PRESETS.first().second.mapIndexed { idx, txt -> LiveSheetLineInput(idx + 1L, txt) }
+            (initialSavedLines?.takeIf { it.isNotEmpty() } ?: SHEET_PRESETS.first().second)
+                .mapIndexed { idx, txt -> LiveSheetLineInput(idx + 1L, txt) }
         )
     }
+    var focusedLineId by remember { mutableLongStateOf(lines.lastOrNull()?.id ?: 1L) }
     var copiedNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(initialSavedLines) {
+        if (!initializedFromSaved && !initialSavedLines.isNullOrEmpty()) {
+            initializedFromSaved = true
+            lines = initialSavedLines.mapIndexed { idx, txt -> LiveSheetLineInput(idx + 1L, txt) }
+            focusedLineId = lines.lastOrNull()?.id ?: 1L
+        }
+    }
+
+    LaunchedEffect(lines) {
+        delay(350L)
+        onSaveLines(lines.map { it.text })
+    }
 
     LaunchedEffect(copiedNonce) {
         if (copiedNonce > 0) {
@@ -168,6 +186,7 @@ fun LiveSheetScreen(
                                     val id = nextId++
                                     LiveSheetLineInput(id, txt)
                                 }
+                                focusedLineId = lines.lastOrNull()?.id ?: 1L
                             },
                             shape = RoundedCornerShape(999.dp),
                             color = colorScheme.surfaceVariant,
@@ -178,6 +197,38 @@ fun LiveSheetScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Quick math symbol bar for focused/last row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf(" = ", " + ", " - ", " * ", " / ", "^", "hypot(", "sqrt(", "%", "; ", "(", ")", "π", "e").forEach { tok ->
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val targetId = if (lines.any { it.id == focusedLineId }) focusedLineId else lines.lastOrNull()?.id
+                                if (targetId != null) {
+                                    lines = lines.map { if (it.id == targetId) it.copy(text = it.text + tok) else it }
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            contentColor = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.semantics { contentDescription = "Вставить $tok в строку" }
+                        ) {
+                            Text(
+                                text = tok.trim(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -213,6 +264,7 @@ fun LiveSheetScreen(
                                     OutlinedTextField(
                                         value = row.text,
                                         onValueChange = { updated ->
+                                            focusedLineId = row.id
                                             lines = lines.map { if (it.id == row.id) it.copy(text = updated) else it }
                                         },
                                         singleLine = true,
@@ -319,6 +371,7 @@ fun LiveSheetScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val id = nextId++
                                 lines = lines + LiveSheetLineInput(id, "")
+                                focusedLineId = id
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
