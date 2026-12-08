@@ -21,6 +21,7 @@ import com.mathflow.app.engine.ExpressionValidation
 import com.mathflow.app.engine.ExpressionValidator
 import com.mathflow.app.engine.FunctionRegistry
 import com.mathflow.app.engine.FunctionSpec
+import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.GroupExpression
 import com.mathflow.app.engine.LocalMathEngine
 import com.mathflow.app.engine.MathDisplayFormatter
@@ -769,7 +770,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 }
             }
             if (stepsList.size >= 2) {
-                list.add(insertIdx++, AlternativeChip("Шаги", "", opensSteps = true))
+                list.add(insertIdx++, AlternativeChip("Ход решения (${stepsList.size})", "", opensSteps = true))
             }
             if (canShowGraphFor(serializedExpression, result)) {
                 list.add(insertIdx, AlternativeChip("График", "", opensGraph = true))
@@ -840,7 +841,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             }
         }
 
-        private fun canShowGraphFor(serializedExpression: String, result: MathResult?): Boolean {
+        internal fun canShowGraphFor(serializedExpression: String, result: MathResult?): Boolean {
             if (serializedExpression.isBlank() || '\n' in serializedExpression) return false
             if (result is MathResult.LinearSystem || result is MathResult.ComplexResult || result is MathResult.Matrix || result is MathResult.Vector) return false
             if (result is MathResult.CalculusResult && result.operation != "diff") return false
@@ -848,10 +849,13 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             val imagRegex = Regex("(?<![a-zA-Z])i(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
             if (imagRegex.containsMatchIn(serializedExpression)) return false
             if (result is MathResult.Equation && result.availableVariables.isNotEmpty()) {
-                return result.availableVariables.all { it == "x" || it == "y" }
+                val allowed = setOf("x", "y", "r", "θ", "theta", "t")
+                return result.availableVariables.all { it.lowercase() in allowed }
             }
-            val xToken = Regex("(?<![a-zA-Z])x(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
-            return xToken.containsMatchIn(serializedExpression)
+            val graphVarToken = Regex("(?<![a-zA-Z])(x|theta|θ)(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
+            if (graphVarToken.containsMatchIn(serializedExpression)) return true
+            if (';' in serializedExpression && GraphEngine.compile(serializedExpression) != null) return true
+            return false
         }
 
         fun validateAndEvaluate(
@@ -977,7 +981,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                     return LocalMathEngine.solveParsedImmediate(expression, left, right, targetVariable)
                 }
                 if ('=' in expression) {
-                    return LocalMathEngine.solveEquationImmediate(expression, targetVariable)
+                    return LocalMathEngine.solveEquationImmediate(expression, targetVariable, angle)
                 }
                 val tree = plan.expressionTree
                 if (tree != null) {

@@ -107,6 +107,7 @@ fun CalculatorScreen(
     onConsumeTemplate: () -> Unit = {},
     onExpressionUpdated: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
+    onOpenScanner: () -> Unit = {},
     onOpenGraph: (String) -> Unit,
     onOpenSolutionSteps: (expression: String, result: String, steps: List<SolutionStep>) -> Unit = { _, _, _ -> },
     userVariables: Map<String, UserVariable> = emptyMap(),
@@ -178,7 +179,7 @@ fun CalculatorScreen(
         if (onboardingActive && onboardingStep == OnboardingStep.LIVE_SCRUB && !onboardingStepDone) {
             if (vm.isScrubbing || vm.serializedExpression != baselineExprForStep) {
                 onboardingStepDone = true
-                delay(900L)
+                delay(550L)
                 onboardingStep = OnboardingStep.PULL_HISTORY
                 onboardingStepDone = false
             }
@@ -188,7 +189,7 @@ fun CalculatorScreen(
     LaunchedEffect(onboardingActive, onboardingStep, historyDrawerOpen) {
         if (onboardingActive && onboardingStep == OnboardingStep.PULL_HISTORY && historyDrawerOpen && !onboardingStepDone) {
             onboardingStepDone = true
-            delay(900L)
+            delay(550L)
             historyDrawerOpen = false
             onboardingStep = OnboardingStep.MODE_SLIDER
             onboardingStepDone = false
@@ -198,7 +199,7 @@ fun CalculatorScreen(
     LaunchedEffect(onboardingActive, onboardingStep, vm.keyboardMode) {
         if (onboardingActive && onboardingStep == OnboardingStep.MODE_SLIDER && vm.keyboardMode != CalculatorKeyboardMode.BASIC && !onboardingStepDone) {
             onboardingStepDone = true
-            delay(900L)
+            delay(550L)
             vm.selectMode(CalculatorKeyboardMode.BASIC)
             onboardingStep = OnboardingStep.SOLVE_AND_CHIPS
             onboardingStepDone = false
@@ -208,7 +209,7 @@ fun CalculatorScreen(
     LaunchedEffect(onboardingActive, onboardingStep, equalsPulseNonce) {
         if (onboardingActive && onboardingStep == OnboardingStep.SOLVE_AND_CHIPS && equalsPulseNonce > baselineEqualsForStep && !onboardingStepDone) {
             onboardingStepDone = true
-            delay(1100L)
+            delay(650L)
             finishOnboardingCleanly()
         }
     }
@@ -232,7 +233,15 @@ fun CalculatorScreen(
         }
     }
 
-    vm.updateEnvironment(settings, lastHistoryAnswer, userVariables)
+    LaunchedEffect(
+        settings.angleMode,
+        settings.precision,
+        settings.decimalSeparatorChar,
+        lastHistoryAnswer,
+        userVariables
+    ) {
+        vm.updateEnvironment(settings, lastHistoryAnswer, userVariables)
+    }
     SideEffect {
         onExpressionUpdated(vm.serializedExpression)
     }
@@ -309,6 +318,8 @@ fun CalculatorScreen(
                 "←" -> vm.moveLeft()
                 "→" -> vm.moveRight()
                 "a/b" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertFractionAtCursor(liftPrecedingTerm = true) }
+                "(" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertParenthesisSymbol("(") }
+                ")" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertParenthesisSymbol(")") }
                 "^" -> vm.applyBinaryOperatorInput { it.insertSuperscriptAtCursor(liftPrecedingTerm = true) }
             }
         }
@@ -316,9 +327,15 @@ fun CalculatorScreen(
 
     val onEditLongAction: (String) -> Unit = remember(triggerHaptic) {
         { action ->
-            if (action == "x²") {
-                triggerHaptic(HapticFeedbackType.LongPress)
-                vm.applyBinaryOperatorInput { it.insertSquareAtCursor() }
+            when (action) {
+                "x²" -> {
+                    triggerHaptic(HapticFeedbackType.LongPress)
+                    vm.applyBinaryOperatorInput { it.insertSquareAtCursor() }
+                }
+                "()" -> {
+                    triggerHaptic(HapticFeedbackType.LongPress)
+                    vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertSmartParenthesis() }
+                }
             }
         }
     }
@@ -522,7 +539,13 @@ fun CalculatorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootCoords = it }
+            .then(
+                if (onboardingActive) {
+                    Modifier.onGloballyPositioned { coords ->
+                        if (rootCoords != coords) rootCoords = coords
+                    }
+                } else Modifier
+            )
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(start = 12.dp, top = 2.dp, end = 12.dp, bottom = 9.dp)) {
             val compact = maxHeight < 570.dp
@@ -552,6 +575,7 @@ fun CalculatorScreen(
             ) {
                 CalculatorHeader(
                     onOpenSettings = onOpenSettings,
+                    onOpenScanner = onOpenScanner,
                     angleMode = settings.angleMode,
                     onSelectAngle = onSetAngleMode,
                     hapticsEnabled = settings.hapticsEnabled,
@@ -612,33 +636,38 @@ fun CalculatorScreen(
                         onPullingHistoryChanged = { pulling -> isPullingHistory = pulling },
                         modifier = Modifier
                             .fillMaxSize()
-                            .onGloballyPositioned { coords ->
-                                val rc = rootCoords
-                                if (rc != null && rc.isAttached && coords.isAttached) {
-                                    val box = rc.localBoundingBoxOf(coords, clipBounds = false)
-                                    val handleW = with(density) { 132.dp.toPx() }
-                                    val handleH = with(density) { 38.dp.toPx() }
-                                    val formulaTop = box.top + with(density) { 36.dp.toPx() }
-                                    val formulaBot = (box.top + with(density) { 70.dp.toPx() })
-                                        .coerceAtLeast(formulaTop + with(density) { 32.dp.toPx() })
-                                        .coerceAtMost(box.bottom - with(density) { 8.dp.toPx() })
-                                    onboardingAnchors = onboardingAnchors.copy(
-                                        displayCardRect = box,
-                                        formulaNumberRect = Rect(
-                                            left = box.left + with(density) { 10.dp.toPx() },
-                                            top = formulaTop,
-                                            right = box.right - with(density) { 10.dp.toPx() },
-                                            bottom = formulaBot
-                                        ),
-                                        topHandleRect = Rect(
-                                            left = box.center.x - handleW * 0.5f,
-                                            top = box.top,
-                                            right = box.center.x + handleW * 0.5f,
-                                            bottom = (box.top + handleH).coerceAtMost(box.bottom)
-                                        )
-                                    )
-                                }
-                            },
+                            .then(
+                                if (onboardingActive) {
+                                    Modifier.onGloballyPositioned { coords ->
+                                        val rc = rootCoords
+                                        if (rc != null && rc.isAttached && coords.isAttached) {
+                                            val box = rc.localBoundingBoxOf(coords, clipBounds = false)
+                                            val handleW = with(density) { 132.dp.toPx() }
+                                            val handleH = with(density) { 38.dp.toPx() }
+                                            val formulaTop = box.top + with(density) { 36.dp.toPx() }
+                                            val formulaBot = (box.top + with(density) { 70.dp.toPx() })
+                                                .coerceAtLeast(formulaTop + with(density) { 32.dp.toPx() })
+                                                .coerceAtMost(box.bottom - with(density) { 8.dp.toPx() })
+                                            val next = onboardingAnchors.copy(
+                                                displayCardRect = box,
+                                                formulaNumberRect = Rect(
+                                                    left = box.left + with(density) { 10.dp.toPx() },
+                                                    top = formulaTop,
+                                                    right = box.right - with(density) { 10.dp.toPx() },
+                                                    bottom = formulaBot
+                                                ),
+                                                topHandleRect = Rect(
+                                                    left = box.center.x - handleW * 0.5f,
+                                                    top = box.top,
+                                                    right = box.center.x + handleW * 0.5f,
+                                                    bottom = (box.top + handleH).coerceAtMost(box.bottom)
+                                                )
+                                            )
+                                            if (next != onboardingAnchors) onboardingAnchors = next
+                                        }
+                                    }
+                                } else Modifier
+                            ),
                         onSystemAction = { action ->
                             triggerHaptic(HapticFeedbackType.TextHandleMove)
                             when (action) {
@@ -732,14 +761,19 @@ fun CalculatorScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onGloballyPositioned { coords ->
-                                            val rc = rootCoords
-                                            if (rc != null && rc.isAttached && coords.isAttached) {
-                                                onboardingAnchors = onboardingAnchors.copy(
-                                                    modeSliderRect = rc.localBoundingBoxOf(coords, clipBounds = false)
-                                                )
-                                            }
-                                        }
+                                        .then(
+                                            if (onboardingActive) {
+                                                Modifier.onGloballyPositioned { coords ->
+                                                    val rc = rootCoords
+                                                    if (rc != null && rc.isAttached && coords.isAttached) {
+                                                        val next = onboardingAnchors.copy(
+                                                            modeSliderRect = rc.localBoundingBoxOf(coords, clipBounds = false)
+                                                        )
+                                                        if (next != onboardingAnchors) onboardingAnchors = next
+                                                    }
+                                                }
+                                            } else Modifier
+                                        )
                                 ) {
                                     KeyboardModeRow(vm.keyboardMode, modeRowHeight, onSelectMode)
                                 }
@@ -769,22 +803,27 @@ fun CalculatorScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onGloballyPositioned { coords ->
-                                            val rc = rootCoords
-                                            if (rc != null && rc.isAttached && coords.isAttached) {
-                                                val grid = rc.localBoundingBoxOf(coords, clipBounds = false)
-                                                val eqW = grid.width * 0.25f
-                                                val eqH = grid.height * 0.20f
-                                                onboardingAnchors = onboardingAnchors.copy(
-                                                    equalsAreaRect = Rect(
-                                                        left = grid.right - eqW,
-                                                        top = grid.bottom - eqH,
-                                                        right = grid.right,
-                                                        bottom = grid.bottom
-                                                    )
-                                                )
-                                            }
-                                        }
+                                        .then(
+                                            if (onboardingActive) {
+                                                Modifier.onGloballyPositioned { coords ->
+                                                    val rc = rootCoords
+                                                    if (rc != null && rc.isAttached && coords.isAttached) {
+                                                        val grid = rc.localBoundingBoxOf(coords, clipBounds = false)
+                                                        val eqW = grid.width * 0.25f
+                                                        val eqH = grid.height * 0.20f
+                                                        val next = onboardingAnchors.copy(
+                                                            equalsAreaRect = Rect(
+                                                                left = grid.right - eqW,
+                                                                top = grid.bottom - eqH,
+                                                                right = grid.right,
+                                                                bottom = grid.bottom
+                                                            )
+                                                        )
+                                                        if (next != onboardingAnchors) onboardingAnchors = next
+                                                    }
+                                                }
+                                            } else Modifier
+                                        )
                                 ) {
                                     MainKeypadGrid(
                                         keyHeight = keyHeight,
@@ -1002,6 +1041,7 @@ private fun PullDownHistoryDrawer(
 @Composable
 private fun CalculatorHeader(
     onOpenSettings: () -> Unit,
+    onOpenScanner: () -> Unit,
     angleMode: String,
     onSelectAngle: (String) -> Unit,
     hapticsEnabled: Boolean,
@@ -1034,9 +1074,16 @@ private fun CalculatorHeader(
             hapticsEnabled = hapticsEnabled,
             modifier = Modifier
                 .width(if (compact) 86.dp else 96.dp)
-                .padding(end = 4.dp)
+                .padding(end = 2.dp)
         )
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onOpenScanner, modifier = Modifier.size(36.dp)) {
+            Icon(
+                painterResource(R.drawable.ic_camera_scan),
+                contentDescription = "Сканер формул",
+                tint = colorScheme.onBackground
+            )
+        }
+        IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
             Icon(
                 painterResource(R.drawable.ic_settings),
                 contentDescription = "Настройки",

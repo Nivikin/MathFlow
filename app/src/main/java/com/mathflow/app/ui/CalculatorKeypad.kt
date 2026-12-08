@@ -1,8 +1,10 @@
 package com.mathflow.app.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,11 +69,14 @@ import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.PhysicalConstantSpec
 import com.mathflow.app.engine.PhysicalConstants
+import com.mathflow.app.ui.components.DirectionalSlideSwitch
+import com.mathflow.app.ui.components.FullMotionDurationScale
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.components.isReduceMotionEnabled
+import com.mathflow.app.ui.components.LocalReduceMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class KeypadKeyRole {
     DIGIT,
@@ -109,6 +115,8 @@ data class KeypadSlotSpec(
 private val EDITING_ROW_KEYS = listOf(
     KeypadSlotSpec(id = "←", label = "←", iconRes = R.drawable.ic_arrow_left),
     KeypadSlotSpec(id = "→", label = "→", iconRes = R.drawable.ic_arrow_right),
+    KeypadSlotSpec(id = "(", label = "(", secondaryLabel = "()", longId = "()"),
+    KeypadSlotSpec(id = ")", label = ")"),
     KeypadSlotSpec(id = "a/b", label = "a/b"),
     KeypadSlotSpec(id = "^", label = "^", secondaryLabel = "x²", longId = "x²"),
     KeypadSlotSpec(id = "⌫", label = "⌫", iconRes = R.drawable.ic_backspace)
@@ -280,7 +288,7 @@ fun EditingToolbar(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(keyHeight),
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         EDITING_ROW_KEYS.forEach { spec ->
             CalculatorKey(
@@ -290,11 +298,12 @@ fun EditingToolbar(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 height = keyHeight,
                 role = KeypadKeyRole.UTILITY,
-                cornerRadius = 16.dp,
+                cornerRadius = 15.dp,
                 fontSize = when (spec.id) {
-                    "←", "→", "⌫" -> 16.sp
-                    "a/b" -> 13.5.sp
-                    else -> 17.sp
+                    "←", "→", "⌫" -> 15.5.sp
+                    "a/b" -> 13.sp
+                    "(", ")" -> 16.sp
+                    else -> 16.5.sp
                 },
                 onClick = { onAction(spec.id) },
                 onLongClick = spec.longId?.let { target -> { onLongAction(target) } },
@@ -313,57 +322,69 @@ fun ContextFunctionRow(
     onOpenMore: () -> Unit
 ) {
     var comparisonMenuOpen by remember { mutableStateOf(false) }
-    val contextKeys = remember(mode) { contextKeysForMode(mode) }
     Row(
         modifier = Modifier.fillMaxWidth().height(rowHeight),
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        contextKeys.forEach { spec ->
-            val fontSize = when {
-                spec.label.length >= 4 -> 13.sp
-                spec.label.length == 3 -> 14.sp
-                else -> 16.sp
-            }
-            if (spec.isComparisonMenu) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    CalculatorKey(
-                        label = spec.label,
-                        secondaryLabel = spec.secondaryLabel,
-                        modifier = Modifier.fillMaxSize(),
-                        height = rowHeight,
-                        role = KeypadKeyRole.UTILITY,
-                        cornerRadius = 16.dp,
-                        fontSize = fontSize,
-                        onClick = { onAction(spec.id) },
-                        onLongClick = { comparisonMenuOpen = true }
-                    )
-                    DropdownMenu(
-                        expanded = comparisonMenuOpen,
-                        onDismissRequest = { comparisonMenuOpen = false }
-                    ) {
-                        listOf("=", "<", ">", "≤", "≥").forEach { cmp ->
-                            DropdownMenuItem(
-                                text = { Text(cmp, style = MaterialTheme.typography.titleMedium) },
-                                onClick = {
-                                    comparisonMenuOpen = false
-                                    onAction(cmp)
-                                }
+        DirectionalSlideSwitch(
+            targetState = mode,
+            ordinalOf = { it.ordinal },
+            modifier = Modifier.weight(4f).fillMaxHeight(),
+            slideFraction = 0.16f
+        ) { currentMode ->
+            val contextKeys = remember(currentMode) { contextKeysForMode(currentMode) }
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                contextKeys.forEach { spec ->
+                    val fontSize = when {
+                        spec.label.length >= 4 -> 13.sp
+                        spec.label.length == 3 -> 14.sp
+                        else -> 16.sp
+                    }
+                    if (spec.isComparisonMenu) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            CalculatorKey(
+                                label = spec.label,
+                                secondaryLabel = spec.secondaryLabel,
+                                modifier = Modifier.fillMaxSize(),
+                                height = rowHeight,
+                                role = KeypadKeyRole.UTILITY,
+                                cornerRadius = 16.dp,
+                                fontSize = fontSize,
+                                onClick = { onAction(spec.id) },
+                                onLongClick = { comparisonMenuOpen = true }
                             )
+                            DropdownMenu(
+                                expanded = comparisonMenuOpen,
+                                onDismissRequest = { comparisonMenuOpen = false }
+                            ) {
+                                listOf("=", "<", ">", "≤", "≥").forEach { cmp ->
+                                    DropdownMenuItem(
+                                        text = { Text(cmp, style = MaterialTheme.typography.titleMedium) },
+                                        onClick = {
+                                            comparisonMenuOpen = false
+                                            onAction(cmp)
+                                        }
+                                    )
+                                }
+                            }
                         }
+                    } else {
+                        CalculatorKey(
+                            label = spec.label,
+                            secondaryLabel = spec.secondaryLabel,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            height = rowHeight,
+                            role = KeypadKeyRole.UTILITY,
+                            cornerRadius = 16.dp,
+                            fontSize = fontSize,
+                            onClick = { onAction(spec.id) },
+                            onLongClick = spec.longId?.let { alt -> { onLongAction(alt) } }
+                        )
                     }
                 }
-            } else {
-                CalculatorKey(
-                    label = spec.label,
-                    secondaryLabel = spec.secondaryLabel,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    height = rowHeight,
-                    role = KeypadKeyRole.UTILITY,
-                    cornerRadius = 16.dp,
-                    fontSize = fontSize,
-                    onClick = { onAction(spec.id) },
-                    onLongClick = spec.longId?.let { alt -> { onLongAction(alt) } }
-                )
             }
         }
         CalculatorKey(
@@ -466,8 +487,12 @@ fun ExpandedKeyboardPanel(
         )
 
         // Uniform in-place content matching exact keypad center budget
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (selectedTab) {
+        DirectionalSlideSwitch(
+            targetState = selectedTab,
+            ordinalOf = { it.ordinal },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { tab ->
+            when (tab) {
                 ExpandedKeyboardTab.ANALYSIS -> {
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         EXPANDED_ANALYSIS_ROWS.forEach { row ->
@@ -497,7 +522,6 @@ fun ExpandedKeyboardPanel(
                     }
                 }
                 ExpandedKeyboardTab.TRIG -> {
-                    val rows = if (trigSubTab == TrigSubTab.TRIG) EXPANDED_TRIG_STD_ROWS else EXPANDED_TRIG_HYP_ROWS
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         LiquidSegmentedSlider(
                             options = TrigSubTab.entries,
@@ -509,7 +533,14 @@ fun ExpandedKeyboardPanel(
                             cornerRadius = 12.dp,
                             fontSize = 11.sp
                         )
-                        rows.forEach { row ->
+                        DirectionalSlideSwitch(
+                            targetState = trigSubTab,
+                            ordinalOf = { it.ordinal },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { subTab ->
+                            val rows = if (subTab == TrigSubTab.TRIG) EXPANDED_TRIG_STD_ROWS else EXPANDED_TRIG_HYP_ROWS
+                                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    rows.forEach { row ->
                             Row(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -530,6 +561,8 @@ fun ExpandedKeyboardPanel(
                                     )
                                 }
                             }
+                        }
+                                }
                         }
                     }
                 }
@@ -571,7 +604,13 @@ fun ExpandedKeyboardPanel(
                             cornerRadius = 12.dp,
                             fontSize = 11.sp
                         )
-                        if (symbolsSubTab == SymbolsSubTab.LETTERS) {
+                        DirectionalSlideSwitch(
+                            targetState = symbolsSubTab,
+                            ordinalOf = { it.ordinal },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { subTab ->
+                            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (subTab == SymbolsSubTab.LETTERS) {
                             EXPANDED_SYMBOL_ROWS.forEach { row ->
                                 Row(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -606,6 +645,8 @@ fun ExpandedKeyboardPanel(
                                         )
                                     }
                                 }
+                            }
+                        }
                             }
                         }
                     }
@@ -767,13 +808,37 @@ fun CalculatorKey(
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressedState = interactionSource.collectIsPressedAsState()
-    val context = LocalContext.current
-    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
-    val pressProgressState = animateFloatAsState(
-        targetValue = if (pressedState.value && enabled) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = if (reduceMotion) 4000f else 560f),
-        label = "key_press"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val pressAnim = remember { Animatable(0f) }
+    var wasPressedOnce by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pressedState.value, enabled, reduceMotion) {
+        if (reduceMotion || !enabled) {
+            pressAnim.snapTo(0f)
+        } else if (pressedState.value) {
+            wasPressedOnce = true
+            withContext(FullMotionDurationScale) {
+                pressAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 1500f)
+                )
+            }
+        } else if (wasPressedOnce) {
+            withContext(FullMotionDurationScale) {
+                // Guarantee visible tactile cushion even on ultra-fast 15ms taps
+                if (pressAnim.value < 0.72f) {
+                    pressAnim.animateTo(
+                        targetValue = 0.85f,
+                        animationSpec = tween(durationMillis = 36, easing = FastOutSlowInEasing)
+                    )
+                }
+                pressAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f)
+                )
+            }
+        }
+    }
     val latestOnClick by rememberUpdatedState(onClick)
     val latestOnRepeat by rememberUpdatedState(onRepeatPress)
 
@@ -833,16 +898,18 @@ fun CalculatorKey(
             )
         } else null
     }
-    val primaryBorder = if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS) {
-        BorderStroke(1.dp, Color.White.copy(alpha = if (isDark) 0.22f else 0.40f))
-    } else null
+    val primaryBorder = remember(isDark, resolvedRole) {
+        if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS) {
+            BorderStroke(1.dp, Color.White.copy(alpha = if (isDark) 0.22f else 0.40f))
+        } else null
+    }
 
     Surface(
         modifier = modifier
             .height(height)
             .graphicsLayer {
                 if (!reduceMotion) {
-                    val s = 1f - 0.055f * pressProgressState.value
+                    val s = 1f - 0.068f * pressAnim.value
                     scaleX = s
                     scaleY = s
                 }
@@ -879,11 +946,11 @@ fun CalculatorKey(
                             strokeWidth = 1.4f
                         )
                     }
-                    val glow = pressProgressState.value
+                    val glow = pressAnim.value
                     if (glow > 0.01f) {
                         drawRect(
                             color = (if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS) Color.White else colorScheme.primary)
-                                .copy(alpha = (if (isDark) 0.14f else 0.10f) * glow)
+                                .copy(alpha = (if (isDark) 0.18f else 0.14f) * glow)
                         )
                     }
                 }
@@ -950,6 +1017,8 @@ internal fun accessibleSymbolName(symbol: String): String = when (symbol) {
     "±" -> "смена знака"
     "←" -> "курсор влево"
     "→" -> "курсор вправо"
+    "(" -> "открывающая скобка"
+    ")" -> "закрывающая скобка"
     "()" -> "скобки"
     "|x|" -> "модуль"
     "%" -> "процент"

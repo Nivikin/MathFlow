@@ -1,11 +1,88 @@
 package com.mathflow.app.engine
 
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class GraphEngineTest {
+    @Test
+    fun multiGraphCompilesSeveralFunctions() {
+        val spec = GraphEngine.compile("sin(x); x^2")
+        val multi = assertIs<CompiledGraphSpec.MultiFunction>(spec)
+        assertEquals(2, multi.functions.size)
+        assertEquals(2, multi.labels.size)
+        val y = GraphEngine.evalSpecY(multi, 0.5, AngleMode.DEG)
+        assertEquals(GraphEngine.evalSpecY(GraphEngine.compile("sin(x)")!!, 0.5, AngleMode.DEG), y, 1e-9)
+    }
+
+    @Test
+    fun multiGraphKeyPointsComeFromAllCurves() {
+        val spec = assertIs<CompiledGraphSpec.MultiFunction>(GraphEngine.compile("sin(x); x"))
+        val points = GraphEngine.findKeyPoints(spec, -0.5, 2 * PI + 0.5, -2.0, 2.0, AngleMode.RAD)
+        val xs = points.map { it.x }
+        assertTrue(xs.any { abs(it) < 0.1 }, "корень x в окрестности нуля")
+        assertTrue(xs.any { abs(it - PI) < 0.05 }, "корень sin(x) около pi")
+    }
+
+    @Test
+    fun singleExpressionDoesNotBecomeMultiGraph() {
+        val spec = GraphEngine.compile("sin(x)")
+        assertTrue(spec !is CompiledGraphSpec.MultiFunction)
+        val twoSemicolons = GraphEngine.compile("sin(x); ; x^2")
+        if (twoSemicolons is CompiledGraphSpec.MultiFunction) {
+            assertEquals(2, twoSemicolons.functions.size)
+        }
+    }
+
+    @Test
+    fun polarCurveCompilesFromREquals() {
+        val spec = assertIs<CompiledGraphSpec.PolarCurve>(GraphEngine.compile("r = 1 + cos(θ)"))
+        assertEquals("θ", spec.polarVariable)
+        assertEquals(2.0, GraphEngine.evalWithParameter(spec.rExpression, 0.0, spec.polarVariable, AngleMode.RAD), 1e-9)
+        assertEquals(0.0, GraphEngine.evalWithParameter(spec.rExpression, PI, spec.polarVariable, AngleMode.RAD), 1e-9)
+    }
+
+    @Test
+    fun thetaExpressionWithoutEqualsIsPolar() {
+        assertIs<CompiledGraphSpec.PolarCurve>(GraphEngine.compile("sin(θ)"))
+        assertIs<CompiledGraphSpec.PolarCurve>(GraphEngine.compile("2 + 3cos(θ)"))
+        val plain = GraphEngine.compile("sin(x)")
+        assertTrue(plain !is CompiledGraphSpec.PolarCurve)
+    }
+
+    @Test
+    fun parametricCurveCompilesFromXY() {
+        val spec = assertIs<CompiledGraphSpec.ParametricCurve>(GraphEngine.compile("x = cos(t); y = sin(t)"))
+        assertEquals("t", spec.parameter)
+        assertEquals(1.0, GraphEngine.evalWithParameter(spec.xExpression, 0.0, "t", AngleMode.RAD), 1e-9)
+        assertEquals(0.0, GraphEngine.evalWithParameter(spec.yExpression, 0.0, "t", AngleMode.RAD), 1e-9)
+        assertEquals(0.0, GraphEngine.evalWithParameter(spec.xExpression, PI / 2, "t", AngleMode.RAD), 1e-9)
+        assertEquals(1.0, GraphEngine.evalWithParameter(spec.yExpression, PI / 2, "t", AngleMode.RAD), 1e-9)
+    }
+
+    @Test
+    fun parametricAndPolarKeyPointsHitAxes() {
+        val param = assertIs<CompiledGraphSpec.ParametricCurve>(GraphEngine.compile("x = cos(t); y = sin(t)"))
+        val pts = GraphEngine.findKeyPoints(param, -2.0, 2.0, -2.0, 2.0, AngleMode.RAD)
+        assertTrue(pts.any { abs(it.x - 1.0) < 1e-6 && abs(it.y) < 1e-6 }, "точка (1, 0) при t = 0")
+        assertTrue(pts.any { abs(it.x) < 1e-6 && abs(it.y - 1.0) < 1e-6 }, "точка (0, 1) при t = π/2")
+        val polar = assertIs<CompiledGraphSpec.PolarCurve>(GraphEngine.compile("r = cos(θ)"))
+        val ppts = GraphEngine.findKeyPoints(polar, -2.0, 2.0, -2.0, 2.0, AngleMode.RAD)
+        assertTrue(ppts.any { abs(it.x) < 1e-6 && abs(it.y) < 1e-6 }, "полюс для r = cos(θ)")
+    }
+
+    @Test
+    fun semicolonWithEquationFallsBackToRegularCompile() {
+        val implicit = GraphEngine.compile("x = y^2")
+        assertTrue(implicit is CompiledGraphSpec.ImplicitEquation)
+        val mixed = GraphEngine.compile("sin(x); f(x) = x")
+        assertTrue(mixed !is CompiledGraphSpec.MultiFunction)
+    }
+
     @Test
     fun marchingSquaresGeneratesSidewaysParabolaSegmentsForXEqualsYSquared() {
         val spec = GraphEngine.compile("x = y^2")

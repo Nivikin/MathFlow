@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -75,17 +76,105 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+/**
+ * Forces smooth 60-120 FPS animations inside MathFlow even when Android Battery Saver
+ * or Samsung One UI sets global ANIMATOR_DURATION_SCALE to 0f.
+ */
+object FullMotionDurationScale : MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
+}
+
 /** Provides global user haptics setting to all Liquid sliders without prop-drilling. */
 val LocalHapticsEnabled = compositionLocalOf { true }
 
-internal fun isReduceMotionEnabled(context: Context): Boolean = try {
-    Settings.Global.getFloat(
-        context.contentResolver,
-        Settings.Global.ANIMATOR_DURATION_SCALE,
-        1f
-    ) == 0f
-} catch (_: Exception) {
-    false
+/** Provides cached Reduce Motion state once per app root. */
+val LocalReduceMotion = compositionLocalOf { false }
+
+@Suppress("UNUSED_PARAMETER")
+internal fun isReduceMotionEnabled(context: Context): Boolean = false
+
+/**
+ * Directional horizontal cross-slide + fade + subtle scale container powered by [FullMotionDurationScale].
+ * Animates strictly via [graphicsLayer] (0 layout passes during transition) and works even when
+ * system ANIMATOR_DURATION_SCALE is 0.
+ */
+@Composable
+fun <T> DirectionalSlideSwitch(
+    targetState: T,
+    ordinalOf: (T) -> Int,
+    modifier: Modifier = Modifier,
+    slideFraction: Float = 0.14f,
+    content: @Composable (T) -> Unit
+) {
+    val reduceMotion = LocalReduceMotion.current
+    var currentState by remember { mutableStateOf(targetState) }
+    var outgoingState by remember { mutableStateOf<T?>(null) }
+    var slideForward by remember { mutableStateOf(true) }
+    val progressAnim = remember { Animatable(1f) }
+
+    LaunchedEffect(targetState) {
+        if (targetState != currentState) {
+            val prev = currentState
+            slideForward = ordinalOf(targetState) >= ordinalOf(prev)
+            currentState = targetState
+            if (reduceMotion) {
+                outgoingState = null
+                progressAnim.snapTo(1f)
+            } else {
+                outgoingState = prev
+                withContext(FullMotionDurationScale) {
+                    progressAnim.snapTo(0f)
+                    progressAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
+                    )
+                }
+                outgoingState = null
+            }
+        }
+    }
+
+    Box(modifier = modifier) {
+        val out = outgoingState
+        if (out != null && out != currentState) {
+            val dir = if (slideForward) -1f else 1f
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val p = progressAnim.value.coerceIn(0f, 1f)
+                        translationX = dir * size.width * slideFraction * p
+                        alpha = (1f - p * 1.25f).coerceIn(0f, 1f)
+                        val s = 1f - 0.035f * p
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {
+                androidx.compose.runtime.key(out) {
+                    content(out)
+                }
+            }
+        }
+        val inDir = if (slideForward) 1f else -1f
+        val isAnimating = out != null && out != currentState
+        Box(
+            modifier = Modifier.graphicsLayer {
+                if (isAnimating) {
+                    val p = progressAnim.value.coerceIn(0f, 1f)
+                    val rem = 1f - p
+                    translationX = inDir * size.width * slideFraction * rem
+                    alpha = (p * 1.15f).coerceIn(0f, 1f)
+                    val s = 0.965f + 0.035f * p
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+        ) {
+            androidx.compose.runtime.key(currentState) {
+                content(currentState)
+            }
+        }
+    }
 }
 
 /**
@@ -165,10 +254,9 @@ fun <T> LiquidSegmentedSlider(
     val selectedIndex = options.indexOf(selected).let { if (it >= 0) it else 0 }
 
     val colorScheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
+    val reduceMotion = LocalReduceMotion.current
 
     val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
     val isAmoled = colorScheme.background == Color.Black
@@ -211,44 +299,51 @@ fun <T> LiquidSegmentedSlider(
     LaunchedEffect(selectedIndex, count) {
         if (!isDragging) {
             val target = selectedIndex.toFloat().coerceIn(0f, maxFraction)
+            settleJob?.cancel()
             if (reduceMotion) {
                 fractionAnim.snapTo(target)
                 stretchAnim.snapTo(0f)
             } else {
-                settleJob?.cancel()
-                fractionAnim.animateTo(
-                    targetValue = target,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
-                )
+                val dist = abs(target - fractionAnim.value)
+                withContext(FullMotionDurationScale) {
+                    if (dist > 0.05f) {
+                        launch {
+                            stretchAnim.animateTo(
+                                targetValue = (0.42f * dist.coerceAtMost(1.6f)).coerceIn(0.22f, 0.72f),
+                                animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f)
+                            )
+                            stretchAnim.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+                            )
+                        }
+                    }
+                    fractionAnim.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f)
+                    )
+                }
             }
         }
     }
 
-    fun settleTo(index: Int) {
+    fun settleAfterDrag(index: Int, startFromFraction: Float) {
         val clamped = index.coerceIn(0, (count - 1).coerceAtLeast(0))
         val targetFrac = clamped.toFloat()
         settleJob?.cancel()
-        settleJob = scope.launch {
+        settleJob = scope.launch(FullMotionDurationScale) {
+            fractionAnim.snapTo(startFromFraction)
             if (latestReduceMotion) {
                 fractionAnim.snapTo(targetFrac)
                 stretchAnim.snapTo(0f)
             } else {
-                try {
-                    launch {
-                        stretchAnim.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 560f))
-                    }
-                    fractionAnim.animateTo(
-                        targetValue = targetFrac,
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
-                    )
-                } finally {
-                    withContext(NonCancellable) {
-                        if (abs(fractionAnim.value - targetFrac) > 0.002f) {
-                            fractionAnim.snapTo(targetFrac)
-                        }
-                        stretchAnim.snapTo(0f)
-                    }
+                launch {
+                    stretchAnim.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 560f))
                 }
+                fractionAnim.animateTo(
+                    targetValue = targetFrac,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f)
+                )
             }
         }
     }
@@ -278,21 +373,17 @@ fun <T> LiquidSegmentedSlider(
                     segmentWidthPx = segWidth,
                     count = count
                 )
+                val releaseFrac = liveDragFraction
                 isDragging = false
                 liveStretch = 0f
                 latestGestureCb?.invoke(false)
-                scope.launch {
-                    withContext(NonCancellable) {
-                        fractionAnim.snapTo(liveDragFraction)
-                    }
-                }
+                settleAfterDrag(target, releaseFrac)
                 if (target != latestSelectedIdx) {
                     if (latestHaptics && !latestReduceMotion) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                     latestOptions.getOrNull(target)?.let { latestOnSelect(it) }
                 }
-                settleTo(target)
             }
 
             try {
@@ -443,7 +534,6 @@ fun <T> LiquidSegmentedSlider(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                                 onSelect(options[targetIndex])
-                                settleTo(targetIndex)
                             }
                         }
                         .semantics { this.semanticSelected = isSelectedItem }
@@ -532,10 +622,9 @@ fun <T> LiquidScrollableTabRibbon(
 ) {
     if (options.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
+    val reduceMotion = LocalReduceMotion.current
 
     val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
     val isAmoled = colorScheme.background == Color.Black
@@ -577,9 +666,11 @@ fun <T> LiquidScrollableTabRibbon(
             capsuleWidthAnim.snapTo(targetWidth)
             hasInitializedCapsule = true
         } else {
-            val animSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 480f)
-            launch { capsuleLeftAnim.animateTo(targetLeft, animSpec) }
-            launch { capsuleWidthAnim.animateTo(targetWidth, animSpec) }
+            val animSpec = spring<Float>(dampingRatio = 0.84f, stiffness = 440f)
+            withContext(FullMotionDurationScale) {
+                launch { capsuleLeftAnim.animateTo(targetLeft, animSpec) }
+                launch { capsuleWidthAnim.animateTo(targetWidth, animSpec) }
+            }
         }
         if (viewportWidthPx > 0 && targetWidth > 0f) {
             val padPx = with(density) { horizontalPadding.toPx() }
@@ -587,8 +678,13 @@ fun <T> LiquidScrollableTabRibbon(
                 .roundToInt()
                 .coerceIn(0, scrollState.maxValue)
             if (abs(scrollState.value - desiredScroll) > 6) {
-                if (reduceMotion) scrollState.scrollTo(desiredScroll)
-                else scrollState.animateScrollTo(desiredScroll, spring(dampingRatio = 0.92f, stiffness = 400f))
+                if (reduceMotion) {
+                    scrollState.scrollTo(desiredScroll)
+                } else {
+                    withContext(FullMotionDurationScale) {
+                        scrollState.animateScrollTo(desiredScroll, spring(dampingRatio = 0.90f, stiffness = 380f))
+                    }
+                }
             }
         }
     }

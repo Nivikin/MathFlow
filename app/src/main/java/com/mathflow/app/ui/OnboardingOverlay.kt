@@ -1,15 +1,22 @@
 package com.mathflow.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -32,29 +39,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mathflow.app.ui.components.isReduceMotionEnabled
+import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 enum class OnboardingStep(
@@ -66,8 +75,8 @@ enum class OnboardingStep(
     LIVE_SCRUB(
         stepNumber = 1,
         title = "Живой пересчёт чисел",
-        description = "Зажмите любое число в формуле и потяните палец влево или вправо — ответ обновится на лету.",
-        hint = "Удерживайте «15» в примере и сдвиньте вправо"
+        description = "Удерживайте число в формуле полсекунды и потяните вправо или влево — ответ пересчитается на лету.",
+        hint = "Зажмите «15» в формуле и сдвиньте вправо"
     ),
     PULL_HISTORY(
         stepNumber = 2,
@@ -147,41 +156,86 @@ fun OnboardingOverlay(
     }
     val cardBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
     val primaryColor = colorScheme.primary
-    val context = LocalContext.current
-    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
-
+    val reduceMotion = LocalReduceMotion.current
     val targetRect = anchors.rectFor(step)
 
+    // Draw-phase spotlight animations (zero recompositions, zero GPU offscreen buffers via EvenOdd path)
+    val spotLeft = remember { Animatable(0f) }
+    val spotTop = remember { Animatable(0f) }
+    val spotRight = remember { Animatable(0f) }
+    val spotBottom = remember { Animatable(0f) }
+    var spotInitialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetRect, reduceMotion) {
+        val r = targetRect ?: return@LaunchedEffect
+        if (!spotInitialized || reduceMotion) {
+            spotLeft.snapTo(r.left)
+            spotTop.snapTo(r.top)
+            spotRight.snapTo(r.right)
+            spotBottom.snapTo(r.bottom)
+            spotInitialized = true
+        } else {
+            val spec = spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
+            launch { spotLeft.animateTo(r.left, spec) }
+            launch { spotTop.animateTo(r.top, spec) }
+            launch { spotRight.animateTo(r.right, spec) }
+            launch { spotBottom.animateTo(r.bottom, spec) }
+        }
+    }
+
+    // Single shared draw-phase infinite pulse (0 recompositions per frame)
+    val phaseState = if (reduceMotion) {
+        remember { mutableStateOf(0.55f) }
+    } else {
+        val transition = rememberInfiniteTransition(label = "onboarding_shared_phase")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "phase"
+        )
+    }
+
+    val scrimPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
+    val scrimColor = remember(isDark) { Color.Black.copy(alpha = if (isDark) 0.56f else 0.36f) }
+
     Box(modifier = modifier.fillMaxSize()) {
-        // Non-blocking translucent spotlight scrim: passes 100% of touches straight to target controls.
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-        ) {
-            drawRect(color = Color.Black.copy(alpha = if (isDark) 0.54f else 0.36f))
-            targetRect?.let { rect ->
+        // Non-blocking translucent spotlight scrim using single EvenOdd Path (no Offscreen CompositingStrategy)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            scrimPath.reset()
+            scrimPath.addRect(Rect(0f, 0f, size.width, size.height))
+            if (spotInitialized && targetRect != null) {
                 val padX = 8.dp.toPx()
                 val padY = 6.dp.toPx()
-                val holeTopLeft = Offset((rect.left - padX).coerceAtLeast(0f), (rect.top - padY).coerceAtLeast(0f))
-                val holeSize = Size(
-                    (rect.width + padX * 2f).coerceAtLeast(32.dp.toPx()),
-                    (rect.height + padY * 2f).coerceAtLeast(28.dp.toPx())
+                val left = (spotLeft.value - padX).coerceAtLeast(0f)
+                val top = (spotTop.value - padY).coerceAtLeast(0f)
+                val width = (spotRight.value - spotLeft.value + padX * 2f).coerceAtLeast(32.dp.toPx())
+                val height = (spotBottom.value - spotTop.value + padY * 2f).coerceAtLeast(28.dp.toPx())
+                val cr = 18.dp.toPx()
+                scrimPath.addRoundRect(
+                    RoundRect(
+                        left = left,
+                        top = top,
+                        right = (left + width).coerceAtMost(size.width),
+                        bottom = (top + height).coerceAtMost(size.height),
+                        cornerRadius = CornerRadius(cr, cr)
+                    )
                 )
+                drawPath(path = scrimPath, color = scrimColor)
+
+                val pulse = if (reduceMotion) 0.85f else (0.68f + 0.30f * phaseState.value)
                 drawRoundRect(
-                    color = Color.Transparent,
-                    topLeft = holeTopLeft,
-                    size = holeSize,
-                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
-                    blendMode = BlendMode.Clear
-                )
-                drawRoundRect(
-                    color = primaryColor.copy(alpha = 0.85f),
-                    topLeft = holeTopLeft,
-                    size = holeSize,
-                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                    color = primaryColor.copy(alpha = pulse),
+                    topLeft = Offset(left, top),
+                    size = Size(width.coerceAtMost(size.width - left), height.coerceAtMost(size.height - top)),
+                    cornerRadius = CornerRadius(cr, cr),
                     style = Stroke(width = 2.dp.toPx())
                 )
+            } else {
+                drawPath(path = scrimPath, color = scrimColor)
             }
         }
 
@@ -194,7 +248,7 @@ fun OnboardingOverlay(
                     start = 16.dp,
                     end = 16.dp,
                     top = if (dockAtBottom) 0.dp else 54.dp,
-                    bottom = if (dockAtBottom) 24.dp else 0.dp
+                    bottom = if (dockAtBottom) 20.dp else 0.dp
                 ),
             shape = RoundedCornerShape(24.dp),
             color = cardSurface,
@@ -208,58 +262,76 @@ fun OnboardingOverlay(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StepMicroAnimation(
-                        step = step,
-                        reduceMotion = reduceMotion,
-                        accentColor = primaryColor,
-                        trackColor = colorScheme.surfaceVariant
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Шаг ${step.stepNumber} из ${OnboardingStep.entries.size}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = primaryColor,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = step.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
-                            color = colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Text(
-                    text = step.description,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = colorScheme.onSurfaceVariant
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (stepCompleted) {
-                        Color(0xFF1B8E4A).copy(alpha = if (isDark) 0.28f else 0.14f)
-                    } else {
-                        primaryColor.copy(alpha = 0.11f)
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(90)) togetherWith fadeOut(tween(70))
+                        } else {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(spring(dampingRatio = 0.90f, stiffness = 480f)) { (it * 0.14f * dir).toInt() }) togetherWith
+                                (fadeOut(tween(120)) +
+                                    slideOutHorizontally(tween(140)) { (-it * 0.10f * dir).toInt() })
+                        }
                     },
-                    border = BorderStroke(
-                        0.8.dp,
-                        if (stepCompleted) Color(0xFF28B463).copy(alpha = 0.6f) else primaryColor.copy(alpha = 0.25f)
-                    )
-                ) {
-                    Text(
-                        text = if (stepCompleted) "Отлично! Переходим дальше…" else step.hint,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        color = if (stepCompleted) Color(0xFF28B463) else primaryColor,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
+                    label = "onboarding_card_step"
+                ) { activeStep ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            StepMicroAnimation(
+                                step = activeStep,
+                                phaseProvider = { phaseState.value },
+                                accentColor = primaryColor,
+                                trackColor = colorScheme.surfaceVariant
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Шаг ${activeStep.stepNumber} из ${OnboardingStep.entries.size}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = primaryColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = activeStep.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
+                                    color = colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = activeStep.description,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = colorScheme.onSurfaceVariant
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (stepCompleted) {
+                                Color(0xFF1B8E4A).copy(alpha = if (isDark) 0.28f else 0.14f)
+                            } else {
+                                primaryColor.copy(alpha = 0.11f)
+                            },
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (stepCompleted) Color(0xFF28B463).copy(alpha = 0.6f) else primaryColor.copy(alpha = 0.25f)
+                            )
+                        ) {
+                            Text(
+                                text = if (stepCompleted) "Отлично! Переходим дальше…" else activeStep.hint,
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                color = if (stepCompleted) Color(0xFF28B463) else primaryColor,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -268,7 +340,7 @@ fun OnboardingOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     TextButton(onClick = onSkipAll) {
-                        Text("Пропустить всё", color = colorScheme.onSurfaceVariant)
+                        Text("Пропустить", color = colorScheme.onSurfaceVariant)
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -276,11 +348,16 @@ fun OnboardingOverlay(
                     ) {
                         OnboardingStep.entries.forEach { dotStep ->
                             val isCurrent = dotStep == step
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isCurrent) 18.dp else 6.dp,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                                label = "onboarding_dot_w"
+                            )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isCurrent) primaryColor else colorScheme.outline.copy(alpha = 0.35f),
                                 modifier = Modifier
-                                    .width(if (isCurrent) 16.dp else 6.dp)
+                                    .width(dotWidth)
                                     .height(6.dp)
                             ) {}
                         }
@@ -311,32 +388,18 @@ fun OnboardingOverlay(
 @Composable
 private fun StepMicroAnimation(
     step: OnboardingStep,
-    reduceMotion: Boolean,
+    phaseProvider: () -> Float,
     accentColor: Color,
     trackColor: Color
 ) {
-    val phase = if (reduceMotion) {
-        0.65f
-    } else {
-        val transition = rememberInfiniteTransition(label = "onboarding_micro_${step.name}")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1500, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "phase"
-        )
-        animated
-    }
-
+    val arrowPath = remember { Path() }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = trackColor.copy(alpha = 0.65f),
         modifier = Modifier.size(width = 52.dp, height = 38.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            val phase = phaseProvider()
             val w = size.width
             val h = size.height
             when (step) {
@@ -351,12 +414,11 @@ private fun StepMicroAnimation(
                     val topY = 4f
                     val botY = topY + (h - 10f) * phase
                     drawLine(accentColor.copy(alpha = 0.45f), Offset(cx, topY), Offset(cx, botY), strokeWidth = 3f, cap = StrokeCap.Round)
-                    val arrow = Path().apply {
-                        moveTo(cx - 5f, botY - 4f)
-                        lineTo(cx, botY + 2f)
-                        lineTo(cx + 5f, botY - 4f)
-                    }
-                    drawPath(arrow, color = accentColor, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    arrowPath.reset()
+                    arrowPath.moveTo(cx - 5f, botY - 4f)
+                    arrowPath.lineTo(cx, botY + 2f)
+                    arrowPath.lineTo(cx + 5f, botY - 4f)
+                    drawPath(arrowPath, color = accentColor, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 OnboardingStep.MODE_SLIDER -> {
                     drawRoundRect(

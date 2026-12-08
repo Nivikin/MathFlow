@@ -1,5 +1,10 @@
 package com.mathflow.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,22 +29,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,10 +75,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
-import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.components.LocalHapticsEnabled
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.CompiledGraphSpec
 import com.mathflow.app.engine.ExpressionNode
@@ -77,13 +86,24 @@ import com.mathflow.app.engine.ImplicitGridScratch
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.RegressionResult
-import kotlin.math.max
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LocalHapticsEnabled
+import com.mathflow.app.ui.components.LocalReduceMotion
+import com.mathflow.app.ui.theme.liquidGlassBorderBrush
+import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 private enum class GraphInteractionMode(val label: String) {
     PAN("Панорама"),
@@ -91,19 +111,78 @@ private enum class GraphInteractionMode(val label: String) {
     TABLE("Таблица")
 }
 
+private data class GraphCurveEntry(
+    val id: Int,
+    val expression: String,
+    val visible: Boolean = true
+)
+
+private data class GraphPreset(val label: String, val expression: String)
+
+private val GRAPH_PRESETS = listOf(
+    GraphPreset("a·sin(b·x)+c", "a*sin(b*x)+c"),
+    GraphPreset("x²−4; x+2", "x^2 - 4; x + 2"),
+    GraphPreset("r = a + cos(θ)", "r = a + cos(θ)"),
+    GraphPreset("Параметр.", "x = a*cos(t); y = b*sin(t)"),
+    GraphPreset("x² + y² = a²", "x^2 + y^2 = a^2")
+)
+
+private fun splitInitialCurves(source: String): List<GraphCurveEntry> {
+    val trimmed = source.trim()
+    if (trimmed.isEmpty()) return listOf(GraphCurveEntry(0, "a*sin(b*x) + c", true))
+    val hasEquals = '=' in trimmed
+    if (!hasEquals && ';' in trimmed) {
+        val parts = trimmed.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size >= 2) {
+            return parts.mapIndexed { idx, p -> GraphCurveEntry(idx, p, true) }
+        }
+    }
+    return listOf(GraphCurveEntry(0, trimmed, true))
+}
+
 @Composable
 fun GraphScreen(
     expression: String,
     angleMode: String,
     onClose: () -> Unit,
-    regressionPlot: RegressionResult? = null
+    regressionPlot: RegressionResult? = null,
+    decimalSeparator: Char = ','
 ) {
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
-    val spec = remember(expression, regressionPlot) {
+    val reduceMotion = LocalReduceMotion.current
+
+    var curveEntries by remember(expression, regressionPlot) {
+        mutableStateOf(splitInitialCurves(expression))
+    }
+    var nextCurveId by remember(expression, regressionPlot) {
+        mutableIntStateOf(curveEntries.size + 1)
+    }
+    var editorExpanded by remember(expression, regressionPlot) {
+        mutableStateOf(regressionPlot == null && expression.isBlank())
+    }
+
+    val activeExpression = remember(curveEntries, regressionPlot, expression) {
+        if (regressionPlot != null) {
+            expression
+        } else {
+            val visibleExprs = curveEntries.filter { it.visible && it.expression.isNotBlank() }.map { it.expression.trim() }
+            when {
+                visibleExprs.isEmpty() -> ""
+                visibleExprs.size == 1 -> visibleExprs.first()
+                visibleExprs.any { '=' in it } -> visibleExprs.first()
+                else -> visibleExprs.joinToString("; ")
+            }
+        }
+    }
+
+    val spec = remember(activeExpression, regressionPlot, decimalSeparator) {
         if (regressionPlot != null) {
             runCatching {
                 val parsed = ExpressionParser(regressionPlot.expressionForGraph).parse()
-                val r2 = MathDisplayFormatter.format(NumericExpressionEngine.formatApproximation(regressionPlot.rSquared, 4))
+                val r2 = MathDisplayFormatter.format(
+                    NumericExpressionEngine.formatApproximation(regressionPlot.rSquared, 4)
+                        .replace('.', decimalSeparator)
+                )
                 CompiledGraphSpec.RegressionPlot(
                     source = regressionPlot.expressionForGraph,
                     curve = parsed,
@@ -113,8 +192,86 @@ fun GraphScreen(
                 )
             }.getOrNull()
         } else {
-            GraphEngine.compile(expression)
+            GraphEngine.compile(activeExpression)
         }
+    }
+
+    // Desmos-style interactive parameter sliders (e.g. a, b, c, k)
+    val sliderParams = remember(spec) {
+        if (spec == null) emptyList() else GraphEngine.extractSliderParameters(spec)
+    }
+    val paramValues = remember { mutableStateMapOf<String, Double>() }
+    val animatingParams = remember { mutableStateMapOf<String, Boolean>() }
+    val paramDirections = remember { mutableStateMapOf<String, Double>() }
+
+    LaunchedEffect(sliderParams) {
+        sliderParams.forEach { name ->
+            if (name !in paramValues) {
+                paramValues[name] = if (name == "c" || name == "d") 0.0 else 1.0
+            }
+        }
+        val activeSet = sliderParams.toSet()
+        animatingParams.keys.toList().forEach { k ->
+            if (k !in activeSet) animatingParams.remove(k)
+        }
+    }
+
+    val anyAnimating = sliderParams.any { animatingParams[it] == true }
+    LaunchedEffect(anyAnimating, sliderParams, reduceMotion) {
+        if (!anyAnimating) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        while (true) {
+            if (reduceMotion) {
+                delay(180L)
+                sliderParams.forEach { p ->
+                    if (animatingParams[p] == true) {
+                        val dir = paramDirections[p] ?: 1.0
+                        val next = (paramValues[p] ?: 1.0) + dir * 0.25
+                        when {
+                            next >= 5.0 -> {
+                                paramValues[p] = 5.0
+                                paramDirections[p] = -1.0
+                            }
+                            next <= -5.0 -> {
+                                paramValues[p] = -5.0
+                                paramDirections[p] = 1.0
+                            }
+                            else -> paramValues[p] = (next * 20.0).roundToInt() / 20.0
+                        }
+                    }
+                }
+            } else {
+                withFrameNanos { frameNanos ->
+                    if (lastFrameNanos != 0L) {
+                        val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000.0).coerceIn(0.0, 0.05)
+                        sliderParams.forEach { p ->
+                            if (animatingParams[p] == true) {
+                                val dir = paramDirections[p] ?: 1.0
+                                val next = (paramValues[p] ?: 1.0) + dir * dtSec * 1.8
+                                when {
+                                    next >= 5.0 -> {
+                                        paramValues[p] = 5.0
+                                        paramDirections[p] = -1.0
+                                    }
+                                    next <= -5.0 -> {
+                                        paramValues[p] = -5.0
+                                        paramDirections[p] = 1.0
+                                    }
+                                    else -> paramValues[p] = next
+                                }
+                            }
+                        }
+                    }
+                    lastFrameNanos = frameNanos
+                }
+            }
+        }
+    }
+
+    val paramsSnapshot: Map<String, Double> = if (sliderParams.isEmpty()) {
+        emptyMap()
+    } else {
+        sliderParams.associateWith { paramValues[it] ?: 1.0 }
     }
 
     val initialViewport = remember(regressionPlot) {
@@ -143,13 +300,24 @@ fun GraphScreen(
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+    val multiPalette = remember(primaryColor, tertiaryColor, secondaryColor, errorColor) {
+        listOf(
+            primaryColor,
+            tertiaryColor,
+            secondaryColor,
+            errorColor,
+            Color(0xFF009688),
+            Color(0xFFE67E22)
+        )
+    }
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     val axisColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceColor = MaterialTheme.colorScheme.background
     val textMeasurer = rememberTextMeasurer()
     val implicitScratch = remember { ImplicitGridScratch(96) }
-    val implicitPath = remember { Path() }
+    val scratchPath = remember { Path() }
 
     val xMin = centerX - halfWidth
     val xMax = centerX + halfWidth
@@ -157,20 +325,40 @@ fun GraphScreen(
     val yMinApprox = centerY - halfWidth * aspectApprox
     val yMaxApprox = centerY + halfWidth * aspectApprox
 
-    val keyPoints = remember(spec, xMin, xMax, yMinApprox, yMaxApprox, angle) {
-        if (spec == null) emptyList()
-        else GraphEngine.findKeyPoints(spec, xMin, xMax, yMinApprox, yMaxApprox, angle)
+    // Avoid recalculating expensive root-finding at 60 FPS during active slider playback
+    val keyPoints = remember(spec, xMin, xMax, yMinApprox, yMaxApprox, angle, if (anyAnimating) null else paramsSnapshot, decimalSeparator) {
+        if (spec == null || anyAnimating) emptyList()
+        else GraphEngine.findKeyPoints(spec, xMin, xMax, yMinApprox, yMaxApprox, angle, paramsSnapshot, decimalSeparator)
     }
 
-    val titleText = remember(spec, expression) {
+    val titleText = remember(spec, activeExpression) {
         when (spec) {
             is CompiledGraphSpec.EquationComparison, is CompiledGraphSpec.ImplicitEquation ->
-                MathDisplayFormatter.format(expression).replace(Regex("\\s*=\\s*"), " = ")
+                MathDisplayFormatter.format(activeExpression).replace(Regex("\\s*=\\s*"), " = ")
             is CompiledGraphSpec.DerivativeComparison -> "f(x) и f'(x)"
             is CompiledGraphSpec.RegressionPlot -> MathDisplayFormatter.format(spec.equationLabel)
-            else -> "y = ${MathDisplayFormatter.format(expression)}"
+            is CompiledGraphSpec.MultiFunction -> "Графики (${spec.functions.size})"
+            is CompiledGraphSpec.PolarCurve -> MathDisplayFormatter.format(spec.source)
+            is CompiledGraphSpec.ParametricCurve -> "Параметрическая кривая"
+            is CompiledGraphSpec.SingleFunction -> {
+                val formatted = MathDisplayFormatter.format(activeExpression)
+                if (formatted.startsWith("y =", ignoreCase = true) || formatted.startsWith("y=", ignoreCase = true)) {
+                    formatted
+                } else {
+                    "y = $formatted"
+                }
+            }
+            else -> if (activeExpression.isBlank()) "Графики 2D" else MathDisplayFormatter.format(activeExpression)
         }
     }
+
+    val isDark = surfaceColor.red < 0.5f && surfaceColor.green < 0.5f
+    val isAmoled = surfaceColor == Color.Black
+    val glassColorScheme = MaterialTheme.colorScheme
+    val glassSurface = remember(glassColorScheme, isDark, isAmoled) {
+        liquidGlassSurfaceColor(glassColorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)
+    }
+    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = surfaceColor) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -204,15 +392,149 @@ fun GraphScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (regressionPlot == null) {
+                    Surface(
+                        onClick = { editorExpanded = !editorExpanded },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (editorExpanded) primaryColor else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (editorExpanded) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 4.dp)
+                    ) {
+                        Text(
+                            text = if (editorExpanded) "Готово" else "f(x) +",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 TextButton(
                     onClick = {
                         centerX = initialViewport.first
                         centerY = initialViewport.second
                         halfWidth = initialViewport.third
                         selectedPoint = null
-                    }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("Сброс вида")
+                    Text("Сброс", fontSize = 12.sp)
+                }
+            }
+
+            // Collapsible Desmos-style Multi-Curve Editor
+            AnimatedVisibility(
+                visible = editorExpanded && regressionPlot == null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = glassSurface,
+                    border = BorderStroke(1.dp, glassBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Quick preset chips
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GRAPH_PRESETS.forEach { preset ->
+                                Surface(
+                                    onClick = {
+                                        curveEntries = splitInitialCurves(preset.expression)
+                                        nextCurveId = curveEntries.size + 1
+                                        selectedPoint = null
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Curve expression rows
+                        curveEntries.forEachIndexed { idx, entry ->
+                            val dotColor = multiPalette[idx % multiPalette.size]
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (entry.visible) dotColor else dotColor.copy(alpha = 0.22f))
+                                        .clickable {
+                                            curveEntries = curveEntries.map {
+                                                if (it.id == entry.id) it.copy(visible = !it.visible) else it
+                                            }
+                                        }
+                                )
+                                OutlinedTextField(
+                                    value = entry.expression,
+                                    onValueChange = { updated ->
+                                        curveEntries = curveEntries.map {
+                                            if (it.id == entry.id) it.copy(expression = updated) else it
+                                        }
+                                        selectedPoint = null
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
+                                    placeholder = {
+                                        Text(
+                                            text = "sin(x), a*x^2+b, r=1+cos(θ)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                if (curveEntries.size > 1) {
+                                    IconButton(
+                                        onClick = {
+                                            curveEntries = curveEntries.filterNot { it.id == entry.id }
+                                            selectedPoint = null
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Text("✕", fontSize = 13.sp, color = labelColor)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (curveEntries.size < 6 && curveEntries.none { '=' in it.expression }) {
+                            TextButton(
+                                onClick = {
+                                    curveEntries = curveEntries + GraphCurveEntry(nextCurveId++, "", true)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("+ Добавить функцию", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -223,9 +545,14 @@ fun GraphScreen(
                 onSelect = { mode ->
                     interactionMode = mode
                     if (mode == GraphInteractionMode.TRACE && selectedPoint == null && spec != null) {
-                        val yCenter = GraphEngine.evalSpecY(spec, centerX, angle)
+                        val yCenter = GraphEngine.evalSpecY(spec, centerX, angle, paramsSnapshot)
                         if (yCenter.isFinite()) {
-                            selectedPoint = GraphKeyPoint(centerX, yCenter, GraphKeyPointKind.Y_INTERCEPT, GraphEngine.formatCoord(centerX, yCenter))
+                            selectedPoint = GraphKeyPoint(
+                                centerX,
+                                yCenter,
+                                GraphKeyPointKind.Y_INTERCEPT,
+                                GraphEngine.formatCoord(centerX, yCenter, decimalSeparator)
+                            )
                         }
                     }
                 },
@@ -235,14 +562,20 @@ fun GraphScreen(
                 fontSize = 11.5.sp
             )
 
-            // Legend for dual curves, implicit equations, or regression scatter plot
+            // Legend for all multi/special curve types
             if (spec is CompiledGraphSpec.EquationComparison ||
                 spec is CompiledGraphSpec.ImplicitEquation ||
                 spec is CompiledGraphSpec.DerivativeComparison ||
-                spec is CompiledGraphSpec.RegressionPlot
+                spec is CompiledGraphSpec.RegressionPlot ||
+                spec is CompiledGraphSpec.MultiFunction ||
+                spec is CompiledGraphSpec.PolarCurve ||
+                spec is CompiledGraphSpec.ParametricCurve
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -264,6 +597,17 @@ fun GraphScreen(
                         is CompiledGraphSpec.ImplicitEquation -> {
                             LegendDot(titleText, primaryColor)
                         }
+                        is CompiledGraphSpec.MultiFunction -> {
+                            spec.labels.forEachIndexed { index, label ->
+                                LegendDot(MathDisplayFormatter.format(label), multiPalette[index % multiPalette.size])
+                            }
+                        }
+                        is CompiledGraphSpec.PolarCurve -> {
+                            LegendDot("r(${spec.polarVariable})", primaryColor)
+                        }
+                        is CompiledGraphSpec.ParametricCurve -> {
+                            LegendDot("x(${spec.parameter}), y(${spec.parameter})", primaryColor)
+                        }
                         else -> {
                             LegendDot("f(x)", primaryColor)
                             LegendDot("g(x)", tertiaryColor)
@@ -283,20 +627,21 @@ fun GraphScreen(
             ) {
                 if (spec == null) {
                     Text(
-                        "Не удалось построить график",
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.error
+                        text = if (activeExpression.isBlank()) "Введите функцию в панели «f(x) +»" else "Не удалось построить график",
+                        modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                        color = if (activeExpression.isBlank()) labelColor else MaterialTheme.colorScheme.error
                     )
                 } else {
                     val latestKeyPoints by rememberUpdatedState(keyPoints)
                     val latestCenterX by rememberUpdatedState(centerX)
                     val latestHalfWidth by rememberUpdatedState(halfWidth)
+                    val latestParams by rememberUpdatedState(paramsSnapshot)
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
                                 if (interactionMode == GraphInteractionMode.TRACE) {
-                                    Modifier.pointerInput(spec, interactionMode, hapticsEnabled) {
+                                    Modifier.pointerInput(spec, interactionMode, hapticsEnabled, decimalSeparator) {
                                         val snapPx = 16.dp.toPx()
                                         var lastSnapLabel: String? = null
                                         awaitEachGesture {
@@ -308,7 +653,12 @@ fun GraphScreen(
                                                 val xRangeMax = latestCenterX + latestHalfWidth
                                                 val candidates = latestKeyPoints + if (spec is CompiledGraphSpec.RegressionPlot) {
                                                     spec.points.map { (px, py) ->
-                                                        GraphKeyPoint(px, py, GraphKeyPointKind.INTERSECTION, GraphEngine.formatCoord(px, py))
+                                                        GraphKeyPoint(
+                                                            px,
+                                                            py,
+                                                            GraphKeyPointKind.INTERSECTION,
+                                                            GraphEngine.formatCoord(px, py, decimalSeparator)
+                                                        )
                                                     }
                                                 } else emptyList()
                                                 val snapped = GraphEngine.findMagneticSnapPoint(
@@ -328,13 +678,13 @@ fun GraphScreen(
                                                 } else {
                                                     lastSnapLabel = null
                                                     val wx = xRangeMin + (pxX / w) * (xRangeMax - xRangeMin)
-                                                    val wy = GraphEngine.evalSpecY(spec, wx, angle)
+                                                    val wy = GraphEngine.evalSpecY(spec, wx, angle, latestParams)
                                                     if (wy.isFinite()) {
                                                         selectedPoint = GraphKeyPoint(
                                                             x = wx,
                                                             y = wy,
                                                             kind = GraphKeyPointKind.Y_INTERCEPT,
-                                                            label = GraphEngine.formatCoord(wx, wy)
+                                                            label = GraphEngine.formatCoord(wx, wy, decimalSeparator)
                                                         )
                                                     }
                                                 }
@@ -368,7 +718,7 @@ fun GraphScreen(
                                     }
                                 }
                             )
-                            .pointerInput(spec, keyPoints, centerX, centerY, halfWidth, interactionMode) {
+                            .pointerInput(spec, keyPoints, centerX, centerY, halfWidth, interactionMode, decimalSeparator) {
                                 if (interactionMode == GraphInteractionMode.TRACE) return@pointerInput
                                 detectTapGestures { tapOffset ->
                                     val w = size.width.toDouble().coerceAtLeast(1.0)
@@ -384,7 +734,12 @@ fun GraphScreen(
                                     val hitThreshold = 34.dp.toPx()
                                     val candidatePoints = keyPoints + if (spec is CompiledGraphSpec.RegressionPlot) {
                                         spec.points.map { (px, py) ->
-                                            GraphKeyPoint(px, py, GraphKeyPointKind.INTERSECTION, GraphEngine.formatCoord(px, py))
+                                            GraphKeyPoint(
+                                                px,
+                                                py,
+                                                GraphKeyPointKind.INTERSECTION,
+                                                GraphEngine.formatCoord(px, py, decimalSeparator)
+                                            )
                                         }
                                     } else emptyList()
                                     val nearest = candidatePoints
@@ -399,13 +754,13 @@ fun GraphScreen(
                                         null
                                     } else {
                                         val worldX = xRangeMin + (tapOffset.x / w) * (xRangeMax - xRangeMin)
-                                        val sampleY = GraphEngine.evalSpecY(spec, worldX, angle)
+                                        val sampleY = GraphEngine.evalSpecY(spec, worldX, angle, latestParams)
                                         if (sampleY.isFinite()) {
                                             GraphKeyPoint(
                                                 x = worldX,
                                                 y = sampleY,
                                                 kind = GraphKeyPointKind.Y_INTERCEPT,
-                                                label = GraphEngine.formatCoord(worldX, sampleY)
+                                                label = GraphEngine.formatCoord(worldX, sampleY, decimalSeparator)
                                             )
                                         } else null
                                     }
@@ -422,6 +777,7 @@ fun GraphScreen(
                         val vYMin = centerY - halfH
                         val vYMax = centerY + halfH
                         val step = niceGridStep((vXMax - vXMin) / 6.0)
+                        val curParams = paramsSnapshot
 
                         fun toScreenX(wx: Double): Float = ((wx - vXMin) / (vXMax - vXMin) * w).toFloat()
                         fun toScreenY(wy: Double): Float = (h - (wy - vYMin) / (vYMax - vYMin) * h).toFloat()
@@ -434,7 +790,7 @@ fun GraphScreen(
                             val sx = toScreenX(gx)
                             drawLine(gridColor, Offset(sx, 0f), Offset(sx, h.toFloat()), strokeWidth = 1.dp.toPx())
                             if (abs(gx) > step * 0.05) {
-                                val text = GraphEngine.formatAxisNumber(gx)
+                                val text = GraphEngine.formatAxisNumber(gx, decimalSeparator)
                                 val axisScreenY = toScreenY(0.0).coerceIn(4f, (h - 24.0).toFloat())
                                 drawText(
                                     textMeasurer = textMeasurer,
@@ -453,7 +809,7 @@ fun GraphScreen(
                             val sy = toScreenY(gy)
                             drawLine(gridColor, Offset(0f, sy), Offset(w.toFloat(), sy), strokeWidth = 1.dp.toPx())
                             if (abs(gy) > step * 0.05) {
-                                val text = GraphEngine.formatAxisNumber(gy)
+                                val text = GraphEngine.formatAxisNumber(gy, decimalSeparator)
                                 val axisScreenX = toScreenX(0.0).coerceIn(4f, (w - 36.0).toFloat())
                                 drawText(
                                     textMeasurer = textMeasurer,
@@ -475,34 +831,92 @@ fun GraphScreen(
                             drawLine(axisColor, Offset(yAxisX, 0f), Offset(yAxisX, h.toFloat()), strokeWidth = 1.5.dp.toPx())
                         }
 
-                        // Curves
+                        val curveStroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+                        // Curves (reusing preallocated scratchPath for 0 GC churn at 60-120 FPS)
                         fun drawCurve(body: ExpressionNode, color: Color) {
                             val samples = 240
-                            val path = Path()
+                            scratchPath.reset()
                             var hasPoint = false
                             var prevY = Double.NaN
                             for (i in 0..samples) {
                                 val wx = vXMin + (i.toDouble() / samples) * (vXMax - vXMin)
-                                val wy = GraphEngine.evalFast(body, wx, angle)
+                                val wy = GraphEngine.evalFast(body, wx, angle, curParams)
                                 val sy = toScreenY(wy)
                                 val sx = toScreenX(wx)
                                 if (!wy.isFinite() || (hasPoint && GraphEngine.shouldBreakCurve(prevY, wy, vYMin, vYMax))) {
                                     hasPoint = false
                                 } else {
                                     if (!hasPoint) {
-                                        path.moveTo(sx, sy)
+                                        scratchPath.moveTo(sx, sy)
                                         hasPoint = true
                                     } else {
-                                        path.lineTo(sx, sy)
+                                        scratchPath.lineTo(sx, sy)
                                     }
                                 }
                                 prevY = wy
                             }
-                            drawPath(
-                                path = path,
-                                color = color,
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                            )
+                            drawPath(path = scratchPath, color = color, style = curveStroke)
+                        }
+
+                        fun paramThetaMax(): Double = if (angle == AngleMode.DEG) 360.0 else 2.0 * PI
+
+                        fun drawPolarCurve(polar: CompiledGraphSpec.PolarCurve) {
+                            val samples = 720
+                            scratchPath.reset()
+                            var hasPoint = false
+                            for (i in 0..samples) {
+                                val th = paramThetaMax() * i / samples
+                                val r = GraphEngine.evalWithParameter(polar.rExpression, th, polar.polarVariable, angle, curParams)
+                                if (!r.isFinite()) {
+                                    hasPoint = false
+                                    continue
+                                }
+                                val thRad = if (angle == AngleMode.DEG) th * PI / 180.0 else th
+                                val wx = r * cos(thRad)
+                                val wy = r * sin(thRad)
+                                val sx = toScreenX(wx)
+                                val sy = toScreenY(wy)
+                                if (sx < -2 * w || sx > 3 * w || sy < -2 * h || sy > 3 * h) {
+                                    hasPoint = false
+                                } else {
+                                    if (!hasPoint) {
+                                        scratchPath.moveTo(sx, sy)
+                                        hasPoint = true
+                                    } else {
+                                        scratchPath.lineTo(sx, sy)
+                                    }
+                                }
+                            }
+                            drawPath(path = scratchPath, color = primaryColor, style = curveStroke)
+                        }
+
+                        fun drawParametricCurve(paramSpec: CompiledGraphSpec.ParametricCurve) {
+                            val samples = 600
+                            scratchPath.reset()
+                            var hasPoint = false
+                            for (i in 0..samples) {
+                                val t = paramThetaMax() * i / samples
+                                val wx = GraphEngine.evalWithParameter(paramSpec.xExpression, t, paramSpec.parameter, angle, curParams)
+                                val wy = GraphEngine.evalWithParameter(paramSpec.yExpression, t, paramSpec.parameter, angle, curParams)
+                                if (!wx.isFinite() || !wy.isFinite()) {
+                                    hasPoint = false
+                                    continue
+                                }
+                                val sx = toScreenX(wx)
+                                val sy = toScreenY(wy)
+                                if (sx < -2 * w || sx > 3 * w || sy < -2 * h || sy > 3 * h) {
+                                    hasPoint = false
+                                } else {
+                                    if (!hasPoint) {
+                                        scratchPath.moveTo(sx, sy)
+                                        hasPoint = true
+                                    } else {
+                                        scratchPath.lineTo(sx, sy)
+                                    }
+                                }
+                            }
+                            drawPath(path = scratchPath, color = primaryColor, style = curveStroke)
                         }
 
                         when (spec) {
@@ -520,20 +934,17 @@ fun GraphScreen(
                                     yMin = vYMin,
                                     yMax = vYMax,
                                     angleMode = angle,
-                                    scratch = implicitScratch
+                                    scratch = implicitScratch,
+                                    params = curParams
                                 )
-                                implicitPath.reset()
+                                scratchPath.reset()
                                 val segs = implicitScratch.segments
                                 for (i in 0 until segCount) {
                                     val b = i * 4
-                                    implicitPath.moveTo(toScreenX(segs[b]), toScreenY(segs[b + 1]))
-                                    implicitPath.lineTo(toScreenX(segs[b + 2]), toScreenY(segs[b + 3]))
+                                    scratchPath.moveTo(toScreenX(segs[b]), toScreenY(segs[b + 1]))
+                                    scratchPath.lineTo(toScreenX(segs[b + 2]), toScreenY(segs[b + 3]))
                                 }
-                                drawPath(
-                                    path = implicitPath,
-                                    color = primaryColor,
-                                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                )
+                                drawPath(path = scratchPath, color = primaryColor, style = curveStroke)
                             }
                             is CompiledGraphSpec.DerivativeComparison -> {
                                 drawCurve(spec.original, primaryColor)
@@ -550,6 +961,13 @@ fun GraphScreen(
                                     }
                                 }
                             }
+                            is CompiledGraphSpec.MultiFunction -> {
+                                spec.functions.forEachIndexed { index, body ->
+                                    drawCurve(body, multiPalette[index % multiPalette.size])
+                                }
+                            }
+                            is CompiledGraphSpec.PolarCurve -> drawPolarCurve(spec)
+                            is CompiledGraphSpec.ParametricCurve -> drawParametricCurve(spec)
                         }
 
                         // Key points markers
@@ -622,17 +1040,77 @@ fun GraphScreen(
                 }
             }
 
-            if (interactionMode == GraphInteractionMode.TABLE && spec != null) {
-                val isDark = surfaceColor.red < 0.5f && surfaceColor.green < 0.5f
-                val isAmoled = surfaceColor == Color.Black
-                val tableColorScheme = MaterialTheme.colorScheme
-                val tableSurface = remember(tableColorScheme, isDark, isAmoled) {
-                    liquidGlassSurfaceColor(tableColorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)
+            // Desmos-style Interactive Parameter Sliders
+            if (sliderParams.isNotEmpty() && interactionMode != GraphInteractionMode.TABLE) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = glassSurface,
+                    border = BorderStroke(1.dp, glassBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        sliderParams.forEach { paramName ->
+                            val curVal = paramValues[paramName] ?: 1.0
+                            val isPlaying = animatingParams[paramName] == true
+                            val formattedVal = String.format(Locale.ROOT, "%.1f", curVal)
+                                .replace('.', decimalSeparator)
+                                .replace('-', '−')
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(34.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    onClick = { animatingParams[paramName] = !isPlaying },
+                                    shape = CircleShape,
+                                    color = if (isPlaying) primaryColor else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                                            contentDescription = if (isPlaying) "Пауза" else "Анимировать параметр",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "$paramName = $formattedVal",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.width(66.dp),
+                                    maxLines = 1
+                                )
+                                Slider(
+                                    value = curVal.toFloat().coerceIn(-10f, 10f),
+                                    onValueChange = { next ->
+                                        animatingParams[paramName] = false
+                                        paramValues[paramName] = (next * 10f).roundToInt() / 10.0
+                                    },
+                                    valueRange = -10f..10f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
                 }
-                val tableBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+            }
+
+            if (interactionMode == GraphInteractionMode.TABLE && spec != null) {
                 val stepOptions = remember { listOf(0.5, 1.0, 2.0) }
-                val rows = remember(spec, centerX, tableStep, angle) {
-                    GraphEngine.buildValueTable(spec, centerX, tableStep, halfCount = 12, angleMode = angle)
+                val rows = remember(spec, centerX, tableStep, angle, paramsSnapshot) {
+                    GraphEngine.buildValueTable(spec, centerX, tableStep, halfCount = 12, angleMode = angle, params = paramsSnapshot)
                 }
                 Surface(
                     modifier = Modifier
@@ -640,8 +1118,8 @@ fun GraphScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(20.dp),
-                    color = tableSurface,
-                    border = BorderStroke(1.dp, tableBorder)
+                    color = glassSurface,
+                    border = BorderStroke(1.dp, glassBorder)
                 ) {
                     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Row(
@@ -660,7 +1138,7 @@ fun GraphScreen(
                                 selected = tableStep,
                                 label = { s ->
                                     when (s) {
-                                        0.5 -> "0,5"
+                                        0.5 -> "0${decimalSeparator}5"
                                         2.0 -> "2"
                                         else -> "1"
                                     }
@@ -685,8 +1163,8 @@ fun GraphScreen(
                             contentPadding = PaddingValues(vertical = 2.dp)
                         ) {
                             itemsIndexed(rows) { _, (rx, ry) ->
-                                val xStr = GraphEngine.formatAxisNumber(rx)
-                                val yStr = if (ry.isFinite()) GraphEngine.formatAxisNumber(ry) else "—"
+                                val xStr = GraphEngine.formatAxisNumber(rx, decimalSeparator)
+                                val yStr = if (ry.isFinite()) GraphEngine.formatAxisNumber(ry, decimalSeparator) else "—"
                                 val isRowSelected = selectedPoint != null && abs(selectedPoint!!.x - rx) < 1e-6
                                 Row(
                                     modifier = Modifier
@@ -696,7 +1174,12 @@ fun GraphScreen(
                                             if (isRowSelected) primaryColor.copy(alpha = 0.14f) else Color.Transparent
                                         )
                                         .clickable(enabled = ry.isFinite()) {
-                                            selectedPoint = GraphKeyPoint(rx, ry, GraphKeyPointKind.Y_INTERCEPT, GraphEngine.formatCoord(rx, ry))
+                                            selectedPoint = GraphKeyPoint(
+                                                rx,
+                                                ry,
+                                                GraphKeyPointKind.Y_INTERCEPT,
+                                                GraphEngine.formatCoord(rx, ry, decimalSeparator)
+                                            )
                                             centerX = rx
                                             centerY = ry
                                         }

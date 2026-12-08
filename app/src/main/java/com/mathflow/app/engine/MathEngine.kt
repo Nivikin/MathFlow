@@ -57,7 +57,11 @@ enum class EngineCapability {
     STATISTICS
 }
 
-data class SolutionStep(val title: String, val formula: String)
+data class SolutionStep(
+    val title: String,
+    val formula: String,
+    val explanation: String? = null
+)
 
 sealed interface MathResult {
     data class ExactScalar(
@@ -73,7 +77,11 @@ sealed interface MathResult {
         val isExactDecimal: Boolean = false,
         val steps: List<SolutionStep> = emptyList()
     ) : MathResult
-    data class Expression(val canonical: String, val display: String) : MathResult
+    data class Expression(
+        val canonical: String,
+        val display: String,
+        val steps: List<SolutionStep> = emptyList()
+    ) : MathResult
     data class Solutions(val variable: String?, val values: List<String>, val conditions: List<String> = emptyList()) : MathResult
     data class Equation(
         val summary: String,
@@ -150,7 +158,7 @@ fun MathResult.solutionSteps(): List<SolutionStep> = when (this) {
     is MathResult.CalculusResult -> steps
     is MathResult.ComplexResult -> steps
     is MathResult.Matrix -> steps
-    is MathResult.Expression,
+    is MathResult.Expression -> steps
     is MathResult.Solutions,
     is MathResult.Vector,
     is MathResult.Undefined,

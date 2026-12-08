@@ -374,6 +374,21 @@ object ExactTrigMath {
         )
     }
 
+    fun evaluateNodeExactOrNull(
+        node: ExpressionNode,
+        angleMode: AngleMode = AngleMode.RAD,
+        ans: ExactRadicalSum? = null,
+        budget: CalculationBudget = CalculationBudget()
+    ): ExactRadicalSum? = runCatching { evalExactOrNull(node, angleMode, ans, budget) }.getOrNull()
+
+    fun inverseStepOrNull(baseFunction: String, argument: ExactRadicalSum): Int? = when (baseFunction) {
+        "sin" -> asinLookup[argument]
+        "cos" -> acosLookup[argument]
+        "tan" -> atanLookup[argument]
+        "cot" -> acotLookup[argument]
+        else -> null
+    }
+
     fun parseDisplayValueOrNull(raw: String): ExactRadicalSum? {
         val clean = raw.trim()
             .removePrefix("≈")

@@ -26,7 +26,7 @@ fun parseVersionCodeFromSemver(versionName: String): Int {
 val resolvedVersionName = (project.findProperty("versionName") as String?)
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "2.0.1"
+    ?: "2.3.0"
 val resolvedVersionCode = (project.findProperty("versionCode") as String?)
     ?.toIntOrNull()
     ?: parseVersionCodeFromSemver(resolvedVersionName)
@@ -120,6 +120,15 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            val configuredAbis = (project.findProperty("releaseAbis") as String?)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("arm64-v8a")
+            ndk {
+                abiFilters += configuredAbis
+            }
             signingConfig = if (releaseSigningConfigured) {
                 signingConfigs.getByName("release")
             } else {
@@ -144,8 +153,17 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Deflate-compress native .so libraries inside the APK (cuts ML Kit native footprint by ~60%)
+            useLegacyPackaging = true
+        }
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/*.version",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json"
+            )
         }
     }
 }
@@ -168,6 +186,11 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)

@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -111,14 +113,14 @@ class LiquidPagerNavigator(
         onBeforeNavigate(clamped)
         val myGen = ++generation
         activeJob?.cancel()
-        activeJob = scope.launch {
+        activeJob = scope.launch(FullMotionDurationScale) {
             if (reduceMotion) {
                 pagerState.scrollToPage(clamped)
             } else {
                 try {
                     pagerState.animateScrollToPage(
                         page = clamped,
-                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 440f)
                     )
                 } finally {
                     if (generation == myGen && abs(pagerState.currentPageOffsetFraction) > 0.001f) {
@@ -143,7 +145,7 @@ class LiquidPagerNavigator(
         val myGen = ++generation
         activeJob?.cancel()
         val session = DragSession(startTab = startTab.coerceIn(0, maxIdx))
-        activeJob = scope.launch {
+        activeJob = scope.launch(FullMotionDurationScale) {
             var lastKnownTab = session.startTab
             try {
                 pagerState.scroll(MutatePriority.UserInput) {
@@ -230,8 +232,7 @@ fun LiquidGlassNavBar(
     val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val reduceMotion = remember(context) { isSystemReduceMotionEnabled(context) }
+    val reduceMotion = LocalReduceMotion.current
     navigator.reduceMotion = reduceMotion
 
     val surfaceColor = remember(colorScheme, isDark, isAmoled) {

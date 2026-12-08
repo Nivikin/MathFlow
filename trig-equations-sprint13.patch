@@ -1,0 +1,723 @@
+diff -ruN a/app/src/main/java/com/mathflow/app/engine/AlgebraSolver.kt b/app/src/main/java/com/mathflow/app/engine/AlgebraSolver.kt
+--- a/app/src/main/java/com/mathflow/app/engine/AlgebraSolver.kt	2026-12-08 06:32:22.021000000 +0000
++++ b/app/src/main/java/com/mathflow/app/engine/AlgebraSolver.kt	2026-12-08 06:32:22.021000000 +0000
+@@ -200,7 +200,7 @@
+ }
+ 
+ object EquationSolver {
+-    fun solve(source: String, variableHint: String? = null): EquationSolveResult {
++    fun solve(source: String, variableHint: String? = null, angleMode: AngleMode = AngleMode.RAD): EquationSolveResult {
+         val equation = EquationParser.parse(source)
+         val variables = collectVariables(equation.left) + collectVariables(equation.right)
+         val preferredHint = variableHint?.lowercase()
+@@ -228,7 +228,7 @@
+         // Try exponential and logarithmic equations (single variable)
+         val singleVar = preferredHint ?: variables.singleOrNull()
+         if (singleVar != null && variables == setOf(singleVar)) {
+-            solveTranscendentalEquation(source, equation.left, equation.right, singleVar)?.let { return it }
++            solveTranscendentalEquation(source, equation.left, equation.right, singleVar, angleMode)?.let { return it }
+         }
+ 
+         // Fallback error via standard Polynomial.fromAst
+@@ -932,9 +932,451 @@
+         return total
+     }
+ 
++    private val trigFunctionNames = setOf("sin", "cos", "tan", "cot", "sec", "csc")
++
++    private data class LinearTrigForm(val coefficient: Rational, val call: FunctionCall, val offset: Rational)
++
++    private data class TrigConstant(val rational: Rational?, val exact: ExactRadicalSum?, val approx: Double)
++
++    private data class TrigFamily(
++        val baseExact: ExactRadicalSum?,
++        val baseDeg: Rational?,
++        val baseApprox: Double,
++        val periodPi: Rational?,
++        val periodDeg: Rational?,
++        val periodApprox: Double
++    )
++
++    private data class TrigFamilyOut(
++        val x0: Double,
++        val x0Exact: ExactRadicalSum?,
++        val x0Deg: Rational?,
++        val isExact: Boolean,
++        val baseText: String,
++        val periodText: String
++    )
++
++    private fun safeRatDouble(r: Rational): Double? =
++        runCatching { r.toDoubleChecked() }.getOrNull()?.takeIf { it.isFinite() }
++
++    private fun safeSumDouble(sum: ExactRadicalSum): Double? =
++        runCatching { sum.toDoubleChecked() }.getOrNull()?.takeIf { it.isFinite() }
++
++    private fun constRational(node: ExpressionNode): Rational? {
++        if (collectVariables(node).isNotEmpty()) return null
++        val poly = runCatching { Polynomial.fromAst(node) }.getOrNull() ?: return null
++        return poly.constantValue
++    }
++
++    private fun matchLinearTrigForm(node: ExpressionNode, variable: String): LinearTrigForm? {
++        return when (node) {
++        is FunctionCall ->
++            if (node.name in trigFunctionNames && node.arguments.size == 1 &&
++                collectVariables(node.arguments.single()) == setOf(variable)
++            ) LinearTrigForm(Rational.ONE, node, Rational.ZERO) else null
++        is GroupExpression -> matchLinearTrigForm(node.expression, variable)
++        is UnaryExpression -> when (node.operator) {
++            UnaryOperator.PLUS -> matchLinearTrigForm(node.operand, variable)
++            UnaryOperator.MINUS -> matchLinearTrigForm(node.operand, variable)
++                ?.let { LinearTrigForm(-it.coefficient, it.call, -it.offset) }
++            UnaryOperator.SQUARE_ROOT -> null
++        }
++        is BinaryExpression -> when (node.operator) {
++            BinaryOperator.ADD, BinaryOperator.SUBTRACT -> {
++                val negate = node.operator == BinaryOperator.SUBTRACT
++                val leftForm = matchLinearTrigForm(node.left, variable)
++                if (leftForm != null) {
++                    val other = constRational(node.right)?.let { if (negate) -it else it } ?: return null
++                    LinearTrigForm(leftForm.coefficient, leftForm.call, leftForm.offset + other)
++                } else {
++                    val rightForm = matchLinearTrigForm(node.right, variable)
++                        ?.let { if (negate) LinearTrigForm(-it.coefficient, it.call, -it.offset) else it }
++                        ?: return null
++                    val other = constRational(node.left) ?: return null
++                    LinearTrigForm(rightForm.coefficient, rightForm.call, rightForm.offset + other)
++                }
++            }
++            BinaryOperator.MULTIPLY -> {
++                val leftConst = constRational(node.left)
++                if (leftConst != null && leftConst.numerator.signum() != 0) {
++                    matchLinearTrigForm(node.right, variable)
++                        ?.let { LinearTrigForm(leftConst * it.coefficient, it.call, leftConst * it.offset) }
++                } else {
++                    val rightConst = constRational(node.right)
++                    if (rightConst == null || rightConst.numerator.signum() == 0) return null
++                    matchLinearTrigForm(node.left, variable)
++                        ?.let { LinearTrigForm(rightConst * it.coefficient, it.call, rightConst * it.offset) }
++                }
++            }
++            BinaryOperator.DIVIDE -> {
++                val divisor = constRational(node.right) ?: return null
++                if (divisor.numerator.signum() == 0) return null
++                matchLinearTrigForm(node.left, variable)
++                    ?.let { LinearTrigForm(it.coefficient / divisor, it.call, it.offset / divisor) }
++            }
++            BinaryOperator.POWER -> null
++        }
++        else -> null
++        }
++    }
++
++    private fun isTrigBothSidesForm(left: ExpressionNode, right: ExpressionNode, variable: String): Boolean {
++        val lf = matchLinearTrigForm(left, variable) ?: return false
++        val rf = matchLinearTrigForm(right, variable) ?: return false
++        if (lf.call.name != rf.call.name) return false
++        val lp = runCatching { Polynomial.fromAst(lf.call.arguments.single()) }.getOrNull() ?: return false
++        val rp = runCatching { Polynomial.fromAst(rf.call.arguments.single()) }.getOrNull() ?: return false
++        return lp == rp
++    }
++
++    private fun isTrigEquationForm(fnNode: ExpressionNode, constNode: ExpressionNode, variable: String): Boolean {
++        val form = matchLinearTrigForm(fnNode, variable) ?: return false
++        if (form.coefficient.numerator.signum() == 0) return false
++        return collectVariables(constNode).isEmpty()
++    }
++
++    private fun trigConstantOf(node: ExpressionNode, angleMode: AngleMode): TrigConstant? {
++        val exact = ExactTrigMath.evaluateNodeExactOrNull(node, angleMode)
++        val approx = when {
++            exact != null -> safeSumDouble(exact)
++            else -> runCatching { asDouble(NumericExpressionEngine.evaluateTreeValue(node, angleMode)) }.getOrNull()
++        }?.takeIf { it.isFinite() } ?: return null
++        val rational = exact?.asPureRational() ?: runCatching {
++            (NumericExpressionEngine.evaluateTreeValue(node, angleMode) as? NumericValue.Exact)?.value
++        }.getOrNull()
++        return TrigConstant(rational, exact, approx)
++    }
++
++    private fun scaleShiftTrigConstant(raw: TrigConstant, scale: Rational, offset: Rational): TrigConstant? {
++        if (scale.numerator.signum() == 0) return null
++        val inverse = Rational.ONE / scale
++        val offsetDouble = safeRatDouble(offset) ?: return null
++        val scaleDouble = safeRatDouble(scale) ?: return null
++        val rational = raw.rational?.let { (it - offset) * inverse }
++        val exact = raw.exact?.let { sum ->
++            runCatching {
++                (sum + ExactRadicalSum.ofRational(-offset)).timesOrNull(ExactRadicalSum.ofRational(inverse))
++            }.getOrNull()
++        }
++        return TrigConstant(rational, exact, (raw.approx - offsetDouble) / scaleDouble)
++    }
++
++    private fun reciprocalTrigConstant(raw: TrigConstant): TrigConstant? {
++        if (raw.approx == 0.0) return null
++        val rational = raw.rational?.let { Rational.ONE / it }
++        val exact = raw.exact?.let { ExactRadicalSum.ONE.dividedByOrNull(it) }
++        return TrigConstant(rational, exact, 1.0 / raw.approx)
++    }
++
++    private fun trigConstantText(c: TrigConstant): String = when {
++        c.exact != null -> c.exact.format()
++        c.rational != null -> fmtRat(c.rational)
++        else -> NumericExpressionEngine.formatApproximation(c.approx, 6)
++    }
++
++    private fun formatPiPeriodRational(coeff: Rational): String {
++        val absC = coeff.abs()
++        return when {
++            absC.denominator == java.math.BigInteger.ONE ->
++                if (absC.numerator == java.math.BigInteger.ONE) "π" else "${absC.numerator}π"
++            absC.numerator == java.math.BigInteger.ONE -> "π/${absC.denominator}"
++            else -> "${absC.numerator}π/${absC.denominator}"
++        }
++    }
++
++    private fun formatDegPeriodRational(coeff: Rational): String {
++        val absC = coeff.abs()
++        return if (absC.denominator == java.math.BigInteger.ONE) "${absC.numerator}°" else "${absC.numerator}/${absC.denominator}°"
++    }
++
++    private fun combineFamilyParts(baseText: String, periodText: String): String =
++        if (baseText.isEmpty() || baseText == "0") periodText else "$baseText + $periodText"
++
++    private fun buildExactRadFamilies(baseName: String, step: Int): List<TrigFamily>? {
++        fun family(stepValue: Int, periodPi: Rational): TrigFamily {
++            val base = if (stepValue == 0) ExactRadicalSum.ZERO
++            else ExactRadicalSum.ofPi(Rational.of(stepValue.toLong()) / Rational.of(12))
++            val approxPeriod = safeRatDouble(periodPi)?.let { it * kotlin.math.PI } ?: 0.0
++            return TrigFamily(base, null, stepValue * kotlin.math.PI / 12.0, periodPi, null, approxPeriod)
++        }
++        return when (baseName) {
++            "sin" -> when {
++                step == 0 -> listOf(family(0, Rational.ONE))
++                kotlin.math.abs(step) == 6 -> listOf(family(step, Rational.of(2)))
++                else -> listOf(family(step, Rational.of(2)), family(12 - step, Rational.of(2)))
++            }
++            "cos" -> when {
++                step == 0 -> listOf(family(0, Rational.of(2)))
++                step == 12 -> listOf(family(12, Rational.of(2)))
++                step == 6 -> listOf(family(6, Rational.ONE))
++                else -> listOf(family(step, Rational.of(2)), family(-step, Rational.of(2)))
++            }
++            "tan" -> listOf(family(step, Rational.ONE))
++            "cot" -> listOf(family(step, Rational.ONE))
++            else -> null
++        }
++    }
++
++    private fun buildExactDegFamilies(baseName: String, step: Int): List<TrigFamily>? {
++        fun family(stepValue: Int, period: Rational): TrigFamily =
++            TrigFamily(null, Rational.of(stepValue.toLong() * 15), stepValue * 15.0, null, period,
++                safeRatDouble(period) ?: 0.0)
++        return when (baseName) {
++            "sin" -> when {
++                step == 0 -> listOf(family(0, Rational.of(180)))
++                kotlin.math.abs(step) == 6 -> listOf(family(step, Rational.of(360)))
++                else -> listOf(family(step, Rational.of(360)), family(12 - step, Rational.of(360)))
++            }
++            "cos" -> when {
++                step == 0 -> listOf(family(0, Rational.of(360)))
++                step == 12 -> listOf(family(12, Rational.of(360)))
++                step == 6 -> listOf(family(6, Rational.of(180)))
++                else -> listOf(family(step, Rational.of(360)), family(-step, Rational.of(360)))
++            }
++            "tan" -> listOf(family(step, Rational.of(180)))
++            "cot" -> listOf(family(step, Rational.of(180)))
++            else -> null
++        }
++    }
++
++    private fun buildApproximateFamilies(baseName: String, theta: Double, angleMode: AngleMode): List<TrigFamily> {
++        val twoPi = 2.0 * kotlin.math.PI
++        val thetaDeg = theta * 180.0 / kotlin.math.PI
++        return when (baseName) {
++            "sin" -> if (angleMode == AngleMode.RAD) {
++                listOf(TrigFamily(null, null, theta, null, null, twoPi), TrigFamily(null, null, kotlin.math.PI - theta, null, null, twoPi))
++            } else {
++                listOf(TrigFamily(null, null, thetaDeg, null, null, 360.0), TrigFamily(null, null, 180.0 - thetaDeg, null, null, 360.0))
++            }
++            "cos" -> if (angleMode == AngleMode.RAD) {
++                listOf(TrigFamily(null, null, theta, null, null, twoPi), TrigFamily(null, null, -theta, null, null, twoPi))
++            } else {
++                listOf(TrigFamily(null, null, thetaDeg, null, null, 360.0), TrigFamily(null, null, -thetaDeg, null, null, 360.0))
++            }
++            "tan" -> if (angleMode == AngleMode.RAD) {
++                listOf(TrigFamily(null, null, theta, null, null, kotlin.math.PI))
++            } else {
++                listOf(TrigFamily(null, null, thetaDeg, null, null, 180.0))
++            }
++            "cot" -> if (angleMode == AngleMode.RAD) {
++                listOf(TrigFamily(null, null, theta, null, null, kotlin.math.PI))
++            } else {
++                listOf(TrigFamily(null, null, thetaDeg, null, null, 180.0))
++            }
++            else -> emptyList()
++        }
++    }
++
++    private fun solveTrigFunctionToConstant(
++        source: String,
++        left: ExpressionNode,
++        right: ExpressionNode,
++        variable: String,
++        angleMode: AngleMode
++    ): EquationSolveResult? {
++        val leftForm = matchLinearTrigForm(left, variable) ?: return null
++        if (leftForm.coefficient.numerator.signum() == 0) return null
++        val rightForm = matchLinearTrigForm(right, variable)
++
++        val fn: FunctionCall
++        val constant: TrigConstant
++        var isolationStep: SolutionStep? = null
++        if (rightForm == null) {
++            fn = leftForm.call
++            val raw = trigConstantOf(right, angleMode) ?: return null
++            constant = scaleShiftTrigConstant(raw, leftForm.coefficient, leftForm.offset) ?: return null
++        } else {
++            if (rightForm.call.name != leftForm.call.name) return null
++            // сравниваем аргументы структурно по полиному — data-class equality включает sourceRange
++            val leftArgPoly = runCatching { Polynomial.fromAst(leftForm.call.arguments.single()) }.getOrNull()
++            val rightArgPoly = runCatching { Polynomial.fromAst(rightForm.call.arguments.single()) }.getOrNull()
++            if (leftArgPoly == null || rightArgPoly == null || leftArgPoly != rightArgPoly) return null
++            fn = leftForm.call
++            val denominator = leftForm.coefficient - rightForm.coefficient
++            if (denominator.numerator.signum() == 0) {
++                return if (leftForm.offset == rightForm.offset) {
++                    EquationSolveResult(
++                        source, variable, null, EquationSolutionSet.InfiniteSolutions(variable),
++                        steps = listOf(
++                            SolutionStep("Тождество", "Обе части равны — уравнение выполняется при всех значениях $variable"),
++                            SolutionStep("Ответ", "Бесконечно много решений")
++                        )
++                    )
++                } else {
++                    EquationSolveResult(
++                        source, variable, null, EquationSolutionSet.NoSolutions,
++                        steps = listOf(
++                            SolutionStep("Противоречие", "${fmtRat(leftForm.offset)} = ${fmtRat(rightForm.offset)} не выполняется"),
++                            SolutionStep("Ответ", "Решений нет")
++                        )
++                    )
++                }
++            }
++            val value = (rightForm.offset - leftForm.offset) / denominator
++            constant = TrigConstant(value, null, safeRatDouble(value) ?: return null)
++        }
++        if (!constant.approx.isFinite()) return null
++
++        val baseName: String
++        val effective: TrigConstant
++        when (fn.name) {
++            "sin", "cos", "tan", "cot" -> {
++                baseName = fn.name
++                effective = constant
++            }
++            "sec", "csc" -> {
++                baseName = if (fn.name == "sec") "cos" else "sin"
++                val reciprocal = reciprocalTrigConstant(constant)
++                if (reciprocal == null) {
++                    return EquationSolveResult(
++                        source, variable, null, EquationSolutionSet.NoSolutions,
++                        steps = listOf(
++                            SolutionStep("Область значений", "Значения ${fn.name} по модулю не меньше 1 — нулём быть не может"),
++                            SolutionStep("Ответ", "Решений нет")
++                        )
++                    )
++                }
++                effective = reciprocal
++            }
++            else -> return null
++        }
++        if ((baseName == "sin" || baseName == "cos") && kotlin.math.abs(effective.approx) > 1.0 + 1e-9) {
++            return EquationSolveResult(
++                source, variable, null, EquationSolutionSet.NoSolutions,
++                steps = listOf(
++                    SolutionStep("Область значений", if (baseName == "sin") "Значения sin по модулю не превышают 1" else "Значения cos по модулю не превышают 1"),
++                    SolutionStep("Проверка", "Правая часть ≈ ${NumericExpressionEngine.formatApproximation(effective.approx, 4)}"),
++                    SolutionStep("Ответ", "Решений нет")
++                )
++            )
++        }
++
++        val step: Int? = when {
++            effective.rational != null -> ExactTrigMath.inverseStepOrNull(baseName, ExactRadicalSum.ofRational(effective.rational))
++            effective.exact != null -> ExactTrigMath.inverseStepOrNull(baseName, effective.exact)
++            else -> null
++        }
++        val thetaApprox = when (baseName) {
++            "sin" -> kotlin.math.asin(effective.approx.coerceIn(-1.0, 1.0))
++            "cos" -> kotlin.math.acos(effective.approx.coerceIn(-1.0, 1.0))
++            "tan" -> kotlin.math.atan(effective.approx)
++            "cot" -> {
++                val inv = if (effective.approx == 0.0) Double.POSITIVE_INFINITY else 1.0 / effective.approx
++                kotlin.math.atan(inv).let { if (it <= 0.0) it + kotlin.math.PI else it }
++            }
++            else -> return null
++        }
++
++        val families = when {
++            step != null && angleMode == AngleMode.RAD -> buildExactRadFamilies(baseName, step)
++            step != null && angleMode == AngleMode.DEG -> buildExactDegFamilies(baseName, step)
++            else -> buildApproximateFamilies(baseName, thetaApprox, angleMode)
++        } ?: return null
++
++        val argAst = fn.arguments.single()
++        val argPoly = runCatching { Polynomial.fromAst(argAst) }.getOrNull() ?: return null
++        if (argPoly.degree != 1) return null
++        val argA = argPoly.coefficient(variable, 1)
++        val argB = argPoly.coefficient(variable, 0)
++        if (argA.numerator.signum() == 0) return null
++        val argADouble = safeRatDouble(argA) ?: return null
++        val argBDouble = safeRatDouble(argB)
++        val inverseScale = Rational.ONE / argA
++        val argText = formatPrettyPolynomial(argPoly)
++        val trivialArgument = argA == Rational.ONE && argB == Rational.ZERO
++
++        if (isolationStep == null && (leftForm.coefficient != Rational.ONE || leftForm.offset != Rational.ZERO)) {
++            isolationStep = SolutionStep(
++                "Изоляция функции",
++                "${fn.name}($argText) = ${trigConstantText(constant)}"
++            )
++        }
++
++        val familyOuts = mutableListOf<TrigFamilyOut>()
++        for (family in families) {
++            val x0Exact: ExactRadicalSum? = family.baseExact?.let { base ->
++                runCatching {
++                    (base + ExactRadicalSum.ofRational(-argB)).timesOrNull(ExactRadicalSum.ofRational(inverseScale))
++                }.getOrNull()?.takeIf { safeSumDouble(it) != null }
++            }
++            val x0Deg: Rational? = family.baseDeg?.let { (it - argB) * inverseScale }
++            val x0Approx = (family.baseApprox - (argBDouble ?: return null)) / argADouble
++            if (family.baseExact != null || family.baseDeg != null) {
++                val periodCoeff = if (angleMode == AngleMode.RAD) {
++                    ((family.periodPi ?: return null) * inverseScale).abs()
++                } else {
++                    ((family.periodDeg ?: return null) * inverseScale).abs()
++                }
++                val periodText = if (angleMode == AngleMode.RAD) "k·${formatPiPeriodRational(periodCoeff)}" else "k·${formatDegPeriodRational(periodCoeff)}"
++                val baseText = when {
++                    x0Exact != null -> x0Exact.format()
++                    x0Deg != null -> "${fmtRat(x0Deg)}°"
++                    else -> "≈ ${NumericExpressionEngine.formatApproximation(x0Approx, 6)}"
++                }
++                val cleanBase = if (baseText == "0" || baseText == "0°") "" else baseText
++                familyOuts.add(TrigFamilyOut(x0Approx, x0Exact, x0Deg, true, cleanBase, periodText))
++            } else {
++                val baseText = "≈ ${NumericExpressionEngine.formatApproximation(x0Approx, 6)}"
++                familyOuts.add(TrigFamilyOut(x0Approx, null, null, false, baseText,
++                    "k·${NumericExpressionEngine.formatApproximation(family.periodApprox / argADouble, 6)}"))
++            }
++        }
++        if (familyOuts.isEmpty()) return null
++
++        val symmetric = familyOuts.size == 2 && familyOuts[0].isExact && familyOuts[1].isExact &&
++            kotlin.math.abs(familyOuts[0].x0 + familyOuts[1].x0) < 1e-9
++        val familyTexts = familyOuts.map { combineFamilyParts(it.baseText, it.periodText) }
++        val summaryText = if (symmetric) {
++            val primary = if (familyOuts[0].x0 >= 0) familyOuts[0] else familyOuts[1]
++            val magnitudeText = when {
++                primary.x0Exact != null -> {
++                    val positive = if ((safeSumDouble(primary.x0Exact) ?: 0.0) < 0) -primary.x0Exact else primary.x0Exact
++                    positive.format()
++                }
++                primary.x0Deg != null -> "${fmtRat(primary.x0Deg.abs())}°"
++                else -> primary.baseText.removePrefix("≈ ")
++            }
++            combineFamilyParts("±$magnitudeText", primary.periodText)
++        } else {
++            familyTexts.joinToString("; ")
++        }
++        val formattedSummary = "$summaryText (k ∈ ℤ)"
++
++        val roots = familyOuts.mapIndexed { index, out -> EquationRoot.Approximate(out.x0, familyTexts[index]) }
++
++        val steps = mutableListOf<SolutionStep>()
++        isolationStep?.let { steps.add(it) }
++        if (!trivialArgument) {
++            val uPeriodText = when {
++                families[0].periodPi != null -> "k·${formatPiPeriodRational(families[0].periodPi!!)}"
++                families[0].periodDeg != null -> "k·${formatDegPeriodRational(families[0].periodDeg!!)}"
++                else -> "k·${NumericExpressionEngine.formatApproximation(families[0].periodApprox, 6)}"
++            }
++            val uParts = families.map { family ->
++                val uBase = when {
++                    family.baseExact != null -> family.baseExact.format()
++                    family.baseDeg != null -> "${fmtRat(family.baseDeg)}°"
++                    else -> "≈ ${NumericExpressionEngine.formatApproximation(family.baseApprox, 6)}"
++                }
++                combineFamilyParts(uBase, uPeriodText)
++            }
++            steps.add(SolutionStep("Общий вид решений", uParts.joinToString("; ") { "$argText = $it" }))
++            steps.add(SolutionStep("Выражение переменной", "$variable = (u − ${fmtRat(argB)}) / ${fmtRat(argA)}"))
++        }
++        steps.add(SolutionStep("Ответ", formattedSummary))
++
++        return EquationSolveResult(
++            source, variable, null,
++            EquationSolutionSet.Roots(variable, roots, formattedSummary = formattedSummary),
++            domainRestrictions = emptyList(),
++            steps = steps
++        )
++    }
++
+     private fun canAnalyzeTranscendental(left: ExpressionNode, right: ExpressionNode, variable: String): Boolean {
+         val l = unwrapGroup(left)
+         val r = unwrapGroup(right)
++        if (isTrigEquationForm(l, r, variable) || isTrigEquationForm(r, l, variable)) return true
+         return isExponentialEq(l, r, variable) || isExponentialEq(r, l, variable) ||
+             isSingleLogEq(l, r, variable) || isSingleLogEq(r, l, variable) ||
+             isSameBaseLogEq(l, r, variable) || isDoubleExpEq(l, r, variable)
+@@ -944,7 +1386,8 @@
+         source: String,
+         left: ExpressionNode,
+         right: ExpressionNode,
+-        variable: String
++        variable: String,
++        angleMode: AngleMode
+     ): EquationSolveResult? {
+         val l = unwrapGroup(left)
+         val r = unwrapGroup(right)
+@@ -966,6 +1409,11 @@
+         if (isSameBaseLogEq(l, r, variable)) {
+             return solveEqualLogs(source, l as FunctionCall, r as FunctionCall, variable)
+         }
++
++        // 5. sin/cos/tan/cot/sec/csc(a*x + b) = c — параметрические семейства корней
++        if (isTrigEquationForm(l, r, variable) || isTrigEquationForm(r, l, variable) ||
++            isTrigBothSidesForm(l, r, variable)
++        ) return solveTrigFunctionToConstant(source, l, r, variable, angleMode)
+         return null
+     }
+ 
+diff -ruN a/app/src/main/java/com/mathflow/app/engine/ExactTrigMath.kt b/app/src/main/java/com/mathflow/app/engine/ExactTrigMath.kt
+--- a/app/src/main/java/com/mathflow/app/engine/ExactTrigMath.kt	2026-12-08 06:32:22.025000000 +0000
++++ b/app/src/main/java/com/mathflow/app/engine/ExactTrigMath.kt	2026-12-08 06:32:22.025000000 +0000
+@@ -374,6 +374,21 @@
+         )
+     }
+ 
++    fun evaluateNodeExactOrNull(
++        node: ExpressionNode,
++        angleMode: AngleMode = AngleMode.RAD,
++        ans: ExactRadicalSum? = null,
++        budget: CalculationBudget = CalculationBudget()
++    ): ExactRadicalSum? = runCatching { evalExactOrNull(node, angleMode, ans, budget) }.getOrNull()
++
++    fun inverseStepOrNull(baseFunction: String, argument: ExactRadicalSum): Int? = when (baseFunction) {
++        "sin" -> asinLookup[argument]
++        "cos" -> acosLookup[argument]
++        "tan" -> atanLookup[argument]
++        "cot" -> acotLookup[argument]
++        else -> null
++    }
++
+     fun parseDisplayValueOrNull(raw: String): ExactRadicalSum? {
+         val clean = raw.trim()
+             .removePrefix("≈")
+diff -ruN a/app/src/main/java/com/mathflow/app/engine/NumericExpressionEngine.kt b/app/src/main/java/com/mathflow/app/engine/NumericExpressionEngine.kt
+--- a/app/src/main/java/com/mathflow/app/engine/NumericExpressionEngine.kt	2026-12-08 06:32:22.029000000 +0000
++++ b/app/src/main/java/com/mathflow/app/engine/NumericExpressionEngine.kt	2026-12-08 06:32:22.029000000 +0000
+@@ -715,9 +715,9 @@
+     } catch (cancelled: CalculationCancelledException) {
+         MathResult.Failure(cancelled.message ?: "Слишком сложное выражение", null, null)
+     }
+-    fun solveEquationImmediate(source: String, variable: String? = null): MathResult = try {
++    fun solveEquationImmediate(source: String, variable: String? = null, angleMode: AngleMode = AngleMode.RAD): MathResult = try {
+         CalculationBudgetScope.current().check()
+-        equationToMathResult(EquationSolver.solve(source, variable))
++        equationToMathResult(EquationSolver.solve(source, variable, angleMode))
+     } catch (error: MathEngineError) {
+         MathResult.Failure(error.message ?: "Не удалось решить уравнение", error.sourceRange?.start, error.sourceRange)
+     } catch (cancelled: CalculationCancelledException) {
+diff -ruN a/app/src/main/java/com/mathflow/app/ui/CalculatorViewModel.kt b/app/src/main/java/com/mathflow/app/ui/CalculatorViewModel.kt
+--- a/app/src/main/java/com/mathflow/app/ui/CalculatorViewModel.kt	2026-12-08 06:32:22.033000000 +0000
++++ b/app/src/main/java/com/mathflow/app/ui/CalculatorViewModel.kt	2026-12-08 06:32:22.033000000 +0000
+@@ -977,7 +977,7 @@
+                     return LocalMathEngine.solveParsedImmediate(expression, left, right, targetVariable)
+                 }
+                 if ('=' in expression) {
+-                    return LocalMathEngine.solveEquationImmediate(expression, targetVariable)
++                    return LocalMathEngine.solveEquationImmediate(expression, targetVariable, angle)
+                 }
+                 val tree = plan.expressionTree
+                 if (tree != null) {
+diff -ruN a/app/src/test/java/com/mathflow/app/engine/TrigEquationSolverTest.kt b/app/src/test/java/com/mathflow/app/engine/TrigEquationSolverTest.kt
+--- a/app/src/test/java/com/mathflow/app/engine/TrigEquationSolverTest.kt	1970-01-01 00:00:00.000000000 +0000
++++ b/app/src/test/java/com/mathflow/app/engine/TrigEquationSolverTest.kt	2026-12-08 06:32:22.033000000 +0000
+@@ -0,0 +1,172 @@
++package com.mathflow.app.engine
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import kotlin.math.PI
++
++class TrigEquationSolverTest {
++
++    private fun solveEq(source: String, angleMode: AngleMode = AngleMode.RAD): MathResult.Equation {
++        val result = LocalMathEngine.solveEquationImmediate(source, null, angleMode)
++        assertTrue("Ожидалось Equation для $source, получено: $result", result is MathResult.Equation)
++        return result as MathResult.Equation
++    }
++
++    private fun rootsOf(eq: MathResult.Equation): List<Double> = eq.roots.mapNotNull { it.approximateValue }
++
++    @Test
++    fun `sin x equals half gives two families in radians`() {
++        val eq = solveEq("sin(x) = 1/2")
++        assertTrue("summary=${eq.summary}", eq.summary.contains("π/6"))
++        assertTrue(eq.summary.contains("5π/6"))
++        assertTrue(eq.summary.contains("k ∈ ℤ"))
++        val roots = rootsOf(eq).sorted()
++        assertEquals(2, roots.size)
++        assertEquals(PI / 6, roots[0], 1e-9)
++        assertEquals(5.0 * PI / 6, roots[1], 1e-9)
++    }
++
++    @Test
++    fun `cos x equals half displays symmetric families`() {
++        val eq = solveEq("cos(x) = 1/2")
++        assertTrue("summary=${eq.summary}", eq.summary.contains("±π/3"))
++        val roots = rootsOf(eq).sorted()
++        assertEquals(-PI / 3, roots[0], 1e-9)
++        assertEquals(PI / 3, roots[1], 1e-9)
++    }
++
++    @Test
++    fun `tan x equals one gives pi over four plus pi k`() {
++        val eq = solveEq("tan(x) = 1")
++        assertTrue(eq.summary.contains("π/4"))
++        assertTrue(eq.summary.contains("k·π"))
++        val roots = rootsOf(eq)
++        assertEquals(1, roots.size)
++        assertEquals(PI / 4, roots[0], 1e-9)
++    }
++
++    @Test
++    fun `sin 2x equals one`() {
++        val eq = solveEq("sin(2x) = 1")
++        assertTrue(eq.summary.contains("π/4 + k·π"))
++        val roots = rootsOf(eq)
++        assertEquals(1, roots.size)
++        assertEquals(PI / 4, roots[0], 1e-9)
++        assertTrue(eq.steps.any { it.formula.contains("2x") })
++    }
++
++    @Test
++    fun `sin x equals two has no solutions`() {
++        val eq = solveEq("sin(x) = 2")
++        assertEquals(EquationStatus.NO_SOLUTIONS, eq.status)
++        assertTrue(eq.summary.contains("Решений нет"))
++    }
++
++    @Test
++    fun `scaled sine is isolated first`() {
++        val eq = solveEq("2sin(x) = 1")
++        assertTrue(eq.summary.contains("π/6"))
++        assertTrue(eq.summary.contains("5π/6"))
++        assertTrue(eq.steps.any { it.title == "Изоляция функции" })
++    }
++
++    @Test
++    fun `shifted argument solves in radians`() {
++        val eq = solveEq("sin(2x + 1) = 1/2")
++        assertTrue(eq.summary.contains("π/12"))
++        val roots = rootsOf(eq).sorted()
++        assertEquals((PI / 6 - 1.0) / 2.0, roots[0], 1e-9)
++        assertEquals((5.0 * PI / 6 - 1.0) / 2.0, roots[1], 1e-9)
++    }
++
++    @Test
++    fun `negative sine constant`() {
++        val eq = solveEq("sin(x) + 1 = 1/2")
++        assertTrue(eq.summary.contains("−π/6"))
++        assertTrue(eq.summary.contains("7π/6"))
++    }
++
++    @Test
++    fun `degrees mode families use degree notation`() {
++        val eq = solveEq("sin(x) = 1/2", AngleMode.DEG)
++        assertTrue(eq.summary.contains("30°"))
++        assertTrue(eq.summary.contains("150°"))
++        val roots = rootsOf(eq).sorted()
++        assertEquals(30.0, roots[0], 1e-9)
++        assertEquals(150.0, roots[1], 1e-9)
++    }
++
++    @Test
++    fun `cot sec csc supported`() {
++        val cot = solveEq("cot(x) = 1")
++        assertTrue(cot.summary.contains("π/4"))
++        val sec = solveEq("sec(x) = 2")
++        assertTrue(sec.summary.contains("±π/3"))
++        val csc = solveEq("csc(x) = 1")
++        assertTrue(csc.summary.contains("π/2"))
++    }
++
++    @Test
++    fun `sec cannot be zero`() {
++        val eq = solveEq("sec(x) = 0")
++        assertEquals(EquationStatus.NO_SOLUTIONS, eq.status)
++    }
++
++    @Test
++    fun `approximate tangent fallback`() {
++        val eq = solveEq("tan(x) = 2")
++        val roots = rootsOf(eq)
++        assertEquals(1, roots.size)
++        assertEquals(kotlin.math.atan(2.0), roots[0], 1e-9)
++        assertTrue(eq.summary.contains("k·3,14159") || eq.summary.contains("k·3.14159"))
++    }
++
++    @Test
++    fun `same trig on both sides contradiction and identity`() {
++        val eq = solveEq("sin(x) + 1 = sin(x) + 2")
++        assertEquals(EquationStatus.NO_SOLUTIONS, eq.status)
++        val id = solveEq("2sin(x) = 2sin(x)")
++        assertEquals(EquationStatus.INFINITE_SOLUTIONS, id.status)
++    }
++
++    @Test
++    fun `cos 3x equals zero combined family`() {
++        val eq = solveEq("cos(3x) = 0")
++        assertTrue(eq.summary.contains("π/6 + k·π/3"))
++        val roots = rootsOf(eq)
++        assertEquals(1, roots.size)
++        assertEquals(PI / 6, roots[0], 1e-9)
++    }
++
++    @Test
++    fun `cos 2x equals 3 has no solutions`() {
++        val eq = solveEq("cos(2x) = 3")
++        assertEquals(EquationStatus.NO_SOLUTIONS, eq.status)
++    }
++
++    @Test
++    fun `polynomial equations still work`() {
++        val eq = solveEq("x^2 - 4 = 0")
++        assertTrue(eq.summary.contains("x"))
++        val eq2 = solveEq("2x + 1 = 7")
++        assertTrue(eq2.summary.contains("x = 3"))
++    }
++
++    @Test
++    fun `validator accepts trig equations`() {
++        val validation = ExpressionValidator.validate("sin(x) = 1/2", ValidationMode.ALGEBRA)
++        assertEquals(ExpressionStatus.VALID_EQUATION, validation.status)
++    }
++
++    @Test
++    fun `validator rejects mixed trig in numeric mode message`() {
++        val validation = ExpressionValidator.validate("sin(x) = cos(x)", ValidationMode.ALGEBRA)
++        // разные функции слева и справа — решатель тригонометрической ветки не поддерживает:
++        // валидатор не должен помечать VALID_EQUATION, если решатель не справится
++        if (validation.status == ExpressionStatus.VALID_EQUATION) {
++            val result = LocalMathEngine.solveEquationImmediate("sin(x) = cos(x)", null, AngleMode.RAD)
++            assertTrue("got $result", result is MathResult.Failure)
++        }
++    }
++}

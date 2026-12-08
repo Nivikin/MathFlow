@@ -4,30 +4,46 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,18 +51,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.SolutionStep
+import com.mathflow.app.input.MathFieldSerializer
+import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private enum class StepWalkthroughMode(val label: String) {
+    ALL("Все шаги"),
+    INTERACTIVE("По шагам")
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -60,6 +89,7 @@ fun SolutionStepsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val reduceMotion = LocalReduceMotion.current
     val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
     val isAmoled = colorScheme.background == Color.Black
 
@@ -68,11 +98,27 @@ fun SolutionStepsScreen(
     }
     val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
+    var walkthroughMode by remember { mutableStateOf(StepWalkthroughMode.ALL) }
+    var activeStepIdx by remember(steps.size) { mutableIntStateOf(0) }
+    val expandedHints = remember { mutableStateMapOf<Int, Boolean>() }
+    val listState = rememberLazyListState()
+
     var copiedFlag by remember { mutableStateOf(false) }
     LaunchedEffect(copiedFlag) {
         if (copiedFlag) {
             delay(1100L)
             copiedFlag = false
+        }
+    }
+
+    LaunchedEffect(walkthroughMode, activeStepIdx) {
+        if (walkthroughMode == StepWalkthroughMode.INTERACTIVE && steps.isNotEmpty()) {
+            val targetItemIndex = (activeStepIdx + 1).coerceAtMost(steps.size + 1)
+            runCatching {
+                withContext(FullMotionDurationScale) {
+                    listState.animateScrollToItem(targetItemIndex)
+                }
+            }
         }
     }
 
@@ -94,8 +140,16 @@ fun SolutionStepsScreen(
         MathDisplayFormatter.format(result, decimalSeparator)
     }
 
+    val visibleSteps = if (walkthroughMode == StepWalkthroughMode.INTERACTIVE) {
+        steps.take((activeStepIdx + 1).coerceIn(1, steps.size.coerceAtLeast(1)))
+    } else {
+        steps
+    }
+    val showFinalAnswer = walkthroughMode == StepWalkthroughMode.ALL || activeStepIdx >= steps.lastIndex
+
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -127,138 +181,397 @@ fun SolutionStepsScreen(
                 }
             }
 
+            if (steps.size >= 2) {
+                LiquidSegmentedSlider(
+                    options = StepWalkthroughMode.entries,
+                    selected = walkthroughMode,
+                    label = { it.label },
+                    onSelect = { chosen ->
+                        walkthroughMode = chosen
+                        if (chosen == StepWalkthroughMode.INTERACTIVE) {
+                            activeStepIdx = 0
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    height = 34.dp,
+                    cornerRadius = 15.dp,
+                    fontSize = 11.5.sp
+                )
+            }
+
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (formattedExpression.isNotBlank()) {
                     item(key = "source_expr") {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = glassSurface,
-                            border = BorderStroke(1.dp, glassBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .combinedClickable(
-                                    onClick = {},
-                                    onLongClickLabel = "Скопировать выражение",
-                                    onLongClick = { copyFormulaQuietly(formattedExpression) }
-                                )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        AnimatedStepReveal(staggerDelayMs = 0L, reduceMotion = reduceMotion) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = glassSurface,
+                                border = BorderStroke(1.dp, glassBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClickLabel = "Скопировать выражение",
+                                        onLongClick = { copyFormulaQuietly(formattedExpression) }
+                                    )
                             ) {
-                                Text(
-                                    text = "Исходное выражение",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = formattedExpression,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Medium,
-                                    color = colorScheme.onSurface
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Дано",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    StepFormulaView(
+                                        rawFormula = expression,
+                                        formattedText = formattedExpression,
+                                        textSize = 20.sp,
+                                        textColor = colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                itemsIndexed(steps, key = { index, step -> "$index-${step.title}" }) { index, step ->
+                itemsIndexed(visibleSteps, key = { index, step -> "$index-${step.title}" }) { index, step ->
                     val formulaText = remember(step.formula, decimalSeparator) {
                         MathDisplayFormatter.format(step.formula, decimalSeparator)
                     }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = glassSurface,
-                        border = BorderStroke(1.dp, glassBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClickLabel = "Скопировать шаг",
-                                onLongClick = { copyFormulaQuietly(formulaText) }
-                            )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    val explanationText = remember(step.explanation, decimalSeparator) {
+                        step.explanation?.let { MathDisplayFormatter.format(it, decimalSeparator) }
+                    }
+                    val isFocused = walkthroughMode == StepWalkthroughMode.INTERACTIVE && index == activeStepIdx
+                    val hintOpen = isFocused || (expandedHints[index] ?: (index == 0 && explanationText != null))
+                    val staggerMs = if (walkthroughMode == StepWalkthroughMode.INTERACTIVE) 0L else (index + 1) * 55L
+
+                    AnimatedStepReveal(staggerDelayMs = staggerMs, reduceMotion = reduceMotion) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            // Vertical Photomath-style timeline badge + connector rail
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxHeight()
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = colorScheme.primaryContainer,
-                                    contentColor = colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp)
+                                    color = if (isFocused) colorScheme.primary else colorScheme.primaryContainer,
+                                    contentColor = if (isFocused) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(28.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = (index + 1).toString(),
                                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
-                                Text(
-                                    text = step.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colorScheme.onSurfaceVariant
-                                )
+                                if (index < visibleSteps.lastIndex || showFinalAnswer) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.dp)
+                                            .weight(1f)
+                                            .padding(top = 4.dp)
+                                            .background(
+                                                colorScheme.primary.copy(alpha = if (isFocused) 0.55f else 0.24f),
+                                                RoundedCornerShape(1.dp)
+                                            )
+                                    )
+                                }
                             }
-                            Text(
-                                text = formulaText,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface
-                            )
+
+                            // Step card
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isFocused) {
+                                    colorScheme.primaryContainer.copy(alpha = if (isDark) 0.34f else 0.52f)
+                                } else {
+                                    glassSurface
+                                },
+                                border = if (isFocused) {
+                                    BorderStroke(1.5.dp, colorScheme.primary.copy(alpha = 0.72f))
+                                } else {
+                                    BorderStroke(1.dp, glassBorder)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (explanationText != null) {
+                                                expandedHints[index] = !(expandedHints[index] ?: (index == 0))
+                                            }
+                                        },
+                                        onLongClickLabel = "Скопировать шаг",
+                                        onLongClick = { copyFormulaQuietly(formulaText) }
+                                    )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = step.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isFocused) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (explanationText != null && !isFocused) {
+                                            Text(
+                                                text = if (hintOpen) "Скрыть" else "Почему?",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        expandedHints[index] = !hintOpen
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+
+                                    StepFormulaView(
+                                        rawFormula = step.formula,
+                                        formattedText = formulaText,
+                                        textSize = 19.sp,
+                                        textColor = colorScheme.onSurface
+                                    )
+
+                                    if (explanationText != null && hintOpen) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.75f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = explanationText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                if (formattedResult.isNotBlank()) {
+                if (formattedResult.isNotBlank() && showFinalAnswer) {
                     item(key = "final_result") {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.72f),
-                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.28f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .combinedClickable(
-                                    onClick = {},
-                                    onLongClickLabel = "Скопировать ответ",
-                                    onLongClick = { copyFormulaQuietly(formattedResult) }
-                                )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        val finalDelay = if (walkthroughMode == StepWalkthroughMode.INTERACTIVE) 40L else (steps.size + 1) * 55L
+                        AnimatedStepReveal(staggerDelayMs = finalDelay, reduceMotion = reduceMotion) {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.44f else 0.76f),
+                                border = BorderStroke(1.2.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClickLabel = "Скопировать ответ",
+                                        onLongClick = { copyFormulaQuietly(formattedResult) }
+                                    )
                             ) {
-                                Text(
-                                    text = "Ответ",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colorScheme.primary
-                                )
-                                Text(
-                                    text = formattedResult,
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.onSurface
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Ответ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary
+                                    )
+                                    StepFormulaView(
+                                        rawFormula = result,
+                                        formattedText = formattedResult,
+                                        textSize = 23.sp,
+                                        textColor = colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            // Bottom Interactive Photomath Step Player Bar
+            if (walkthroughMode == StepWalkthroughMode.INTERACTIVE && steps.isNotEmpty()) {
+                Surface(
+                    color = glassSurface,
+                    border = BorderStroke(1.dp, glassBorder),
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (activeStepIdx > 0) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeStepIdx -= 1
+                                }
+                            },
+                            enabled = activeStepIdx > 0,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_arrow_left),
+                                contentDescription = "Предыдущий шаг",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "Шаг ${activeStepIdx + 1} из ${steps.size}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (activeStepIdx < steps.lastIndex) {
+                                    activeStepIdx += 1
+                                } else {
+                                    walkthroughMode = StepWalkthroughMode.ALL
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(if (activeStepIdx < steps.lastIndex) "Следующий шаг" else "Готово")
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun AnimatedStepReveal(
+    staggerDelayMs: Long,
+    reduceMotion: Boolean,
+    content: @Composable () -> Unit
+) {
+    val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!reduceMotion && progress.value < 0.99f) {
+            if (staggerDelayMs > 0L) delay(staggerDelayMs)
+            withContext(FullMotionDurationScale) {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)
+                )
+            }
+        } else {
+            progress.snapTo(1f)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val p = progress.value.coerceIn(0f, 1f)
+                alpha = p
+                translationY = (1f - p) * 26.dp.toPx()
+                val s = 0.95f + 0.05f * p
+                scaleX = s
+                scaleY = s
+            }
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun StepFormulaView(
+    rawFormula: String,
+    formattedText: String,
+    textSize: TextUnit,
+    textColor: Color
+) {
+    val doc = remember(rawFormula) {
+        val trimmed = rawFormula.trim()
+        val has2DStructure = '/' in trimmed || '^' in trimmed || '√' in trimmed || "sqrt(" in trimmed
+        val safeFor2D = has2DStructure &&
+            '\n' !in trimmed &&
+            '[' !in trimmed &&
+            '⇒' !in trimmed &&
+            '∈' !in trimmed &&
+            trimmed.count { it == '=' } <= 1 &&
+            !trimmed.any { it.code in 0x0400..0x04FF }
+        if (!safeFor2D) null
+        else if ('=' in trimmed) {
+            // Если формула вида "левая часть = правая часть", рендерим 2D только если обе части корректно сериализуются
+            val parts = trimmed.split('=')
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                runCatching { MathFieldSerializer.fromTextForDisplay(trimmed) }.getOrNull()
+            } else null
+        } else {
+            runCatching { MathFieldSerializer.fromTextForDisplay(trimmed) }.getOrNull()
+        }
+    }
+
+    if (doc != null) {
+        MathFieldView(
+            document = doc,
+            serializedText = rawFormula,
+            compact = true,
+            onMoveCursor = { _, _ -> },
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+            textSize = textSize,
+            textColor = textColor
+        )
+    } else {
+        Text(
+            text = formattedText,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = textSize,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = textColor
+        )
     }
 }

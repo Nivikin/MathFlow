@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,12 +45,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.components.isReduceMotionEnabled
+import com.mathflow.app.ui.scanner.CameraScanScreen
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,6 +91,7 @@ sealed interface AppOverlay {
     data object Finance : AppOverlay
     data object Geometry3D : AppOverlay
     data object Variables : AppOverlay
+    data object Scanner : AppOverlay
     data class SolutionSteps(
         val expression: String,
         val result: String,
@@ -226,6 +232,12 @@ fun MathFlowApp(
             activeOverlay = AppOverlay.Variables
         }
     }
+    val openScannerOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Scanner
+        }
+    }
     val openGraphOverlay: (String) -> Unit = remember {
         { expr ->
             keyboardController?.hide()
@@ -302,15 +314,39 @@ fun MathFlowApp(
         animateToTab(0)
     }
 
-    val overlayTransitionFactor by animateFloatAsState(
-        targetValue = if (activeOverlay != null) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.96f, stiffness = 440f),
-        label = "oneUiOverlayDepth"
-    )
-    val parallaxDepth = if (reduceMotion) {
+    val overlayTransitionAnim = remember { Animatable(if (activeOverlay != null) 1f else 0f) }
+    var isOverlayMounted by remember { mutableStateOf(activeOverlay != null) }
+    LaunchedEffect(activeOverlay != null, reduceMotion) {
+        if (activeOverlay != null) {
+            isOverlayMounted = true
+            if (reduceMotion) {
+                overlayTransitionAnim.snapTo(1f)
+            } else {
+                withContext(FullMotionDurationScale) {
+                    overlayTransitionAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 430f)
+                    )
+                }
+            }
+        } else {
+            if (reduceMotion) {
+                overlayTransitionAnim.snapTo(0f)
+            } else {
+                withContext(FullMotionDurationScale) {
+                    overlayTransitionAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+            isOverlayMounted = false
+        }
+    }
+    fun currentParallaxDepth(): Float = if (reduceMotion) {
         0f
     } else {
-        (overlayTransitionFactor * (1f - predictiveProgressAnim.value * 0.85f)).coerceIn(0f, 1f)
+        (overlayTransitionAnim.value * (1f - predictiveProgressAnim.value * 0.85f)).coerceIn(0f, 1f)
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -325,7 +361,8 @@ fun MathFlowApp(
     ) {
         CompositionLocalProvider(
             LocalContentColor provides colorScheme.onBackground,
-            LocalHapticsEnabled provides settings.hapticsEnabled
+            LocalHapticsEnabled provides settings.hapticsEnabled,
+            LocalReduceMotion provides reduceMotion
         ) {
             Box(
                 modifier = Modifier
@@ -337,7 +374,14 @@ fun MathFlowApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            translationX = -size.width * 0.08f * parallaxDepth
+                            translationX = -size.width * 0.08f * currentParallaxDepth()
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val depth = currentParallaxDepth()
+                            if (depth > 0.005f) {
+                                drawRect(Color.Black.copy(alpha = 0.22f * depth))
+                            }
                         }
                 ) {
                     HorizontalPager(
@@ -362,6 +406,7 @@ fun MathFlowApp(
                             onConsumeTemplate = onConsumeTemplate,
                             onExpressionUpdated = { currentExprHolder.value = it },
                             onOpenSettings = openSettingsOverlay,
+                            onOpenScanner = openScannerOverlay,
                             onOpenGraph = openGraphOverlay,
                             onOpenSolutionSteps = { exprText, resText, stepsList ->
                                 keyboardController?.hide()
@@ -386,6 +431,7 @@ fun MathFlowApp(
                         MainTabPage.TOOLS.ordinal -> ToolsHubScreen(
                             variableCount = userVariables.size,
                             onOpenVariables = openVariablesOverlay,
+                            onOpenScanner = openScannerOverlay,
                             onOpenConverter = openConverterOverlay,
                             onOpenFinance = openFinanceOverlay,
                             onOpenGeometry3D = openGeometry3DOverlay,
@@ -435,51 +481,27 @@ fun MathFlowApp(
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
-
-                if (parallaxDepth > 0.005f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.22f * parallaxDepth))
-                    )
-                }
                 }
 
-                // Top-level root overlays: One UI horizontal slide + live Predictive Back
-                AnimatedVisibility(
-                    visible = activeOverlay != null,
-                    enter = if (reduceMotion) {
-                        EnterTransition.None
-                    } else {
-                        slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.96f, stiffness = 440f),
-                            initialOffsetX = { (it * 0.28f).roundToInt() }
-                        ) + fadeIn(tween(durationMillis = 200, easing = FastOutSlowInEasing))
-                    },
-                    exit = if (reduceMotion) {
-                        ExitTransition.None
-                    } else {
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
-                            targetOffsetX = { (it * 0.35f).roundToInt() }
-                        ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing))
-                    }
-                ) {
-                    val backProgress = if (reduceMotion) 0f else predictiveProgressAnim.value
-                    val swipeDir = if (predictiveEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                    val backCorner = (24f * backProgress).dp
+                // Top-level root overlays: One UI horizontal slide + live Predictive Back (FullMotionDurationScale, 0 recompositions)
+                if (isOverlayMounted || activeOverlay != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
+                                val enterT = overlayTransitionAnim.value.coerceIn(0f, 1f)
+                                val backProgress = if (reduceMotion) 0f else predictiveProgressAnim.value
+                                val swipeDir = if (predictiveEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
                                 val s = 1f - 0.10f * backProgress
                                 scaleX = s
                                 scaleY = s
-                                translationX = swipeDir * size.width * 0.08f * backProgress
-                                shape = RoundedCornerShape(backCorner)
+                                translationX = (1f - enterT) * size.width * 0.28f + swipeDir * size.width * 0.08f * backProgress
+                                alpha = (enterT * 1.15f).coerceIn(0f, 1f)
+                                shape = RoundedCornerShape((24f * backProgress).dp)
                                 clip = backProgress > 0.005f
                             }
                             .background(colorScheme.background)
+                            .imePadding()
                     ) {
                         when (val ov = activeOverlay ?: lastRenderedOverlay) {
                             AppOverlay.Settings -> SettingsScreen(
@@ -569,6 +591,29 @@ fun MathFlowApp(
                                 },
                                 onClose = closeTopOverlay
                             )
+                            AppOverlay.Scanner -> CameraScanScreen(
+                                angleMode = settings.angleMode,
+                                precision = settings.precision,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay,
+                                onSendToCalculator = { scannedExpr, isAlgebra ->
+                                    keyboardController?.hide()
+                                    val nextNonce = restoreCounter + 1L
+                                    restoreCounter = nextNonce
+                                    pendingRestore = RestoredCalculation(
+                                        nonce = nextNonce,
+                                        expression = scannedExpr,
+                                        calculationType = if (isAlgebra) "ALGEBRA" else "BASIC",
+                                        encodedDocument = null
+                                    )
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                },
+                                onOpenGraph = { scannedExpr ->
+                                    keyboardController?.hide()
+                                    activeOverlay = AppOverlay.Graph(expression = scannedExpr)
+                                }
+                            )
                             is AppOverlay.SolutionSteps -> SolutionStepsScreen(
                                 expression = ov.expression,
                                 result = ov.result,
@@ -580,6 +625,7 @@ fun MathFlowApp(
                                 expression = ov.expression,
                                 angleMode = settings.angleMode,
                                 regressionPlot = ov.regressionPlot,
+                                decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay
                             )
                             null -> Unit

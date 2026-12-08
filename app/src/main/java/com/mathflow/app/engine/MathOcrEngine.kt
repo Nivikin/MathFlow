@@ -1,0 +1,18 @@
+package com.mathflow.app.engine
+
+/** Результат офлайн-распознавания математической формулы на устройстве. */
+data class OcrResult(
+    val rawText: String,
+    val reconstructedExpression: String,
+    val boxes: List<OcrTokenBox>,
+    val parsed: ScannedParseResult
+)
+
+/** Контракт офлайн-OCR движка (позволяет тестировать пайплайн без Android-контекста). */
+interface MathOcrEngine {
+    suspend fun recognize(image: GrayImage): OcrResult?
+}
+
+object NoOcrEngine : MathOcrEngine {
+    override suspend fun recognize(image: GrayImage): OcrResult? = null
+}

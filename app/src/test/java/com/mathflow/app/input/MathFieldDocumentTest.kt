@@ -11,6 +11,23 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class MathFieldDocumentTest {
+    @Test fun singleParenthesisSymbolsInsertWithoutPair() {
+        val open = MathFieldDocument().insertParenthesisSymbol("(")
+        assertEquals("(", MathFieldSerializer.serialize(open))
+        val both = open.insertParenthesisSymbol(")")
+        assertEquals("()", MathFieldSerializer.serialize(both))
+    }
+
+    @Test fun closeUnclosedParenthesesComplementsSingleOpenParenthesis() {
+        val doc = MathFieldDocument()
+            .insertText("2")
+            .insertParenthesisSymbol("(")
+            .insertText("3")
+        assertEquals("2(3", MathFieldSerializer.serialize(doc))
+        val closed = doc.closeUnclosedParentheses()
+        assertEquals("2(3)", MathFieldSerializer.serialize(closed))
+    }
+
     @Test fun parserAdapterRoundTripsSupportedNestedExpressions() {
         listOf("2*sin(x)+x^2", "-(2+3)/4", "sqrt(1+2)", "1/2+1/3").forEach { source ->
             val document = MathFieldSerializer.fromText(source)

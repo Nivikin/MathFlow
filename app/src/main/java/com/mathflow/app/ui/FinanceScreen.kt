@@ -72,6 +72,8 @@ import com.mathflow.app.engine.LoanPaymentType
 import com.mathflow.app.engine.LoanScheduleRow
 import com.mathflow.app.engine.VatCalculationResult
 import com.mathflow.app.engine.VatMode
+import com.mathflow.app.ui.components.DirectionalSlideSwitch
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
 import kotlinx.coroutines.delay
@@ -340,14 +342,19 @@ fun FinanceScreen(
                     horizontalItemPadding = 2.dp
                 )
 
-                LazyColumn(
+                DirectionalSlideSwitch(
+                    targetState = selectedTab,
+                    ordinalOf = { it.ordinal },
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    when (selectedTab) {
+                        .fillMaxWidth()
+                ) { activeTab ->
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        when (activeTab) {
                         FinanceTab.MORTGAGE -> {
                             item(key = "mortgage_inputs") {
                                 FinanceCard {
@@ -604,20 +611,15 @@ fun FinanceScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        DepositCapitalization.entries.forEach { cap ->
-                                            FinancePillChip(
-                                                label = cap.label,
-                                                selected = cap == depositCapitalization,
-                                                onClick = { depositCapitalization = cap }
-                                            )
-                                        }
-                                    }
+                                    LiquidScrollableTabRibbon(
+                                        options = DepositCapitalization.entries,
+                                        selected = depositCapitalization,
+                                        label = { it.label },
+                                        onSelect = { depositCapitalization = it },
+                                        horizontalPadding = 0.dp,
+                                        height = 34.dp,
+                                        fontSize = 11.5.sp
+                                    )
                                 }
                             }
 
@@ -773,6 +775,7 @@ fun FinanceScreen(
 
                     item(key = "bottom_spacer") {
                         Spacer(Modifier.height(24.dp))
+                    }
                     }
                 }
             }

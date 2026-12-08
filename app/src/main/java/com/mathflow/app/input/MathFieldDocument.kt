@@ -850,6 +850,12 @@ data class MathFieldDocument(
         return insertParenthesisPair()
     }
 
+    /** Вставляет одиночную скобку «(» или «)» без автопарной группы — для расширенной панели редактирования. */
+    fun insertParenthesisSymbol(symbol: String): MathFieldDocument {
+        if (symbol != "(" && symbol != ")") return this
+        return insertChar(symbol)
+    }
+
     fun insertParenthesisPair(): MathFieldDocument {
         val seq = currentSequence()
         val items = realChildren(seq)

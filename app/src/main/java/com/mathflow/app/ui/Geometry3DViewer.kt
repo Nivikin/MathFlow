@@ -65,11 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.engine.GeometryModelDimensions
 import com.mathflow.app.engine.GeometryShape
+import com.mathflow.app.ui.components.FullMotionDurationScale
 import com.mathflow.app.ui.components.LocalHapticsEnabled
-import com.mathflow.app.ui.components.isReduceMotionEnabled
+import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -100,7 +102,8 @@ fun supportsNetUnfold(shape: GeometryShape): Boolean = shape in setOf(
     GeometryShape.PYRAMID,
     GeometryShape.PRISM,
     GeometryShape.CYLINDER,
-    GeometryShape.CONE
+    GeometryShape.CONE,
+    GeometryShape.FRUSTUM
 )
 
 private data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -157,8 +160,7 @@ fun Geometry3DViewer(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
+    val reduceMotion = LocalReduceMotion.current
 
     val canUnfold = supportsNetUnfold(dimensions.shape)
     LaunchedEffect(dimensions.shape) {
@@ -178,7 +180,7 @@ fun Geometry3DViewer(
     }
 
     fun resetView() {
-        scope.launch {
+        scope.launch(FullMotionDurationScale) {
             launch { yawAnim.animateTo(defaultYaw, tween(300)) }
             launch { pitchAnim.animateTo(defaultPitch, tween(300)) }
         }
@@ -535,10 +537,12 @@ fun Geometry3DViewer(
                                 if (reduceMotion) {
                                     unfoldAnim.snapTo(target)
                                 } else {
-                                    unfoldAnim.animateTo(
-                                        targetValue = target,
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 240f)
-                                    )
+                                    withContext(FullMotionDurationScale) {
+                                        unfoldAnim.animateTo(
+                                            targetValue = target,
+                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 240f)
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -946,6 +950,94 @@ private fun buildUnfoldedNetGeometry(dims: GeometryModelDimensions, t: Float): U
                     val p0 = sectorRimPoint(i / segs.toFloat())
                     val p1 = sectorRimPoint((i + 1) / segs.toFloat())
                     add(UnfoldFace(listOf(p0, p1, apex)))
+                }
+            }
+        }
+
+        GeometryShape.FRUSTUM -> {
+            val maxR = max(dims.radius, dims.secondaryRadius).coerceAtLeast(1e-6)
+            val rBot = radiusNorm(maxR, dims.height) * (dims.radius / maxR).toFloat().coerceIn(0.25f, 1f)
+            val rTop = radiusNorm(maxR, dims.height) * (dims.secondaryRadius / maxR).toFloat().coerceIn(0.25f, 1f)
+            val h = heightNorm(maxR, dims.height)
+            val yBot = -h * 0.5f
+            val slant = hypot((rBot - rTop).toDouble(), h.toDouble()).toFloat().coerceAtLeast(1e-4f)
+            val segs = 24
+
+            // Bottom circular base stays in y = yBot, tangent to the lateral annular strip at (0, yBot, +rBot)
+            val botDisc = List(segs) { i ->
+                val ang = (2.0 * PI * i / segs).toFloat()
+                Vec3(rBot * sin(ang), yBot, rBot * cos(ang))
+            }
+
+            // Geodesic curvature interpolation along bottom arc of length 2*pi*rBot:
+            // c(0) = -1/rBot (closed circle), c(1) = (rBot - rTop) / (rBot * slant) (flat annular sector)
+            val perimBot = (2.0 * PI * rBot).toFloat()
+            val cTarget = (rBot - rTop) / (rBot * slant)
+            val c = (1f - t) * (-1f / rBot) + t * cTarget
+
+            // Generator elevation angle above +Z: alpha0 = atan2(h, rTop - rBot) -> 0 as t -> 1
+            val alpha0 = atan2(h.toDouble(), (rTop - rBot).toDouble()).toFloat()
+            val alpha = alpha0 * (1f - t)
+            val radialProj = slant * cos(alpha)
+            val vertProj = slant * sin(alpha)
+
+            fun frustumPoint(uNorm: Float, isTopEdge: Boolean): Vec3 {
+                val s = (uNorm - 0.5f) * perimBot
+                val ang = s * c
+                val bx: Float
+                val bz: Float
+                if (abs(c) < 1e-4f) {
+                    bx = s
+                    bz = rBot
+                } else {
+                    val radC = 1f / c
+                    bx = sin(ang) * radC
+                    bz = rBot + (1f - cos(ang)) * radC
+                }
+                if (!isTopEdge) return Vec3(bx, yBot, bz)
+                val nx = -sin(ang)
+                val nz = cos(ang)
+                return Vec3(bx + radialProj * nx, yBot + vertProj, bz + radialProj * nz)
+            }
+
+            // Top circular base hinged tangentially at frustumPoint(0.5f, isTopEdge = true)
+            val topHinge = frustumPoint(0.5f, isTopEdge = true)
+            val xAxis = Vec3(1f, 0f, 0f)
+            val topFlipAngle = PI.toFloat() * t
+            val topDisc = List(segs) { i ->
+                val psi = (2.0 * PI * i / segs).toFloat()
+                val localClosed = topHinge + Vec3(rTop * sin(psi), 0f, rTop * (cos(psi) - 1f))
+                rotateAroundHinge(localClosed, topHinge, xAxis, topFlipAngle)
+            }
+            topLidGap = (topDisc[0] - topHinge).length()
+
+            if (dims.labelRadius.isNotBlank()) {
+                dimsList += DimOverlaySpec(Vec3(0f, yBot, 0f), Vec3(rBot, yBot, 0f), dims.labelRadius)
+            }
+            if (dims.labelSecondaryRadius.isNotBlank()) {
+                val topCenter = rotateAroundHinge(topHinge + Vec3(0f, 0f, -rTop), topHinge, xAxis, topFlipAngle)
+                dimsList += DimOverlaySpec(topCenter, topHinge, dims.labelSecondaryRadius)
+            }
+            if (dims.labelSlant.isNotBlank()) {
+                dimsList += DimOverlaySpec(frustumPoint(1f, false), frustumPoint(1f, true), dims.labelSlant)
+            }
+
+            buildList {
+                add(UnfoldFace(botDisc))
+                add(UnfoldFace(topDisc))
+                for (i in 0 until segs) {
+                    val u0 = i / segs.toFloat()
+                    val u1 = (i + 1) / segs.toFloat()
+                    add(
+                        UnfoldFace(
+                            listOf(
+                                frustumPoint(u0, false),
+                                frustumPoint(u1, false),
+                                frustumPoint(u1, true),
+                                frustumPoint(u0, true)
+                            )
+                        )
+                    )
                 }
             }
         }

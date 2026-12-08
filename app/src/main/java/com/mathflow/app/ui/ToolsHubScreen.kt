@@ -46,6 +46,7 @@ enum class QuickToolTemplate(val title: String, val badge: String) {
 fun ToolsHubScreen(
     variableCount: Int = 0,
     onOpenVariables: () -> Unit = {},
+    onOpenScanner: () -> Unit = {},
     onOpenConverter: () -> Unit,
     onOpenFinance: () -> Unit,
     onOpenGeometry3D: () -> Unit,
@@ -89,6 +90,16 @@ fun ToolsHubScreen(
                 Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки")
             }
         }
+
+        ToolsFeatureCard(
+            title = "Сканер формул (камера)",
+            subtitle = "100% офлайн · дроби, степени, уравнения и системы по фото",
+            badgeText = "OCR",
+            iconRes = R.drawable.ic_camera_scan,
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenScanner
+        )
 
         ToolsFeatureCard(
             title = "Конвертер единиц",
@@ -139,7 +150,7 @@ fun ToolsHubScreen(
 
         ToolsFeatureCard(
             title = "Графики функций и уравнений",
-            subtitle = "Интерактивный Canvas, явные f(x) и неявные x = y² кривые",
+            subtitle = "Интерактивный Canvas: явные f(x), неявные, полярные и параметрические кривые",
             badgeText = "f(x)",
             surfaceColor = cardSurface,
             borderBrush = cardBorder,

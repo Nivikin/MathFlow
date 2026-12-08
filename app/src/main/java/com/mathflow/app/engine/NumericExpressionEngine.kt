@@ -97,21 +97,54 @@ object NumericExpressionEngine {
         } else {
             val exactTrig = ExactTrigMath.tryEvaluateTree(effectiveTree, request.angleMode, request.lastAnswer, budget)
             if (exactTrig != null) {
+                val formatted = formatApproximation(exactTrig.doubleValue, request.precision)
+                val steps = NumericStepGenerator.generateSteps(
+                    tree = effectiveTree,
+                    angleMode = request.angleMode,
+                    ansValue = ansVal,
+                    precision = request.precision,
+                    finalDisplay = exactTrig.display,
+                    budget = budget
+                )
                 MathResult.ApproximateScalar(
                     value = exactTrig.doubleValue,
-                    formatted = formatApproximation(exactTrig.doubleValue, request.precision),
+                    formatted = formatted,
                     precision = request.precision,
                     exactDisplay = exactTrig.display,
-                    isExactDecimal = exactTrig.isExactDecimal
+                    isExactDecimal = exactTrig.isExactDecimal,
+                    steps = steps
                 )
             } else {
                 when (val value = Evaluator(request.angleMode, ansVal, budget).evaluate(effectiveTree)) {
-                    is NumericValue.Exact -> MathResult.ExactScalar(value.value.toString())
-                    is NumericValue.Approximate -> MathResult.ApproximateScalar(
-                        value.value,
-                        formatApproximation(value.value, request.precision),
-                        request.precision
-                    )
+                    is NumericValue.Exact -> {
+                        val display = value.value.toString()
+                        val steps = NumericStepGenerator.generateSteps(
+                            tree = effectiveTree,
+                            angleMode = request.angleMode,
+                            ansValue = ansVal,
+                            precision = request.precision,
+                            finalDisplay = display,
+                            budget = budget
+                        )
+                        MathResult.ExactScalar(display, steps = steps)
+                    }
+                    is NumericValue.Approximate -> {
+                        val formatted = formatApproximation(value.value, request.precision)
+                        val steps = NumericStepGenerator.generateSteps(
+                            tree = effectiveTree,
+                            angleMode = request.angleMode,
+                            ansValue = ansVal,
+                            precision = request.precision,
+                            finalDisplay = formatted,
+                            budget = budget
+                        )
+                        MathResult.ApproximateScalar(
+                            value = value.value,
+                            formatted = formatted,
+                            precision = request.precision,
+                            steps = steps
+                        )
+                    }
                 }
             }
         }
@@ -700,7 +733,22 @@ object LocalMathEngine : MathEngine {
             CalculusEngine.evaluateCalculusCall(unwrapped, AngleMode.RAD, budget)
         } else {
             val result = SymbolicAlgebra.simplifyAst(tree)
-            MathResult.Expression(result.text, result.text)
+            val srcText = NumericStepGenerator.renderAst(tree)
+            val steps = if (srcText != result.text) {
+                listOf(
+                    SolutionStep(
+                        title = "Раскрытие скобок и приведение подобных",
+                        formula = srcText,
+                        explanation = "Группируем одночлены одинаковых степеней и упрощаем коэффициенты"
+                    ),
+                    SolutionStep(
+                        title = "Упрощённый многочлен",
+                        formula = result.text,
+                        explanation = "Записываем слагаемые в стандартном порядке убывания степеней"
+                    )
+                )
+            } else emptyList()
+            MathResult.Expression(result.text, result.text, steps = steps)
         }
     } catch (error: MathEngineError) {
         MathResult.Failure(error.message ?: "Не удалось упростить выражение", error.sourceRange?.start, error.sourceRange)
@@ -715,9 +763,9 @@ object LocalMathEngine : MathEngine {
     } catch (cancelled: CalculationCancelledException) {
         MathResult.Failure(cancelled.message ?: "Слишком сложное выражение", null, null)
     }
-    fun solveEquationImmediate(source: String, variable: String? = null): MathResult = try {
+    fun solveEquationImmediate(source: String, variable: String? = null, angleMode: AngleMode = AngleMode.RAD): MathResult = try {
         CalculationBudgetScope.current().check()
-        equationToMathResult(EquationSolver.solve(source, variable))
+        equationToMathResult(EquationSolver.solve(source, variable, angleMode))
     } catch (error: MathEngineError) {
         MathResult.Failure(error.message ?: "Не удалось решить уравнение", error.sourceRange?.start, error.sourceRange)
     } catch (cancelled: CalculationCancelledException) {
