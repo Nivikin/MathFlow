@@ -33,7 +33,11 @@ object ComerPreprocessor {
     const val WIDTH_ALIGN = 64
     const val PADDING = 16
 
-    fun prepare(image: GrayImage): ComerInput? {
+    fun prepare(
+        image: GrayImage,
+        noiseFloor: Float = 0.36f,
+        focusCenterLine: Boolean = true
+    ): ComerInput? {
         // Use grayscale illumination-flattened + moiré-descreened pipeline (binarize = false)
         // so subtle monitor pixel grids and paper shadows don't explode into hard binary speckles.
         val prepared = ImagePreprocessor.preprocessForOcr(image, binarize = false)
@@ -62,8 +66,8 @@ object ComerPreprocessor {
             }
         }
         val contrastSpan = max(30.0f, (bgVal - darkVal).toFloat())
-        val noiseFloor = 0.36f
-        val invActiveRange = 1.0f / (1.0f - noiseFloor)
+        val clampedFloor = noiseFloor.coerceIn(0.20f, 0.65f)
+        val invActiveRange = 1.0f / (1.0f - clampedFloor)
 
         // Build clean anti-aliased soft-ink image (0 = background, 255 = crisp dark ink)
         val softInk = IntArray(total)
@@ -72,8 +76,8 @@ object ComerPreprocessor {
             val rowOff = y * w
             for (x in borderMargin until (w - borderMargin)) {
                 val raw = ((bgVal - prepared.pixels[rowOff + x]) / contrastSpan).coerceIn(0f, 1f)
-                if (raw > noiseFloor) {
-                    val clean = ((raw - noiseFloor) * invActiveRange).coerceIn(0f, 1f)
+                if (raw > clampedFloor) {
+                    val clean = ((raw - clampedFloor) * invActiveRange).coerceIn(0f, 1f)
                     softInk[rowOff + x] = (clean * 255.0f).roundToInt().coerceIn(0, 255)
                 }
             }
@@ -81,7 +85,7 @@ object ComerPreprocessor {
 
         // Convert to dark-on-white GrayImage for inkBounds & component noise filtering
         val cleanWhiteBg = GrayImage(w, h, IntArray(total) { 255 - softInk[it] })
-        val bounds = inkBounds(cleanWhiteBg) ?: return null
+        val bounds = inkBounds(cleanWhiteBg, focusCenterLine = focusCenterLine) ?: return null
         if (bounds.right - bounds.left < 2 || bounds.bottom - bounds.top < 2) return null
 
         // Exactly match ink-on preprocessing: the source canvas is the ink bounding box
@@ -260,11 +264,25 @@ object ComerPreprocessor {
 
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-    private fun inkBounds(image: GrayImage): Bounds? {
-        // Фильтруем случайные тёмные шумовые точки и тени по краям через связные компоненты
-        val components = MathStructureDetector.extractComponents(image)
-        if (components.isNotEmpty()) {
-            val union = components.map { it.rect }.reduce(IntRect::union)
+    private fun inkBounds(image: GrayImage, focusCenterLine: Boolean = true): Bounds? {
+        // Фильтруем случайные тёмные шумовые точки, обрезанные соседние строки и тени по краям
+        val allComponents = MathStructureDetector.extractComponents(image)
+        if (allComponents.isNotEmpty()) {
+            val w = image.width
+            val h = image.height
+            val interior = allComponents.filter { c ->
+                val r = c.rect
+                val touchesBorder = r.left <= 3 || r.top <= 3 || r.right >= w - 3 || r.bottom >= h - 3
+                !touchesBorder
+            }
+            val pool = if (interior.isNotEmpty()) interior else allComponents
+
+            val selected = if (focusCenterLine && pool.size >= 2) {
+                selectCentralFormulaBand(pool, h)
+            } else {
+                pool
+            }
+            val union = selected.map { it.rect }.reduce(IntRect::union)
             return Bounds(union.left, union.top, union.right, union.bottom)
         }
         var left = image.width
@@ -284,6 +302,61 @@ object ComerPreprocessor {
         }
         if (right < left || bottom < top) return null
         return Bounds(left, top, right + 1, bottom + 1)
+    }
+
+    /**
+     * Groups ink components into vertically separated bands (preserving stacked fractions,
+     * roots, and superscripts inside the same band) and picks the dominant formula band
+     * closest to the vertical center of the scan window so stray adjacent textbook lines
+     * never shrink or corrupt the recognized formula.
+     */
+    private fun selectCentralFormulaBand(components: List<InkComponent>, imageHeight: Int): List<InkComponent> {
+        val heights = components.map { it.rect.height }.sorted()
+        val medianH = heights[heights.size / 2].coerceAtLeast(8)
+        // Generous merge gap keeps numerators, fraction bars, denominators, and exponents together
+        val mergeGapY = max(14, (medianH * 0.72f).roundToInt())
+
+        val sortedByTop = components.sortedBy { it.rect.top }
+        val bands = ArrayList<MutableList<InkComponent>>()
+        val bandTops = ArrayList<Int>()
+        val bandBottoms = ArrayList<Int>()
+
+        for (comp in sortedByTop) {
+            if (bands.isEmpty()) {
+                bands += mutableListOf(comp)
+                bandTops += comp.rect.top
+                bandBottoms += comp.rect.bottom
+            } else {
+                val lastIdx = bands.lastIndex
+                if (comp.rect.top <= bandBottoms[lastIdx] + mergeGapY) {
+                    bands[lastIdx] += comp
+                    if (comp.rect.top < bandTops[lastIdx]) bandTops[lastIdx] = comp.rect.top
+                    if (comp.rect.bottom > bandBottoms[lastIdx]) bandBottoms[lastIdx] = comp.rect.bottom
+                } else {
+                    bands += mutableListOf(comp)
+                    bandTops += comp.rect.top
+                    bandBottoms += comp.rect.bottom
+                }
+            }
+        }
+        if (bands.size <= 1) return components
+
+        val centerY = imageHeight * 0.5f
+        val maxInk = bands.maxOf { b -> b.sumOf { it.pixelCount } }.coerceAtLeast(1)
+        var bestIdx = 0
+        var bestScore = Float.NEGATIVE_INFINITY
+        for (i in bands.indices) {
+            val inkRatio = bands[i].sumOf { it.pixelCount }.toFloat() / maxInk.toFloat()
+            val bandCenter = (bandTops[i] + bandBottoms[i]) * 0.5f
+            val distNorm = kotlin.math.abs(bandCenter - centerY) / (imageHeight * 0.5f).coerceAtLeast(1f)
+            // Favor bands near the scan reticle center with substantial ink mass
+            val score = (1.0f - distNorm) * 1.45f + inkRatio * 0.85f
+            if (score > bestScore) {
+                bestScore = score
+                bestIdx = i
+            }
+        }
+        return bands[bestIdx]
     }
 
     private fun sampleBilinear(image: GrayImage, x: Double, y: Double): Int {

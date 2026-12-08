@@ -124,4 +124,79 @@ class MathFlowV302QaAuditTest {
             assertTrue("3D shape ${shape.title} default mode failed: $outcome", outcome is Geometry3DOutcome.Success)
         }
     }
+
+    @Test
+    fun liveSheetEvaluatesInlineUnitsWithoutBreakingUserVariables() {
+        val rows = LiveSheetEngine.evaluateSheet(
+            listOf(
+                LiveSheetLineInput(1L, "U = 220 V"),
+                LiveSheetLineInput(2L, "R = 44 ohm"),
+                LiveSheetLineInput(3L, "I1 = U / R"),
+                LiveSheetLineInput(4L, "30 cm + 0.5 m"),
+                LiveSheetLineInput(5L, "500 ₽ + 20%"),
+                LiveSheetLineInput(6L, "m = 10"),
+                LiveSheetLineInput(7L, "2 * m")
+            ),
+            AngleMode.DEG,
+            precision = 6,
+            decimalSeparator = ','
+        )
+        for (row in rows) {
+            assertFalse("Unexpected error on '${row.text}': ${row.displayResult}", row.isError)
+        }
+        assertEquals(220.0, rows[0].numericValue!!, 1e-6)
+        assertEquals(44.0, rows[1].numericValue!!, 1e-6)
+        assertEquals(5.0, rows[2].numericValue!!, 1e-6)
+        assertEquals(0.8, rows[3].numericValue!!, 1e-6)
+        assertEquals(600.0, rows[4].numericValue!!, 1e-6)
+        assertEquals(10.0, rows[5].numericValue!!, 1e-6)
+        assertEquals(20.0, rows[6].numericValue!!, 1e-6)
+    }
+
+    @Test
+    fun comerPreprocessorIsolatesCenterFormulaFromStrayTopLine() {
+        val w = 240
+        val h = 140
+        val pixels = IntArray(w * h) { 245 }
+        // Stray clipped neighbor line near top edge
+        for (y in 4..10) {
+            for (x in 20..200) pixels[y * w + x] = 25
+        }
+        // Main target formula centered vertically (y = 58..82)
+        for (y in 58..82) {
+            for (x in 60..180) {
+                if (y in 68..71 || x in 72..78 || x in 150..156) {
+                    pixels[y * w + x] = 15
+                }
+            }
+        }
+        val img = GrayImage(w, h, pixels)
+        val input = ComerPreprocessor.prepare(img, focusCenterLine = true)
+        assertNotNull(input)
+        // Because the stray top band was excluded, the centered formula scales cleanly to fill TARGET_CONTENT_HEIGHT
+        assertTrue(
+            "Expected center formula to isolate cleanly (contentWidth=${input!!.contentWidth}, contentHeight=${input.contentHeight})",
+            input.contentWidth > input.contentHeight * 1.6
+        )
+    }
+
+    @Test
+    fun darkScreenWithBrightBorderStillInvertsReliably() {
+        val w = 120
+        val h = 80
+        val pixels = IntArray(w * h) { 24 } // dark mode monitor background
+        // Bright bezel along top/bottom edge
+        for (x in 0 until w) {
+            pixels[x] = 230
+            pixels[(h - 1) * w + x] = 230
+        }
+        // Bright white text in center
+        for (y in 30..48) {
+            for (x in 40..80) pixels[y * w + x] = 240
+        }
+        val inverted = ImagePreprocessor.invertIfDarkBackground(GrayImage(w, h, pixels))
+        // After inversion, background should be light (~231) and center stroke dark (~15)
+        assertTrue(inverted.get(10, 40) > 200)
+        assertTrue(inverted.get(60, 40) < 40)
+    }
 }

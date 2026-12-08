@@ -89,9 +89,13 @@ import com.mathflow.app.engine.ImplicitGridScratch
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.RegressionResult
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LocalHapticsEnabled
 import com.mathflow.app.ui.components.LocalReduceMotion
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import java.util.Locale
@@ -111,7 +115,7 @@ import kotlinx.coroutines.delay
 private val TRACE_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
 private enum class GraphInteractionMode(val label: String) {
-    PAN("Панорама"),
+    PAN("Обзор"),
     TRACE("Точка"),
     INTEGRAL("∫ₐᵇ"),
     TABLE("Таблица")
@@ -373,65 +377,29 @@ fun GraphScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = surfaceColor) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                    Text(
-                        text = titleText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (interactionMode) {
-                            GraphInteractionMode.PAN -> "Панорама · зум 2 пальцами"
-                            GraphInteractionMode.TRACE -> "Водите пальцем по кривой"
-                            GraphInteractionMode.INTEGRAL -> "Перетащите границы a и b для площади ∫ₐᵇ"
-                            GraphInteractionMode.TABLE -> "Нажмите строку таблицы для фокуса"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (regressionPlot == null) {
-                    Surface(
-                        onClick = { editorExpanded = !editorExpanded },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (editorExpanded) primaryColor else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (editorExpanded) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 4.dp)
-                    ) {
-                        Text(
+            // Unified Top Bar
+            MathFlowTopBar(
+                title = titleText,
+                onBack = onClose,
+                actions = {
+                    if (regressionPlot == null) {
+                        LiquidHeaderActionPill(
                             text = if (editorExpanded) "Готово" else "f(x) +",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            emphasized = editorExpanded,
+                            onClick = { editorExpanded = !editorExpanded }
                         )
                     }
+                    LiquidHeaderActionPill(
+                        text = "Сброс",
+                        onClick = {
+                            centerX = initialViewport.first
+                            centerY = initialViewport.second
+                            halfWidth = initialViewport.third
+                            selectedPoint = null
+                        }
+                    )
                 }
-                TextButton(
-                    onClick = {
-                        centerX = initialViewport.first
-                        centerY = initialViewport.second
-                        halfWidth = initialViewport.third
-                        selectedPoint = null
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text("Сброс", fontSize = 12.sp)
-                }
-            }
+            )
 
             // Collapsible Desmos-style Multi-Curve Editor
             AnimatedVisibility(
@@ -442,44 +410,32 @@ fun GraphScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(18.dp),
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                     color = glassSurface,
                     border = BorderStroke(1.dp, glassBorder)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Quick preset chips
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            GRAPH_PRESETS.forEach { preset ->
-                                Surface(
-                                    onClick = {
-                                        curveEntries = splitInitialCurves(preset.expression)
-                                        nextCurveId = curveEntries.size + 1
-                                        selectedPoint = null
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                                ) {
-                                    Text(
-                                        text = preset.label,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                        // Unified Liquid Glass preset ribbon
+                        LiquidScrollableTabRibbon(
+                            options = GRAPH_PRESETS,
+                            selected = GRAPH_PRESETS.firstOrNull { it.expression == activeExpression.trim() },
+                            label = { it.label },
+                            onSelect = { preset ->
+                                curveEntries = splitInitialCurves(preset.expression)
+                                nextCurveId = curveEntries.size + 1
+                                selectedPoint = null
+                            },
+                            horizontalPadding = 0.dp,
+                            height = 34.dp,
+                            fontSize = 11.5.sp,
+                            allowReselect = true
+                        )
 
                         // Curve expression rows
                         curveEntries.forEachIndexed { idx, entry ->
@@ -491,7 +447,7 @@ fun GraphScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(22.dp)
+                                        .size(24.dp)
                                         .clip(CircleShape)
                                         .background(if (entry.visible) dotColor else dotColor.copy(alpha = 0.22f))
                                         .clickable {
@@ -519,7 +475,7 @@ fun GraphScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(14.dp)
                                 )
                                 if (curveEntries.size > 1) {
                                     IconButton(
@@ -527,9 +483,9 @@ fun GraphScreen(
                                             curveEntries = curveEntries.filterNot { it.id == entry.id }
                                             selectedPoint = null
                                         },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(44.dp)
                                     ) {
-                                        Text("✕", fontSize = 13.sp, color = labelColor)
+                                        Text("✕", fontSize = 14.sp, color = labelColor)
                                     }
                                 }
                             }
@@ -541,7 +497,7 @@ fun GraphScreen(
                                     curveEntries = curveEntries + GraphCurveEntry(nextCurveId++, "", true)
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.height(34.dp)
                             ) {
                                 Text("+ Добавить функцию", style = MaterialTheme.typography.labelMedium)
                             }
@@ -568,10 +524,10 @@ fun GraphScreen(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                height = 32.dp,
-                cornerRadius = 14.dp,
-                fontSize = 11.5.sp
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                height = MathFlowChromeTokens.SegmentedHeight,
+                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                fontSize = 12.sp
             )
 
             // Legend for all multi/special curve types
@@ -1360,12 +1316,12 @@ fun GraphScreen(
                     modifier = Modifier
                         .weight(0.44f)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(20.dp),
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                     color = glassSurface,
                     border = BorderStroke(1.dp, glassBorder)
                 ) {
-                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1388,10 +1344,10 @@ fun GraphScreen(
                                     }
                                 },
                                 onSelect = { tableStep = it },
-                                modifier = Modifier.width(136.dp),
-                                height = 26.dp,
-                                cornerRadius = 11.dp,
-                                fontSize = 11.sp
+                                modifier = Modifier.width(142.dp),
+                                height = 32.dp,
+                                cornerRadius = 16.dp,
+                                fontSize = 11.5.sp
                             )
                         }
                         Row(

@@ -146,7 +146,6 @@ fun InteractiveGeometry2DScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
                 title = "Планиметрия 2D",
-                subtitle = "Чертёж треугольника и матрицы 2×2",
                 onBack = onClose
             )
 

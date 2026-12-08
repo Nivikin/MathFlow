@@ -37,7 +37,11 @@ import com.mathflow.app.R
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.HistoryFilter
 import com.mathflow.app.engine.MathDisplayFormatter
-import com.mathflow.app.ui.components.LiquidTogglePill
+import com.mathflow.app.ui.components.LiquidPanelCard
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextAlign
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,12 +66,14 @@ fun HistoryScreen(
         HistoryFilter.filter(items, searchQuery, favoritesOnly)
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("История", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text("Сохранённые вычисления", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(
+                text = "История",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
             IconButton(onClick = onOpenSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки") }
             IconButton(onClick = { showClearDialog = true }, enabled = items.isNotEmpty()) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Очистить историю")
@@ -77,7 +83,7 @@ fun HistoryScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 placeholder = { Text("Поиск по выражению или ответу") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                 trailingIcon = {
@@ -90,7 +96,7 @@ fun HistoryScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp)
             )
-            LiquidTogglePill(
+            LiquidSegmentedSlider(
                 options = listOf(false, true),
                 selected = favoritesOnly,
                 label = { fav ->
@@ -99,8 +105,9 @@ fun HistoryScreen(
                 },
                 onSelect = { favoritesOnly = it },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                height = 34.dp,
-                fontSize = 11.5.sp
+                height = MathFlowChromeTokens.SegmentedHeight,
+                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                fontSize = 12.sp
             )
         }
         if (items.isEmpty()) {
@@ -110,7 +117,12 @@ fun HistoryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("Пока пусто", style = MaterialTheme.typography.titleLarge)
-                Text("Решённые примеры будут появляться здесь", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Решённые примеры будут появляться здесь",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
                 TextButton(onClick = { keyboardController?.hide(); onOpenCalculator() }) { Text("Открыть калькулятор") }
             }
         } else if (filteredItems.isEmpty()) {
@@ -123,7 +135,8 @@ fun HistoryScreen(
                 Text(
                     if (favoritesOnly) "В избранном пока нет подходящих записей" else "Попробуйте изменить поисковый запрос",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
         } else {
@@ -133,13 +146,13 @@ fun HistoryScreen(
                 modifier = Modifier.padding(top = 10.dp)
             ) {
                 items(filteredItems, key = { it.id }) { item ->
-                    Card(
-                        onClick = { keyboardController?.hide(); onSelectEntry(item) },
-                        modifier = Modifier.fillMaxWidth().animateItem(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    LiquidPanelCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                            .clickable { keyboardController?.hide(); onSelectEntry(item) }
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(MathDisplayFormatter.format(item.expression, decimalSeparator), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                                 IconButton(onClick = { onToggleFavorite(item.id, !item.isFavorite) }) {

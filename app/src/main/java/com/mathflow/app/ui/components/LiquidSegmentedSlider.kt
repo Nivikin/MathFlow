@@ -440,9 +440,12 @@ fun <T> LiquidSegmentedSlider(
         }
     }
 
+    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
+    val effectiveHeight = if (fontScale > 1.05f) height * (1f + (fontScale - 1f) * 0.65f) else height
+
     Box(
         modifier = modifier
-            .height(height)
+            .height(effectiveHeight)
             .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .clip(shape)
@@ -700,6 +703,12 @@ fun <T> LiquidScrollableTabRibbon(
         }
     }
 
+    val effectiveRibbonHeight = if (density.fontScale > 1.05f) {
+        height * (1f + (density.fontScale.coerceAtMost(1.35f) - 1f) * 0.65f)
+    } else {
+        height
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -710,7 +719,7 @@ fun <T> LiquidScrollableTabRibbon(
     ) {
         Box(
             modifier = Modifier
-                .height(height)
+                .height(effectiveRibbonHeight)
                 .clip(RoundedCornerShape(999.dp))
                 .drawWithCache {
                     val trackCr = CornerRadius(size.height * 0.5f, size.height * 0.5f)

@@ -18,11 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,9 +51,9 @@ import androidx.compose.ui.unit.sp
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.ExpressionParser
 import com.mathflow.app.engine.GraphEngine
-import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
@@ -104,10 +106,16 @@ fun Surface3DScreen(
     var expr by remember { mutableStateOf(SURFACE_3D_PRESETS.first().formula) }
     var domain by remember { mutableStateOf(SurfaceDomainRange.R5) }
     var wireframeOnly by remember { mutableStateOf(false) }
+    var sliceEnabled by remember { mutableStateOf(false) }
+    var sliceFrac by remember { mutableFloatStateOf(0.5f) }
+    var inspectedVertexIdx by remember(expr, domain) { mutableIntStateOf(-1) }
 
     val yawAnim = remember { Animatable(-38f) }
     val pitchAnim = remember { Animatable(28f) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
+    val lastProjectedX = remember { FloatArray(22 * 22) }
+    val lastProjectedY = remember { FloatArray(22 * 22) }
+    val lastProjectedValid = remember { BooleanArray(22 * 22) }
 
     val sampledResult = remember(expr, domain, angle) {
         runCatching {
@@ -158,20 +166,7 @@ fun Surface3DScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
                 title = "3D-поверхности",
-                subtitle = "z = f(x, y) · вращайте и щипок",
-                onBack = onClose,
-                actions = {
-                    LiquidTogglePill(
-                        options = listOf(false, true),
-                        selected = wireframeOnly,
-                        label = { if (it) "Сетка" else "Заливка" },
-                        onSelect = { wireframeOnly = it },
-                        modifier = Modifier.width(132.dp),
-                        height = MathFlowChromeTokens.HeaderActionHeight,
-                        fontSize = 11.sp,
-                        horizontalItemPadding = 6.dp
-                    )
-                }
+                onBack = onClose
             )
 
             // Unified Liquid Glass scrollable preset ribbon (matches 3D-геометрия)
@@ -193,7 +188,7 @@ fun Surface3DScreen(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Formula input + domain selector
+                // Formula input + domain + render/slice controls
                 LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -243,6 +238,54 @@ fun Surface3DScreen(
                             cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
                             fontSize = 12.sp
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LiquidTogglePill(
+                                options = listOf(false, true),
+                                selected = wireframeOnly,
+                                label = { if (it) "Сетка" else "Заливка" },
+                                onSelect = { wireframeOnly = it },
+                                modifier = Modifier.weight(1f),
+                                height = MathFlowChromeTokens.HeaderActionHeight,
+                                fontSize = 11.5.sp,
+                                horizontalItemPadding = 8.dp
+                            )
+                            LiquidHeaderActionPill(
+                                text = "Срез z",
+                                emphasized = sliceEnabled,
+                                onClick = { sliceEnabled = !sliceEnabled }
+                            )
+                        }
+
+                        if (sliceEnabled) {
+                            val g = sampledResult.getOrNull()
+                            val zSliceVal = if (g != null) g.zMin + (g.zMax - g.zMin) * sliceFrac else 0.0
+                            val zSliceTxt = NumericExpressionEngine.formatApproximation(zSliceVal, 2)
+                                .replace('.', decimalSeparator)
+                                .replace('-', '−')
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "z₀ = $zSliceTxt",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Slider(
+                                    value = sliceFrac,
+                                    onValueChange = { sliceFrac = it },
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -276,10 +319,29 @@ fun Surface3DScreen(
                                 .semantics {
                                     contentDescription = "Интерактивная 3D-поверхность z = $expr на области ${domain.label}"
                                 }
-                                .pointerInput(Unit) {
+                                .pointerInput(grid) {
                                     detectTapGestures(
+                                        onTap = { tapPos ->
+                                            var bestIdx = -1
+                                            var bestDistSq = 44.dp.toPx().let { it * it }
+                                            for (idx in 0 until grid.n * grid.n) {
+                                                if (!lastProjectedValid[idx]) continue
+                                                val dx = lastProjectedX[idx] - tapPos.x
+                                                val dy = lastProjectedY[idx] - tapPos.y
+                                                val d2 = dx * dx + dy * dy
+                                                if (d2 < bestDistSq) {
+                                                    bestDistSq = d2
+                                                    bestIdx = idx
+                                                }
+                                            }
+                                            if (bestIdx >= 0) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            inspectedVertexIdx = bestIdx
+                                        },
                                         onDoubleTap = {
                                             zoomScale = 1f
+                                            inspectedVertexIdx = -1
                                             scope.launch(FullMotionDurationScale) {
                                                 launch { yawAnim.animateTo(-38f, tween(280)) }
                                                 launch { pitchAnim.animateTo(28f, tween(280)) }
@@ -357,6 +419,7 @@ fun Surface3DScreen(
                                     val z = grid.zs[idx]
                                     if (!z.isFinite()) {
                                         depthArr[idx] = Float.NaN
+                                        lastProjectedValid[idx] = false
                                     } else {
                                         val nx = (grid.xs[i] * invBound).toFloat()
                                         val nz = (z.toFloat() - zMid) * zScale
@@ -365,6 +428,9 @@ fun Surface3DScreen(
                                         pyArr[idx] = sy
                                         depthArr[idx] = sz
                                         normZArr[idx] = ((z.toFloat() - grid.zMin.toFloat()) / zSpan).coerceIn(0f, 1f)
+                                        lastProjectedX[idx] = sx
+                                        lastProjectedY[idx] = sy
+                                        lastProjectedValid[idx] = true
                                     }
                                 }
                             }
@@ -414,37 +480,75 @@ fun Surface3DScreen(
                                 scratchPath.close()
 
                                 val t = (normZArr[i00] + normZArr[i10] + normZArr[i11] + normZArr[i01]) * 0.25f
-                                val heat = if (t < 0.5f) {
+                                val onSliceBand = sliceEnabled && kotlin.math.abs(t - sliceFrac) <= 0.055f
+                                val heat = if (onSliceBand) {
+                                    Color(0xFFFACC15)
+                                } else if (t < 0.5f) {
                                     lerp(lowColor, midColor, t * 2f)
                                 } else {
                                     lerp(midColor, highColor, (t - 0.5f) * 2f)
                                 }
 
-                                if (!wireframeOnly) {
-                                    drawPath(scratchPath, color = heat.copy(alpha = if (isDark) 0.72f else 0.78f), style = Fill)
+                                if (!wireframeOnly || onSliceBand) {
+                                    drawPath(
+                                        scratchPath,
+                                        color = heat.copy(alpha = if (onSliceBand) 0.94f else if (isDark) 0.72f else 0.78f),
+                                        style = Fill
+                                    )
                                 }
                                 drawPath(
                                     scratchPath,
-                                    color = if (wireframeOnly) heat else meshLineColor,
+                                    color = if (onSliceBand) Color.White else if (wireframeOnly) heat else meshLineColor,
                                     style = quadStroke
                                 )
                             }
+
+                            // Inspected point highlight on the 3D surface
+                            if (inspectedVertexIdx in 0 until (n * n) && depthArr[inspectedVertexIdx].isFinite()) {
+                                val pt = Offset(pxArr[inspectedVertexIdx], pyArr[inspectedVertexIdx])
+                                drawCircle(colorScheme.primary.copy(alpha = 0.28f), radius = 14.dp.toPx(), center = pt)
+                                drawCircle(Color.White, radius = 6.dp.toPx(), center = pt)
+                                drawCircle(colorScheme.primary, radius = 4.2.dp.toPx(), center = pt)
+                            }
                         }
 
-                        // Height range legend pill
-                        val zMinTxt = NumericExpressionEngine.formatApproximation(grid.zMin, 2).replace('.', decimalSeparator).replace('-', '−')
-                        val zMaxTxt = NumericExpressionEngine.formatApproximation(grid.zMax, 2).replace('.', decimalSeparator).replace('-', '−')
+                        // Inspected point + gradient readout or height range legend pill
+                        fun fmtVal(v: Double): String = NumericExpressionEngine.formatApproximation(v, 2)
+                            .replace('.', decimalSeparator)
+                            .replace('-', '−')
+
+                        val pillText = if (inspectedVertexIdx in 0 until (grid.n * grid.n) && grid.zs[inspectedVertexIdx].isFinite()) {
+                            val j = inspectedVertexIdx / grid.n
+                            val i = inspectedVertexIdx % grid.n
+                            val x0 = grid.xs[i]
+                            val y0 = grid.ys[j]
+                            val z0 = grid.zs[inspectedVertexIdx]
+                            val dx = (grid.xs[1] - grid.xs[0]).coerceAtLeast(1e-6)
+                            val dy = (grid.ys[1] - grid.ys[0]).coerceAtLeast(1e-6)
+                            val zL = if (i > 0 && grid.zs[j * grid.n + i - 1].isFinite()) grid.zs[j * grid.n + i - 1] else z0
+                            val zR = if (i < grid.n - 1 && grid.zs[j * grid.n + i + 1].isFinite()) grid.zs[j * grid.n + i + 1] else z0
+                            val zD = if (j > 0 && grid.zs[(j - 1) * grid.n + i].isFinite()) grid.zs[(j - 1) * grid.n + i] else z0
+                            val zU = if (j < grid.n - 1 && grid.zs[(j + 1) * grid.n + i].isFinite()) grid.zs[(j + 1) * grid.n + i] else z0
+                            val spanX = if (i in 1 until grid.n - 1) 2.0 * dx else dx
+                            val spanY = if (j in 1 until grid.n - 1) 2.0 * dy else dy
+                            val dfdx = (zR - zL) / spanX
+                            val dfdy = (zU - zD) / spanY
+                            "(${fmtVal(x0)}; ${fmtVal(y0)}; ${fmtVal(z0)}) · ∇f = (${fmtVal(dfdx)}; ${fmtVal(dfdy)})"
+                        } else {
+                            "z ∈ [${fmtVal(grid.zMin)}; ${fmtVal(grid.zMax)}] · тап по точке — ∇f"
+                        }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = colorScheme.surface.copy(alpha = 0.84f),
+                            color = colorScheme.surface.copy(alpha = 0.88f),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(10.dp)
                         ) {
                             Text(
-                                text = "z ∈ [$zMinTxt; $zMaxTxt]",
+                                text = pillText,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = colorScheme.onSurfaceVariant,
+                                color = if (inspectedVertexIdx >= 0) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                fontWeight = if (inspectedVertexIdx >= 0) FontWeight.SemiBold else FontWeight.Normal,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }

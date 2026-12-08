@@ -144,7 +144,6 @@ fun AdvancedAnalysisScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
                     title = "Высший анализ",
-                    subtitle = "∂f/∂x · ∇f · ОДУ (RK4) · ряд Тейлора",
                     onBack = onClose
                 )
 

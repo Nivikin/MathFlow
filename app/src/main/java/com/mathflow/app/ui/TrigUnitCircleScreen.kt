@@ -227,7 +227,6 @@ fun TrigUnitCircleScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
                     title = "Тригонометрия",
-                    subtitle = "Вращайте точку · магнит к табличным углам",
                     onBack = onClose
                 )
 

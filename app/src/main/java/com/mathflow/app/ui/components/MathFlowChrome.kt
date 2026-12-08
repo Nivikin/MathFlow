@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,7 +71,7 @@ fun MathFlowTopBar(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -81,7 +81,7 @@ fun MathFlowTopBar(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -120,10 +120,10 @@ fun LiquidHeaderActionPill(
         color = if (emphasized) colorScheme.primaryContainer else glassSurface,
         contentColor = if (emphasized) colorScheme.onPrimaryContainer else colorScheme.onSurface,
         border = if (emphasized) null else BorderStroke(1.dp, glassBorder),
-        modifier = modifier.height(height)
+        modifier = modifier.defaultMinSize(minHeight = height)
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 13.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

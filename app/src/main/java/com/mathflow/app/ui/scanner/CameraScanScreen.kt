@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +26,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -106,7 +110,11 @@ import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.ui.CalculatorKeyboardMode
 import com.mathflow.app.ui.CalculatorViewModel
 import com.mathflow.app.ui.MathFieldView
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
+import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import java.nio.ByteBuffer
@@ -126,6 +134,33 @@ private enum class ScannerInputMode(val label: String) {
 }
 
 private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
+
+private fun reticleTopBottom(halfH: Float): Pair<Float, Float> {
+    val top = (0.44f - halfH).coerceAtLeast(0.14f)
+    val bottom = (0.44f + halfH).coerceAtMost(0.74f).coerceAtLeast(top + 0.12f)
+    return top to bottom
+}
+
+private fun rotateBitmap90(src: Bitmap): Bitmap {
+    val matrix = Matrix().apply { postRotate(90f) }
+    return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+}
+
+private fun invertBitmapColors(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+    for (i in pixels.indices) {
+        val c = pixels[i]
+        val a = c and 0xFF000000.toInt()
+        val r = 255 - ((c ushr 16) and 0xFF)
+        val g = 255 - ((c ushr 8) and 0xFF)
+        val b = 255 - (c and 0xFF)
+        pixels[i] = a or (r shl 16) or (g shl 8) or b
+    }
+    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+}
 
 @Composable
 fun CameraScanScreen(
@@ -319,6 +354,24 @@ fun CameraScanScreen(
                         processBitmapForOcr(cropped)
                     }
                 },
+                onRotateAndRescan = {
+                    val src = capturedBitmap
+                    if (src != null && !src.isRecycled) {
+                        scope.launch {
+                            val rotated = withContext(Dispatchers.Default) { rotateBitmap90(src) }
+                            processBitmapForOcr(rotated)
+                        }
+                    }
+                },
+                onInvertAndRescan = {
+                    val src = capturedBitmap
+                    if (src != null && !src.isRecycled) {
+                        scope.launch {
+                            val inverted = withContext(Dispatchers.Default) { invertBitmapColors(src) }
+                            processBitmapForOcr(inverted)
+                        }
+                    }
+                },
                 onPickGallery = { galleryLauncher.launch("image/*") },
                 onClose = onClose,
                 onSendToCalculator = onSendToCalculator,
@@ -392,7 +445,7 @@ fun CameraScanScreen(
                                     it.surfaceProvider = previewView.surfaceProvider
                                 }
                                 val capture = ImageCapture.Builder()
-                                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                                     .build()
                                 val analysis = ImageAnalysis.Builder()
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -405,8 +458,7 @@ fun CameraScanScreen(
                                                     null
                                                 } else {
                                                     lastLiveScanMs = now
-                                                    val topF = (0.44f - latestHalfH).coerceIn(0.08f, 0.78f)
-                                                    val botF = (0.44f + latestHalfH).coerceIn(topF + 0.10f, 0.90f)
+                                                    val (topF, botF) = reticleTopBottom(latestHalfH)
                                                     extractYuvReticleGrayImage(
                                                         image = proxy,
                                                         previewViewWidth = latestViewW,
@@ -450,6 +502,20 @@ fun CameraScanScreen(
                                 imageCapture = capture
                                 hasFlashUnit = cam.cameraInfo.hasFlashUnit()
                                 cameraError = null
+                                // Auto-focus immediately on the center of the formula scan window
+                                previewView.post {
+                                    runCatching {
+                                        val cx = previewView.width * 0.5f
+                                        val cy = previewView.height * 0.44f
+                                        if (cx > 1f && cy > 1f) {
+                                            val pt = previewView.meteringPointFactory.createPoint(cx, cy)
+                                            val action = FocusMeteringAction.Builder(pt)
+                                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                                .build()
+                                            cam.cameraControl.startFocusAndMetering(action)
+                                        }
+                                    }
+                                }
                             }.onFailure { err ->
                                 cameraError = err.localizedMessage ?: "Камера недоступна на этом устройстве"
                             }
@@ -497,10 +563,9 @@ fun CameraScanScreen(
                 ) {
                     val l = size.width * boxLeftFrac
                     val r = size.width * boxRightFrac
-                    val cy = size.height * 0.44f
-                    val halfH = size.height * boxHalfHeightFrac
-                    val t = (cy - halfH).coerceAtLeast(size.height * 0.14f)
-                    val b = (cy + halfH).coerceAtMost(size.height * 0.74f)
+                    val (topF, botF) = reticleTopBottom(boxHalfHeightFrac)
+                    val t = size.height * topF
+                    val b = size.height * botF
                     val radius = 18.dp.toPx()
 
                     maskPath.reset()
@@ -783,8 +848,7 @@ fun CameraScanScreen(
                                                         image.close()
                                                         if (rawBmp == null) null
                                                         else {
-                                                            val topF = (0.44f - halfH).coerceIn(0.08f, 0.78f)
-                                                            val botF = (0.44f + halfH).coerceIn(topF + 0.10f, 0.90f)
+                                                            val (topF, botF) = reticleTopBottom(halfH)
                                                             val res = ScannerImageUtils.rotateAndCropViewportReticle(
                                                                 source = rawBmp,
                                                                 rotationDegrees = rotation,
@@ -965,18 +1029,14 @@ private fun ScanReviewContent(
     decimalSeparator: Char,
     onRetake: () -> Unit,
     onCropAndRescan: (leftFrac: Float, topFrac: Float, rightFrac: Float, bottomFrac: Float) -> Unit,
+    onRotateAndRescan: () -> Unit,
+    onInvertAndRescan: () -> Unit,
     onPickGallery: () -> Unit,
     onClose: () -> Unit,
     onSendToCalculator: (expression: String, algebraMode: Boolean) -> Unit,
     onOpenGraph: (expression: String) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val cardSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)
-    }
-    val cardBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
     val parsed = remember(editableFormula) {
         ScannedExpressionParser.parseAndValidate(editableFormula)
@@ -1009,189 +1069,244 @@ private fun ScanReviewContent(
         parsed.isValid && cleanedExpr.isNotBlank() && '\n' !in cleanedExpr && GraphEngine.compile(cleanedExpr) != null
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+    Column(modifier = Modifier.fillMaxSize()) {
+        MathFlowTopBar(
+            title = "Проверка",
+            onBack = onClose,
+            actions = {
+                LiquidHeaderActionPill(text = "Переснять", onClick = onRetake)
+                LiquidHeaderActionPill(text = "Фото", onClick = onPickGallery)
             }
-            Text(
-                text = "Проверка формулы",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onRetake) { Text("Переснять") }
-            TextButton(onClick = onPickGallery) { Text("Фото") }
-        }
+        )
 
-        var cropExpanded by remember(bitmap) { mutableStateOf(false) }
-        var cropL by remember(bitmap) { mutableFloatStateOf(0.05f) }
-        var cropR by remember(bitmap) { mutableFloatStateOf(0.95f) }
-        var cropT by remember(bitmap) { mutableFloatStateOf(0.05f) }
-        var cropB by remember(bitmap) { mutableFloatStateOf(0.95f) }
-        val cropMaskPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
-        val cropDensity = androidx.compose.ui.platform.LocalDensity.current
-        val cropBorderStroke = remember(cropDensity) { Stroke(width = with(cropDensity) { 2.dp.toPx() }) }
-
-        Box(
+        Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .height(152.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.08f))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val imgBitmap = remember(bitmap) { bitmap.asImageBitmap() }
-            Image(
-                bitmap = imgBitmap,
-                contentDescription = "Снимок формулы",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (cropExpanded) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val l = size.width * cropL
-                    val r = size.width * cropR
-                    val t = size.height * cropT
-                    val b = size.height * cropB
-                    cropMaskPath.reset()
-                    cropMaskPath.addRect(Rect(0f, 0f, size.width, size.height))
-                    cropMaskPath.addRect(Rect(l, t, r, b))
-                    drawPath(cropMaskPath, Color.Black.copy(alpha = 0.52f))
-                    drawRect(
-                        color = colorScheme.primary,
-                        topLeft = Offset(l, t),
-                        size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
-                        style = cropBorderStroke
-                    )
-                }
+            var cropMode by remember(bitmap) { mutableStateOf(false) }
+            var cropL by remember(bitmap) { mutableFloatStateOf(0.06f) }
+            var cropR by remember(bitmap) { mutableFloatStateOf(0.94f) }
+            var cropT by remember(bitmap) { mutableFloatStateOf(0.06f) }
+            var cropB by remember(bitmap) { mutableFloatStateOf(0.94f) }
+            val cropMaskPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
+            val cropDensity = androidx.compose.ui.platform.LocalDensity.current
+            val cropBorderStroke = remember(cropDensity) { Stroke(width = with(cropDensity) { 2.2.dp.toPx() }) }
+            val bmpAspect = remember(bitmap) {
+                (bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f)).coerceIn(1.25f, 3.4f)
             }
-            if (!isProcessing) {
-                Surface(
-                    onClick = { cropExpanded = !cropExpanded },
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.Black.copy(alpha = 0.62f),
-                    contentColor = Color.White,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                ) {
-                    Text(
-                        text = if (cropExpanded) "Скрыть кроп" else "Обрезать",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            if (isProcessing) {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
-                        Text("Распознаю формулу...", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
 
-        if (cropExpanded && !isProcessing) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = cardSurface,
-                border = BorderStroke(1.dp, cardBorder)
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Уточните рамку вокруг формулы", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Слева", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
-                        Slider(value = cropL, onValueChange = { cropL = it.coerceAtMost(cropR - 0.15f) }, valueRange = 0f..0.8f, modifier = Modifier.weight(1f))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Справа", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
-                        Slider(value = cropR, onValueChange = { cropR = it.coerceAtLeast(cropL + 0.15f) }, valueRange = 0.2f..1f, modifier = Modifier.weight(1f))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Сверху", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
-                        Slider(value = cropT, onValueChange = { cropT = it.coerceAtMost(cropB - 0.15f) }, valueRange = 0f..0.8f, modifier = Modifier.weight(1f))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Снизу", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
-                        Slider(value = cropB, onValueChange = { cropB = it.coerceAtLeast(cropT + 0.15f) }, valueRange = 0.2f..1f, modifier = Modifier.weight(1f))
-                    }
-                    Button(
-                        onClick = {
-                            cropExpanded = false
-                            onCropAndRescan(cropL, cropT, cropR, cropB)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+            // Aspect-matched image preview with direct touch-drag crop handles (1:1 pixel accuracy)
+            LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(bmpAspect)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.08f))
                     ) {
-                        Text("Пересканировать область")
+                        val imgBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+                        Image(
+                            bitmap = imgBitmap,
+                            contentDescription = "Снимок формулы",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (cropMode && !isProcessing) {
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(bitmap) {
+                                        var activeEdge = 0 // 1=L,2=R,3=T,4=B,5=TL,6=TR,7=BL,8=BR,9=MOVE
+                                        detectDragGestures(
+                                            onDragStart = { pos ->
+                                                val fx = (pos.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                                val fy = (pos.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                                val nearL = kotlin.math.abs(fx - cropL) < 0.14f
+                                                val nearR = kotlin.math.abs(fx - cropR) < 0.14f
+                                                val nearT = kotlin.math.abs(fy - cropT) < 0.18f
+                                                val nearB = kotlin.math.abs(fy - cropB) < 0.18f
+                                                activeEdge = when {
+                                                    nearL && nearT -> 5
+                                                    nearR && nearT -> 6
+                                                    nearL && nearB -> 7
+                                                    nearR && nearB -> 8
+                                                    nearL -> 1
+                                                    nearR -> 2
+                                                    nearT -> 3
+                                                    nearB -> 4
+                                                    fx in cropL..cropR && fy in cropT..cropB -> 9
+                                                    else -> 0
+                                                }
+                                            },
+                                            onDrag = { change, drag ->
+                                                change.consume()
+                                                val dx = drag.x / size.width.toFloat().coerceAtLeast(1f)
+                                                val dy = drag.y / size.height.toFloat().coerceAtLeast(1f)
+                                                when (activeEdge) {
+                                                    1 -> cropL = (cropL + dx).coerceIn(0f, cropR - 0.14f)
+                                                    2 -> cropR = (cropR + dx).coerceIn(cropL + 0.14f, 1f)
+                                                    3 -> cropT = (cropT + dy).coerceIn(0f, cropB - 0.16f)
+                                                    4 -> cropB = (cropB + dy).coerceIn(cropT + 0.16f, 1f)
+                                                    5 -> {
+                                                        cropL = (cropL + dx).coerceIn(0f, cropR - 0.14f)
+                                                        cropT = (cropT + dy).coerceIn(0f, cropB - 0.16f)
+                                                    }
+                                                    6 -> {
+                                                        cropR = (cropR + dx).coerceIn(cropL + 0.14f, 1f)
+                                                        cropT = (cropT + dy).coerceIn(0f, cropB - 0.16f)
+                                                    }
+                                                    7 -> {
+                                                        cropL = (cropL + dx).coerceIn(0f, cropR - 0.14f)
+                                                        cropB = (cropB + dy).coerceIn(cropT + 0.16f, 1f)
+                                                    }
+                                                    8 -> {
+                                                        cropR = (cropR + dx).coerceIn(cropL + 0.14f, 1f)
+                                                        cropB = (cropB + dy).coerceIn(cropT + 0.16f, 1f)
+                                                    }
+                                                    9 -> {
+                                                        val w = cropR - cropL
+                                                        val h = cropB - cropT
+                                                        val nl = (cropL + dx).coerceIn(0f, 1f - w)
+                                                        val nt = (cropT + dy).coerceIn(0f, 1f - h)
+                                                        cropL = nl; cropR = nl + w
+                                                        cropT = nt; cropB = nt + h
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
+                                val l = size.width * cropL
+                                val r = size.width * cropR
+                                val t = size.height * cropT
+                                val b = size.height * cropB
+                                cropMaskPath.reset()
+                                cropMaskPath.addRect(Rect(0f, 0f, size.width, size.height))
+                                cropMaskPath.addRect(Rect(l, t, r, b))
+                                drawPath(cropMaskPath, Color.Black.copy(alpha = 0.56f))
+                                drawRect(
+                                    color = colorScheme.primary,
+                                    topLeft = Offset(l, t),
+                                    size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
+                                    style = cropBorderStroke
+                                )
+                                val handleR = 6.dp.toPx()
+                                listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { pt ->
+                                    drawCircle(Color.White, radius = handleR + 1.5.dp.toPx(), center = pt)
+                                    drawCircle(colorScheme.primary, radius = handleR, center = pt)
+                                }
+                            }
+                        }
+                        if (isProcessing) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+                                    Text("Распознаю формулу…", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact image tools row (direct touch-crop, rotate 90°, invert dark/light)
+                    if (!isProcessing) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (cropMode) {
+                                LiquidHeaderActionPill(
+                                    text = "Применить кроп",
+                                    emphasized = true,
+                                    onClick = {
+                                        cropMode = false
+                                        onCropAndRescan(cropL, cropT, cropR, cropB)
+                                    }
+                                )
+                                LiquidHeaderActionPill(
+                                    text = "Отмена",
+                                    onClick = { cropMode = false }
+                                )
+                            } else {
+                                LiquidHeaderActionPill(
+                                    text = "Обрезать",
+                                    onClick = { cropMode = true }
+                                )
+                                LiquidHeaderActionPill(
+                                    text = "Повернуть 90°",
+                                    onClick = onRotateAndRescan
+                                )
+                                LiquidHeaderActionPill(
+                                    text = "Инверсия",
+                                    onClick = onInvertAndRescan
+                                )
+                            }
+                        }
+                        if (cropMode) {
+                            Text(
+                                text = "Потяните углы или рамку прямо на фото, затем нажмите «Применить кроп»",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = cardSurface,
-            border = BorderStroke(1.dp, cardBorder)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = when (parsed.kind) {
-                        ScannedMathKind.LINEAR_SYSTEM -> "Распознана система уравнений"
-                        ScannedMathKind.EQUATION -> "Распознано уравнение"
-                        ScannedMathKind.EXPRESSION -> "Распознано выражение"
-                        ScannedMathKind.INVALID -> "Проверьте выражение"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (parsed.isValid) colorScheme.primary else colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                OutlinedTextField(
-                    value = editableFormula,
-                    onValueChange = onFormulaChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 4,
-                    label = { Text("Формула (можно поправить)") },
-                    shape = RoundedCornerShape(14.dp)
-                )
-
-                var showLatexEditor by remember(latexText.isNotBlank()) { mutableStateOf(latexText.isNotBlank()) }
-                if (latexText.isNotBlank() || showLatexEditor) {
+            LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    var showLatexEditor by remember(bitmap) { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Распознанный LaTeX (CoMER)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant
+                            text = when (parsed.kind) {
+                                ScannedMathKind.LINEAR_SYSTEM -> "Система уравнений"
+                                ScannedMathKind.EQUATION -> "Уравнение"
+                                ScannedMathKind.EXPRESSION -> "Выражение"
+                                ScannedMathKind.INVALID -> "Проверьте формулу"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (parsed.isValid) colorScheme.primary else colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        TextButton(
-                            onClick = { showLatexEditor = !showLatexEditor },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Text(if (showLatexEditor) "Скрыть" else "Показать", fontSize = 11.sp)
+                        if (latexText.isNotBlank()) {
+                            LiquidHeaderActionPill(
+                                text = if (showLatexEditor) "Скрыть LaTeX" else "LaTeX",
+                                emphasized = showLatexEditor,
+                                height = 28.dp,
+                                onClick = { showLatexEditor = !showLatexEditor }
+                            )
                         }
                     }
+
+                    OutlinedTextField(
+                        value = editableFormula,
+                        onValueChange = onFormulaChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 4,
+                        label = { Text("Формула (можно поправить)") },
+                        shape = RoundedCornerShape(14.dp)
+                    )
+
                     if (showLatexEditor) {
                         OutlinedTextField(
                             value = latexText,
@@ -1199,123 +1314,119 @@ private fun ScanReviewContent(
                             modifier = Modifier.fillMaxWidth(),
                             maxLines = 3,
                             textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                            label = { Text("LaTeX") },
+                            label = { Text("LaTeX (CoMER)") },
                             supportingText = latexParse?.error?.let { err -> { Text(err) } },
                             shape = RoundedCornerShape(14.dp)
                         )
                     }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    QUICK_FIX_TOKENS.forEach { token ->
-                        Surface(
-                            onClick = { onFormulaChange(editableFormula + token) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = token,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QUICK_FIX_TOKENS.forEach { token ->
+                            Surface(
+                                onClick = { onFormulaChange(editableFormula + token) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                contentColor = colorScheme.onSecondaryContainer
+                            ) {
+                                Text(
+                                    text = token,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (cleanedExpr.isNotBlank()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = cardSurface,
-                border = BorderStroke(1.dp, cardBorder)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "2D-предпросмотр и быстрый ответ",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                    if (previewDoc != null) {
-                        MathFieldView(
-                            document = previewDoc,
-                            serializedText = cleanedExpr,
-                            compact = true,
-                            onMoveCursor = { _, _ -> },
-                            modifier = Modifier.fillMaxWidth(),
-                            readOnly = true,
-                            textSize = 22.sp,
-                            textColor = colorScheme.onSurface
-                        )
-                    } else {
+            if (cleanedExpr.isNotBlank()) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = MathDisplayFormatter.format(cleanedExpr, decimalSeparator),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colorScheme.onSurface
+                            text = "Предпросмотр и быстрый ответ",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant
                         )
-                    }
+                        if (previewDoc != null) {
+                            MathFieldView(
+                                document = previewDoc,
+                                serializedText = cleanedExpr,
+                                compact = true,
+                                onMoveCursor = { _, _ -> },
+                                modifier = Modifier.fillMaxWidth(),
+                                readOnly = true,
+                                textSize = 22.sp,
+                                textColor = colorScheme.onSurface
+                            )
+                        } else {
+                            Text(
+                                text = MathDisplayFormatter.format(cleanedExpr, decimalSeparator),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colorScheme.onSurface
+                            )
+                        }
 
-                    val answerText = livePreview?.primary?.takeIf { it.isNotBlank() }
-                    if (answerText != null) {
-                        Text(
-                            text = "= ${MathDisplayFormatter.format(answerText, decimalSeparator)}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else if (!parsed.isValid) {
-                        Text(
-                            text = statusError ?: parsed.errorMessage ?: "Поправьте запись формулы выше",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.error
-                        )
+                        val answerText = livePreview?.primary?.takeIf { it.isNotBlank() }
+                        if (answerText != null) {
+                            Text(
+                                text = "= ${MathDisplayFormatter.format(answerText, decimalSeparator)}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else if (!parsed.isValid) {
+                            Text(
+                                text = statusError ?: parsed.errorMessage ?: "Поправьте запись формулы выше",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.error
+                            )
+                        }
                     }
                 }
+            } else if (statusError != null) {
+                Text(
+                    text = statusError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
-        } else if (statusError != null) {
-            Text(
-                text = statusError,
-                style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.error,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = {
-                    if (cleanedExpr.isNotBlank()) {
-                        onSendToCalculator(cleanedExpr, isAlgebra)
-                    }
-                },
-                enabled = cleanedExpr.isNotBlank() && !isProcessing,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Решить в калькуляторе", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (canGraph) {
-                OutlinedButton(
-                    onClick = { onOpenGraph(cleanedExpr) },
-                    enabled = !isProcessing,
-                    modifier = Modifier.height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp)
+                Button(
+                    onClick = {
+                        if (cleanedExpr.isNotBlank()) {
+                            onSendToCalculator(cleanedExpr, isAlgebra)
+                        }
+                    },
+                    enabled = cleanedExpr.isNotBlank() && !isProcessing,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(18.dp)
                 ) {
-                    Text("График")
+                    Text("Решить в калькуляторе", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                }
+                if (canGraph) {
+                    OutlinedButton(
+                        onClick = { onOpenGraph(cleanedExpr) },
+                        enabled = !isProcessing,
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp)
+                    ) {
+                        Text("График")
+                    }
                 }
             }
         }
@@ -1390,6 +1501,15 @@ private fun extractYuvReticleGrayImage(
 }.getOrNull()
 
 private fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? = runCatching {
+    val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+        runCatching {
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    } ?: ExifInterface.ORIENTATION_NORMAL
+
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -1398,7 +1518,22 @@ private fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap
         sample *= 2
     }
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        ?: return null
+    val rotDeg = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (rotDeg == 0f) {
+        decoded
+    } else {
+        val m = Matrix().apply { postRotate(rotDeg) }
+        val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+        if (rotated !== decoded) decoded.recycle()
+        rotated
+    }
 }.getOrNull()
 
 private fun imageProxyToBitmap(image: ImageProxy): Bitmap? = runCatching {

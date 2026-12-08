@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.LiveSheetEngine
 import com.mathflow.app.engine.LiveSheetLineInput
 import com.mathflow.app.engine.LiveSheetPreset
@@ -69,6 +70,8 @@ fun LiveSheetScreen(
     userVariables: Map<String, UserVariable>,
     initialSavedLines: List<String>? = null,
     onSaveLines: (List<String>) -> Unit = {},
+    onOpenGraph: (String) -> Unit = {},
+    onInsertResult: (String) -> Unit = {},
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -125,14 +128,24 @@ fun LiveSheetScreen(
         LiveSheetEngine.evaluateSheet(lines, angle, precision, decimalSeparator, userVariables)
     }
 
+    val lastValidResult = remember(evaluated) {
+        evaluated.lastOrNull { !it.isError && it.displayResult.isNotBlank() }?.displayResult
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
                     title = "Живой лист",
-                    subtitle = "Свяжите строки переменными · тяните число",
                     onBack = onClose,
                     actions = {
+                        if (lastValidResult != null) {
+                            LiquidHeaderActionPill(
+                                text = "В калькулятор",
+                                emphasized = true,
+                                onClick = { onInsertResult(lastValidResult.replace('−', '-')) }
+                            )
+                        }
                         LiquidHeaderActionPill(
                             text = "Копировать",
                             onClick = { copyText(LiveSheetEngine.exportPlainText(evaluated)) }
@@ -306,21 +319,40 @@ fun LiveSheetScreen(
                                         Box(modifier = Modifier.size(1.dp))
                                     }
 
-                                    if (row.displayResult.isNotBlank()) {
-                                        Surface(
-                                            onClick = { if (!row.isError) copyText(row.displayResult) },
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (row.isError) colorScheme.errorContainer else colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                            contentColor = if (row.isError) colorScheme.onErrorContainer else colorScheme.primary
-                                        ) {
-                                            Text(
-                                                text = if (row.isError) row.displayResult else "= ${row.displayResult}",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                    val graphCandidate = remember(row.text) {
+                                        val clean = row.text.trim()
+                                        if ('x' !in clean.lowercase()) null
+                                        else if (runCatching { GraphEngine.compile(clean) != null }.getOrDefault(false)) clean
+                                        else null
+                                    }
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (graphCandidate != null) {
+                                            LiquidHeaderActionPill(
+                                                text = "График →",
+                                                height = 30.dp,
+                                                onClick = { onOpenGraph(graphCandidate) }
                                             )
+                                        }
+                                        if (row.displayResult.isNotBlank()) {
+                                            Surface(
+                                                onClick = { if (!row.isError) copyText(row.displayResult) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (row.isError) colorScheme.errorContainer else colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                                contentColor = if (row.isError) colorScheme.onErrorContainer else colorScheme.primary
+                                            ) {
+                                                Text(
+                                                    text = if (row.isError) row.displayResult else "= ${row.displayResult}",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

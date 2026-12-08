@@ -49,7 +49,10 @@ import com.mathflow.app.engine.RegressionModel
 import com.mathflow.app.engine.RegressionResult
 import com.mathflow.app.engine.StatsRegressionEngine
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 
 @Composable
 fun StatsRegressionScreen(
@@ -71,24 +74,13 @@ fun StatsRegressionScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Text(
-                    "Статистика и регрессия",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            MathFlowTopBar(
+                title = "Статистика",
+                onBack = onClose
+            )
 
-            // Liquid Glass toggle pill (Статистика | Регрессия | Гипотезы)
-            LiquidTogglePill(
+            // Unified Liquid Glass segmented slider (Статистика | Регрессия | Гипотезы)
+            LiquidSegmentedSlider(
                 options = listOf(0, 1, 2),
                 selected = selectedTab,
                 label = {
@@ -101,8 +93,9 @@ fun StatsRegressionScreen(
                 onSelect = { selectedTab = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                height = 38.dp,
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                height = MathFlowChromeTokens.SegmentedHeight,
+                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
                 fontSize = 12.sp
             )
 
@@ -111,7 +104,7 @@ fun StatsRegressionScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (selectedTab == 0) {

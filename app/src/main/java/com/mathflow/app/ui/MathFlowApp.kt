@@ -496,6 +496,11 @@ fun MathFlowApp(
                                 pendingTemplate = next to tpl
                                 animateToTab(0)
                             },
+                            onInsertExpression = { exprTxt ->
+                                insertCounter += 1L
+                                pendingInsert = insertCounter to exprTxt
+                                animateToTab(0)
+                            },
                             onOpenSettings = openSettingsOverlay
                         )
                         else -> HistoryScreen(
@@ -693,6 +698,17 @@ fun MathFlowApp(
                                     initialSavedLines = savedSheetLines,
                                     onSaveLines = { nextLines ->
                                         scope.launch { settingsRepository.setLiveSheetLines(nextLines) }
+                                    },
+                                    onOpenGraph = { graphExpr ->
+                                        keyboardController?.hide()
+                                        activeOverlay = AppOverlay.Graph(expression = graphExpr)
+                                    },
+                                    onInsertResult = { valTxt ->
+                                        keyboardController?.hide()
+                                        insertCounter += 1L
+                                        pendingInsert = insertCounter to valTxt
+                                        activeOverlay = null
+                                        if (pagerState.currentPage != 0) animateToTab(0)
                                     },
                                     onClose = closeTopOverlay
                                 )

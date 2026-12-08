@@ -88,7 +88,20 @@ object ImagePreprocessor {
             y += stepY
         }
         val borderMean = if (count > 0) sum.toDouble() / count else 255.0
-        if (borderMean >= 105.0) return img
+        // Также проверяем медиану яркости кадра (помогает, если тёмный экран снят со светлой рамкой вокруг)
+        val hist = IntArray(256)
+        for (p in img.pixels) hist[p.coerceIn(0, 255)]++
+        val half = img.pixels.size / 2
+        var acc = 0
+        var median = 255
+        for (i in 0..255) {
+            acc += hist[i]
+            if (acc >= half) {
+                median = i
+                break
+            }
+        }
+        if (borderMean >= 110.0 && median >= 115) return img
         val inverted = IntArray(img.pixels.size) { 255 - img.pixels[it].coerceIn(0, 255) }
         return GrayImage(w, h, inverted)
     }
@@ -432,7 +445,7 @@ object ImagePreprocessor {
         if (abs(skew) >= 0.75) {
             cur = rotate(cur, -skew, fillValue = 255)
         }
-        cur = flattenIllumination(cur, windowRadius = max(12, min(cur.width, cur.height) / 9))
+        cur = flattenIllumination(cur, windowRadius = max(24, min(cur.width, cur.height) / 3))
         cur = stretchContrast(cur)
         if (binarize) {
             cur = adaptiveBinarize(cur, windowRadius = max(8, min(cur.width, cur.height) / 14))

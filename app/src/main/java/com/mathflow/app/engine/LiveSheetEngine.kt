@@ -48,6 +48,49 @@ object LiveSheetEngine {
 
     private val RAW_ASSIGNMENT_REGEX = Regex("""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)(.*)$""")
 
+    /**
+     * Inline SI/currency unit factors for Soulver-style sheet lines like
+     * `220 V / 44 ohm`, `30 cm + 0.5 m`, `120 km / 1.5 h`, `500 ₽ + 20%`.
+     * Applied only when a unit token follows a number separated by whitespace and is NOT a user variable.
+     */
+    private val INLINE_UNIT_FACTORS: Map<String, Double> = mapOf(
+        "km" to 1000.0, "км" to 1000.0,
+        "m" to 1.0, "м" to 1.0,
+        "cm" to 0.01, "см" to 0.01,
+        "mm" to 0.001, "мм" to 0.001,
+        "kg" to 1.0, "кг" to 1.0,
+        "g" to 0.001, "г" to 0.001,
+        "h" to 3600.0, "ч" to 3600.0,
+        "min" to 60.0, "мин" to 60.0,
+        "s" to 1.0, "с" to 1.0,
+        "ms" to 0.001, "мс" to 0.001,
+        "kW" to 1000.0, "кВт" to 1000.0,
+        "W" to 1.0, "Вт" to 1.0,
+        "V" to 1.0, "В" to 1.0,
+        "A" to 1.0, "А" to 1.0,
+        "ohm" to 1.0, "Ом" to 1.0, "Ω" to 1.0,
+        "₽" to 1.0, "$" to 1.0, "€" to 1.0
+    )
+
+    private val INLINE_UNIT_REGEX = Regex(
+        """(\d+(?:[.,]\d+)?)\s+(km|cm|mm|kg|ms|min|kW|ohm|км|см|мм|кг|мс|мин|кВт|Вт|Ом|м|г|ч|с|В|А|m|g|h|s|W|V|A|Ω|₽|\$|€)(?![A-Za-zА-Яа-я0-9_])"""
+    )
+
+    /** Normalizes inline units (e.g. `30 cm + 0.5 m` -> `(30 * 0.01) + 0.5`) without overriding user variables. */
+    fun normalizeInlineUnits(source: String, activeVariables: Set<String> = emptySet()): String {
+        val withoutAttachedCurrency = source.replace(Regex("""(\d+(?:[.,]\d+)?)\s*([₽$€])"""), "$1")
+        return INLINE_UNIT_REGEX.replace(withoutAttachedCurrency) { match ->
+            val num = match.groupValues[1]
+            val unit = match.groupValues[2]
+            if (activeVariables.any { it.equals(unit, ignoreCase = true) }) {
+                match.value
+            } else {
+                val factor = INLINE_UNIT_FACTORS[unit] ?: return@replace match.value
+                if (factor == 1.0) num else "($num * $factor)"
+            }
+        }
+    }
+
     fun evaluateSheet(
         lines: List<LiveSheetLineInput>,
         angleMode: AngleMode = AngleMode.DEG,
@@ -75,7 +118,7 @@ object LiveSheetEngine {
             val assignment = UserVariableManager.parseAssignmentCandidate(raw)
             if (assignment != null) {
                 val (varName, rhs) = assignment
-                val normalizedRhs = SmartPasteNormalizer.normalize(rhs)
+                val normalizedRhs = SmartPasteNormalizer.normalize(normalizeInlineUnits(rhs, env.keys))
                 val eval = UserVariableManager.evaluateDefinition(
                     name = varName,
                     expression = normalizedRhs,
@@ -140,7 +183,7 @@ object LiveSheetEngine {
                     )
                     continue
                 }
-                val normalized = SmartPasteNormalizer.normalize(raw)
+                val normalized = SmartPasteNormalizer.normalize(normalizeInlineUnits(raw, env.keys))
                 val res = NumericExpressionEngine.evaluate(
                     NumericRequest(
                         expression = normalized,

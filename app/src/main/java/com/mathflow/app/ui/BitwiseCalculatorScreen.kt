@@ -113,8 +113,7 @@ fun BitwiseCalculatorScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
-                    title = "Биты и HEX",
-                    subtitle = "Нажимайте по битам · DEC / HEX / OCT / BIN",
+                    title = "Битовый",
                     onBack = onClose,
                     actions = {
                         LiquidTogglePill(
@@ -122,10 +121,10 @@ fun BitwiseCalculatorScreen(
                             selected = signedView,
                             label = { if (it) "INT" else "UINT" },
                             onSelect = { signedView = it },
-                            modifier = Modifier.width(114.dp),
+                            modifier = Modifier.width(120.dp),
                             height = MathFlowChromeTokens.HeaderActionHeight,
                             fontSize = 11.5.sp,
-                            horizontalItemPadding = 6.dp
+                            horizontalItemPadding = 8.dp
                         )
                     }
                 )

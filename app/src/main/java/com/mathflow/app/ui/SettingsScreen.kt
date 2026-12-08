@@ -502,11 +502,11 @@ private fun SettingsSwitchRow(
                     onCheckedChange(target)
                 }
             },
-            height = 30.dp,
-            fontSize = 11.sp,
-            horizontalItemPadding = 6.dp,
+            height = 34.dp,
+            fontSize = 11.5.sp,
+            horizontalItemPadding = 8.dp,
             enabled = enabled,
-            modifier = Modifier.width(100.dp)
+            modifier = Modifier.width(118.dp)
         )
     }
 }

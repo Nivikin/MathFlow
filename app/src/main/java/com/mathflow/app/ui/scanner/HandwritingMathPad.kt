@@ -154,7 +154,7 @@ fun HandwritingMathPad(
     ) {
         // Live 2D recognition preview card
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             color = glassSurface,
             border = BorderStroke(1.dp, glassBorder),
             modifier = Modifier.fillMaxWidth()
@@ -236,7 +236,7 @@ fun HandwritingMathPad(
 
         // Interactive 120 FPS drawing surface
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = colorScheme.surface,
             border = BorderStroke(1.2.dp, colorScheme.primary.copy(alpha = 0.28f)),
             modifier = Modifier
@@ -247,7 +247,7 @@ fun HandwritingMathPad(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(colorScheme.surface)
                         .semantics { contentDescription = "Поле рукописного ввода математической формулы" }
                         .pointerInput(Unit) {

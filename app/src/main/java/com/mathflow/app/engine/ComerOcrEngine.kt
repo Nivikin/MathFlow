@@ -162,8 +162,27 @@ class ComerOcrEngine(
     suspend fun recognize(image: GrayImage, beamWidth: Int): OcrResult? =
         lock.withLock {
             withContext(Dispatchers.Default) {
-                val input = ComerPreprocessor.prepare(image) ?: return@withContext null
-                recognizeInputLocked(input, beamWidth.coerceAtLeast(1))
+                val bw = beamWidth.coerceAtLeast(1)
+                val primaryInput = ComerPreprocessor.prepare(image, noiseFloor = 0.36f, focusCenterLine = true)
+                val primary = primaryInput?.let { recognizeInputLocked(it, bw) }
+                if (primary != null && primary.parsed.isValid && primary.reconstructedExpression.isNotBlank()) {
+                    return@withContext primary
+                }
+                // Adaptive second pass for high-quality captures (shutter / gallery) when Pass 1 fails
+                if (bw >= 2) {
+                    val cleanInput = ComerPreprocessor.prepare(image, noiseFloor = 0.46f, focusCenterLine = true)
+                    val clean = cleanInput?.let { recognizeInputLocked(it, bw) }
+                    if (clean != null && clean.parsed.isValid && clean.reconstructedExpression.isNotBlank()) {
+                        return@withContext clean
+                    }
+                    val fullInput = ComerPreprocessor.prepare(image, noiseFloor = 0.38f, focusCenterLine = false)
+                    val full = fullInput?.let { recognizeInputLocked(it, bw) }
+                    if (full != null && full.parsed.isValid && full.reconstructedExpression.isNotBlank()) {
+                        return@withContext full
+                    }
+                    return@withContext primary ?: clean ?: full
+                }
+                primary
             }
         }
 
