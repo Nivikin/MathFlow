@@ -68,7 +68,11 @@ import com.mathflow.app.engine.OdePoint
 import com.mathflow.app.engine.OdeSolver
 import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.ui.components.DirectionalSlideSwitch
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.delay
@@ -138,28 +142,11 @@ fun AdvancedAnalysisScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Высший анализ",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Частные производные, градиент, ОДУ и ряды Тейлора",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                MathFlowTopBar(
+                    title = "Высший анализ",
+                    subtitle = "∂f/∂x · ∇f · ОДУ (RK4) · ряд Тейлора",
+                    onBack = onClose
+                )
 
                 LiquidSegmentedSlider(
                     options = AnalysisToolTab.entries,
@@ -168,10 +155,10 @@ fun AdvancedAnalysisScreen(
                     onSelect = { selectedTab = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    height = 36.dp,
-                    cornerRadius = 16.dp,
-                    fontSize = 11.5.sp
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    height = MathFlowChromeTokens.SegmentedHeight,
+                    cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                    fontSize = 12.sp
                 )
 
                 DirectionalSlideSwitch(
@@ -194,8 +181,15 @@ fun AdvancedAnalysisScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "partial_inputs") {
+                                    val partialPresets = remember {
+                                        listOf(
+                                            "x^2*y + sin(y*z)",
+                                            "x^3 - 3*x*y + y^2",
+                                            "exp(x*y) + ln(z)"
+                                        )
+                                    }
                                     Surface(
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                                         color = glassSurface,
                                         border = BorderStroke(1.dp, glassBorder),
                                         modifier = Modifier.fillMaxWidth()
@@ -204,28 +198,16 @@ fun AdvancedAnalysisScreen(
                                             modifier = Modifier.padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                listOf(
-                                                    "x^2*y + sin(y*z)",
-                                                    "x^3 - 3*x*y + y^2",
-                                                    "exp(x*y) + ln(z)"
-                                                ).forEach { preset ->
-                                                    Surface(
-                                                        onClick = { partialExpr = preset },
-                                                        shape = RoundedCornerShape(999.dp),
-                                                        color = colorScheme.surfaceVariant
-                                                    ) {
-                                                        Text(
-                                                            text = MathDisplayFormatter.format(preset, decimalSeparator),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            LiquidScrollableTabRibbon(
+                                                options = partialPresets,
+                                                selected = partialPresets.firstOrNull { it == partialExpr.trim() },
+                                                label = { MathDisplayFormatter.format(it, decimalSeparator) },
+                                                onSelect = { partialExpr = it },
+                                                horizontalPadding = 0.dp,
+                                                height = 34.dp,
+                                                fontSize = 11.5.sp,
+                                                allowReselect = true
+                                            )
                                             OutlinedTextField(
                                                 value = partialExpr,
                                                 onValueChange = { partialExpr = it },
@@ -384,7 +366,7 @@ fun AdvancedAnalysisScreen(
                             ) {
                                 item(key = "ode_inputs") {
                                     Surface(
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                                         color = glassSurface,
                                         border = BorderStroke(1.dp, glassBorder),
                                         modifier = Modifier.fillMaxWidth()
@@ -398,9 +380,9 @@ fun AdvancedAnalysisScreen(
                                                 selected = odeMethod,
                                                 label = { it.label },
                                                 onSelect = { odeMethod = it },
-                                                height = 32.dp,
-                                                cornerRadius = 14.dp,
-                                                fontSize = 11.5.sp
+                                                height = MathFlowChromeTokens.SegmentedHeight,
+                                                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                                                fontSize = 12.sp
                                             )
                                             OutlinedTextField(
                                                 value = odeExpr,
@@ -478,7 +460,7 @@ fun AdvancedAnalysisScreen(
                                             .replace('-', '−')
                                         Surface(
                                             onClick = { copyText(finalStr) },
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                                             color = glassSurface,
                                             border = BorderStroke(1.dp, glassBorder),
                                             modifier = Modifier.fillMaxWidth()
@@ -498,13 +480,11 @@ fun AdvancedAnalysisScreen(
                                                         color = colorScheme.primary,
                                                         fontWeight = FontWeight.Bold
                                                     )
-                                                    OutlinedButton(
-                                                        onClick = { onOpenSteps("y' = ${res.expression}", finalStr, res.steps) },
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                    ) {
-                                                        Text("Шаги", fontSize = 12.sp)
-                                                    }
+                                                    LiquidHeaderActionPill(
+                                                        text = "Шаги",
+                                                        height = 32.dp,
+                                                        onClick = { onOpenSteps("y' = ${res.expression}", finalStr, res.steps) }
+                                                    )
                                                 }
                                                 OdeCurveCanvas(
                                                     points = res.points,
@@ -564,7 +544,7 @@ fun AdvancedAnalysisScreen(
                             ) {
                                 item(key = "taylor_inputs") {
                                     Surface(
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                                         color = glassSurface,
                                         border = BorderStroke(1.dp, glassBorder),
                                         modifier = Modifier.fillMaxWidth()
@@ -607,9 +587,9 @@ fun AdvancedAnalysisScreen(
                                                 selected = taylorOrder,
                                                 label = { "n = $it" },
                                                 onSelect = { taylorOrder = it },
-                                                height = 32.dp,
-                                                cornerRadius = 14.dp,
-                                                fontSize = 11.5.sp
+                                                height = MathFlowChromeTokens.SegmentedHeight,
+                                                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                                                fontSize = 12.sp
                                             )
                                         }
                                     }
@@ -619,7 +599,7 @@ fun AdvancedAnalysisScreen(
                                     val tRes = taylorResult.getOrNull()
                                     Surface(
                                         onClick = { tRes?.let { copyText(it.polynomial) } },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                                         color = glassSurface,
                                         border = BorderStroke(1.dp, glassBorder),
                                         modifier = Modifier.fillMaxWidth()

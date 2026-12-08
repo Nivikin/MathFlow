@@ -3,7 +3,6 @@ package com.mathflow.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,15 +10,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -48,10 +45,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mathflow.app.R
+import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.components.LiquidTogglePill
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import kotlinx.coroutines.delay
 
 private enum class BitWidthMode(val label: String, val bits: Int) {
@@ -68,12 +66,6 @@ fun BitwiseCalculatorScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
     var widthMode by remember { mutableStateOf(BitWidthMode.B16) }
     var rawBits by remember { mutableLongStateOf(0x00A5L) }
@@ -119,64 +111,45 @@ fun BitwiseCalculatorScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Битовый калькулятор",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Нажимайте прямо по битам · DEC / HEX / OCT / BIN",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant
+            Column(modifier = Modifier.fillMaxSize()) {
+                MathFlowTopBar(
+                    title = "Биты и HEX",
+                    subtitle = "Нажимайте по битам · DEC / HEX / OCT / BIN",
+                    onBack = onClose,
+                    actions = {
+                        LiquidTogglePill(
+                            options = listOf(false, true),
+                            selected = signedView,
+                            label = { if (it) "INT" else "UINT" },
+                            onSelect = { signedView = it },
+                            modifier = Modifier.width(114.dp),
+                            height = MathFlowChromeTokens.HeaderActionHeight,
+                            fontSize = 11.5.sp,
+                            horizontalItemPadding = 6.dp
                         )
                     }
-                    Surface(
-                        onClick = { signedView = !signedView },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (signedView) colorScheme.primaryContainer else colorScheme.surfaceVariant,
-                        contentColor = if (signedView) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
-                    ) {
-                        Text(
-                            text = if (signedView) "INT" else "UINT",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
+                )
 
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 LiquidSegmentedSlider(
                     options = BitWidthMode.entries,
                     selected = widthMode,
                     label = { it.label },
                     onSelect = { widthMode = it },
-                    height = 34.dp,
-                    cornerRadius = 15.dp,
-                    fontSize = 11.5.sp
+                    height = MathFlowChromeTokens.SegmentedHeight,
+                    cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                    fontSize = 12.sp
                 )
 
                 // Live representations card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = glassSurface,
-                    border = BorderStroke(1.dp, glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -199,12 +172,7 @@ fun BitwiseCalculatorScreen(
                 }
 
                 // Interactive clickable bit matrix (8 bits per row, grouped by nibbles)
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = glassSurface,
-                    border = BorderStroke(1.dp, glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -283,14 +251,9 @@ fun BitwiseCalculatorScreen(
                 }
 
                 // Binary bitwise operations with operand B
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = glassSurface,
-                    border = BorderStroke(1.dp, glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
@@ -299,7 +262,7 @@ fun BitwiseCalculatorScreen(
                             label = { Text("Маска / операнд B (DEC, 0xHEX или 0bBIN)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -316,7 +279,7 @@ fun BitwiseCalculatorScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         op()
                                     },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(lbl, fontSize = 12.sp)
@@ -328,10 +291,14 @@ fun BitwiseCalculatorScreen(
 
                 Button(
                     onClick = { onInsertResult(displayDec.toString()) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .height(48.dp)
                 ) {
-                    Text("Вставить $displayDec в калькулятор")
+                    Text("Вставить $displayDec в калькулятор", fontWeight = FontWeight.SemiBold)
+                }
                 }
             }
 

@@ -58,6 +58,7 @@ import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CrashReportManager
 import com.mathflow.app.data.SettingsRepository
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.theme.AccentPalette
 import com.mathflow.app.ui.theme.resolveColorScheme
@@ -88,14 +89,9 @@ fun SettingsScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("Настройки", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                    }
-                }
+            MathFlowTopBar(
+                title = "Настройки",
+                onBack = onBack
             )
         }
     ) { padding ->
@@ -104,8 +100,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Section 1: Appearance & Themes (One UI 9 live mini-previews + Liquid slider)
             SettingsGroup(title = "Тема и цвета", description = "Стиль Samsung One UI 9") {

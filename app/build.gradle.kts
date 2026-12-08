@@ -26,7 +26,7 @@ fun parseVersionCodeFromSemver(versionName: String): Int {
 val resolvedVersionName = (project.findProperty("versionName") as String?)
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "3.0.1"
+    ?: "3.0.2"
 val resolvedVersionCode = (project.findProperty("versionCode") as String?)
     ?.toIntOrNull()
     ?: parseVersionCodeFromSemver(resolvedVersionName)

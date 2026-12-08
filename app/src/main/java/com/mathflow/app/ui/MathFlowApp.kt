@@ -344,11 +344,16 @@ fun MathFlowApp(
                 predictiveProgressAnim.snapTo(backEvent.progress.coerceIn(0f, 1f))
             }
             closeTopOverlay()
-        } catch (_: CancellationException) {
-            predictiveProgressAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.94f, stiffness = 460f)
-            )
+        } catch (ce: CancellationException) {
+            if (activeOverlay != null) {
+                scope.launch(FullMotionDurationScale) {
+                    predictiveProgressAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.94f, stiffness = 460f)
+                    )
+                }
+            }
+            throw ce
         }
     }
 
@@ -545,8 +550,12 @@ fun MathFlowApp(
                                 scaleY = s
                                 translationX = (1f - enterT) * size.width * 0.28f + swipeDir * size.width * 0.08f * backProgress
                                 alpha = (enterT * 1.15f).coerceIn(0f, 1f)
-                                shape = RoundedCornerShape((24f * backProgress).dp)
-                                clip = backProgress > 0.005f
+                                if (backProgress > 0.005f) {
+                                    shape = RoundedCornerShape((24f * backProgress).dp)
+                                    clip = true
+                                } else {
+                                    clip = false
+                                }
                             }
                             .background(colorScheme.background)
                             .imePadding()

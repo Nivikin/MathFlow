@@ -524,14 +524,14 @@ fun Geometry3DViewer(
             val pct = (unfoldAnim.value * 100f).roundToInt().coerceIn(0, 100)
             val isUnfolded = pct >= 50
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = cardSurface,
                 border = BorderStroke(1.dp, cardBorder),
                 shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -560,16 +560,16 @@ fun Geometry3DViewer(
                             text = if (isUnfolded) "Свернуть" else "Развернуть",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(26.dp)
+                            .height(30.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.7f else 0.85f))
+                            .background(colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.88f))
                             .pointerInput(hapticsEnabled) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -595,19 +595,22 @@ fun Geometry3DViewer(
                             },
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(unfoldAnim.value.coerceIn(0.04f, 1f))
-                                .fillMaxHeight()
-                                .background(
-                                    color = colorScheme.primary.copy(alpha = 0.72f),
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                        )
+                        val fillFraction = unfoldAnim.value.coerceIn(0f, 1f)
+                        if (fillFraction > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fillFraction)
+                                    .fillMaxHeight()
+                                    .background(
+                                        color = colorScheme.primary.copy(alpha = 0.72f),
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                            )
+                        }
                         Text(
                             text = "Развёртка · $pct%",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontFeatureSettings = "tnum"
                             ),
                             color = colorScheme.onSurface,

@@ -70,6 +70,7 @@ import com.mathflow.app.engine.GeometryModelDimensions
 import com.mathflow.app.engine.GeometryShape
 import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.delay
@@ -165,37 +166,26 @@ fun Geometry3DScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Text(
-                    text = "3D-геометрия",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                if (copiedLabel != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.primaryContainer,
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Text(
-                            text = "Скопировано",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+            // Unified Top Bar
+            MathFlowTopBar(
+                title = "3D-геометрия",
+                onBack = onClose,
+                actions = {
+                    if (copiedLabel != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "Скопировано",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
-            }
+            )
 
             // 10-shape Liquid Glass scrollable ribbon with sliding capsule
             LiquidScrollableTabRibbon(

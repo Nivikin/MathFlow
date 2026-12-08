@@ -167,7 +167,7 @@ fun SolutionStepsScreen(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
                     Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
                 }
                 Text(

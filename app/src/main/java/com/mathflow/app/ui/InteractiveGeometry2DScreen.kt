@@ -64,9 +64,12 @@ import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.engine.TriangleSolution
 import com.mathflow.app.engine.TriangleSolveMode
 import com.mathflow.app.ui.components.DirectionalSlideSwitch
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
+import com.mathflow.app.ui.components.LiquidPanelCard
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import kotlin.math.abs
 
 private val PLANAR_DASH = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
@@ -92,14 +95,7 @@ fun InteractiveGeometry2DScreen(
     onOpenSteps: (expression: String, result: String, steps: List<SolutionStep>) -> Unit,
     onClose: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
     var selectedTab by remember { mutableStateOf(Geometry2DTab.TRIANGLE) }
 
@@ -148,26 +144,11 @@ fun InteractiveGeometry2DScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Планиметрия и Матрицы 2D",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Живой чертёж треугольника и визуализация линейных преобразований",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            MathFlowTopBar(
+                title = "Планиметрия 2D",
+                subtitle = "Чертёж треугольника и матрицы 2×2",
+                onBack = onClose
+            )
 
             LiquidSegmentedSlider(
                 options = Geometry2DTab.entries,
@@ -175,8 +156,8 @@ fun InteractiveGeometry2DScreen(
                 label = { it.label },
                 onSelect = { selectedTab = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                height = 36.dp,
-                cornerRadius = 16.dp,
+                height = MathFlowChromeTokens.SegmentedHeight,
+                cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
                 fontSize = 12.sp
             )
 
@@ -207,14 +188,9 @@ fun InteractiveGeometry2DScreen(
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = glassSurface,
-                                border = BorderStroke(1.dp, glassBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     LiquidSegmentedSlider(
@@ -229,9 +205,9 @@ fun InteractiveGeometry2DScreen(
                                                 TriangleSolveMode.ASA -> { p1 = "10"; p2 = "45"; p3 = "60" }
                                             }
                                         },
-                                        height = 32.dp,
-                                        cornerRadius = 14.dp,
-                                        fontSize = 11.sp
+                                        height = MathFlowChromeTokens.SegmentedHeight,
+                                        cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                                        fontSize = 11.5.sp
                                     )
                                     val labels = when (triMode) {
                                         TriangleSolveMode.SSS -> Triple("a", "b", "c")
@@ -267,13 +243,8 @@ fun InteractiveGeometry2DScreen(
                                     modifier = Modifier.padding(4.dp)
                                 )
                             } else {
-                                Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = glassSurface,
-                                    border = BorderStroke(1.dp, glassBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -281,22 +252,17 @@ fun InteractiveGeometry2DScreen(
                                         ) {
                                             Text("Живой чертёж", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Surface(
-                                                    onClick = { showCircles = !showCircles },
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    color = if (showCircles) colorScheme.primaryContainer else colorScheme.surfaceVariant,
-                                                    contentColor = if (showCircles) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
-                                                ) {
-                                                    Text("r / R", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                                                }
-                                                OutlinedButton(
-                                                    onClick = { onOpenSteps("Треугольник (${fmt(sol.a)}; ${fmt(sol.b)}; ${fmt(sol.c)})", "S = ${fmt(sol.area)}", sol.steps) },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                                    modifier = Modifier.height(28.dp)
-                                                ) {
-                                                    Text("Шаги", fontSize = 11.sp)
-                                                }
+                                                LiquidHeaderActionPill(
+                                                    text = "r / R",
+                                                    emphasized = showCircles,
+                                                    height = 30.dp,
+                                                    onClick = { showCircles = !showCircles }
+                                                )
+                                                LiquidHeaderActionPill(
+                                                    text = "Шаги",
+                                                    height = 30.dp,
+                                                    onClick = { onOpenSteps("Треугольник (${fmt(sol.a)}; ${fmt(sol.b)}; ${fmt(sol.c)})", "S = ${fmt(sol.area)}", sol.steps) }
+                                                )
                                             }
                                         }
                                         TriangleDrawingCanvas(
@@ -333,41 +299,40 @@ fun InteractiveGeometry2DScreen(
                             PlanarGeometryEngine.analyzeMatrix2x2(aVal, bVal, cVal, dVal)
                         }
 
+                        val matchedMatrixPreset = remember(mA, mB, mC, mD) {
+                            MATRIX_PRESETS.firstOrNull { p ->
+                                p.a == mA.trim() && p.b == mB.trim() && p.c == mC.trim() && p.d == mD.trim()
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                MATRIX_PRESETS.forEach { p ->
-                                    Surface(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            mA = p.a; mB = p.b; mC = p.c; mD = p.d
-                                            morphT = 0f
-                                            playingMorph = true
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = colorScheme.surfaceVariant,
-                                        contentColor = colorScheme.onSurfaceVariant
-                                    ) {
-                                        Text(p.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                                    }
-                                }
-                            }
+                            LiquidScrollableTabRibbon(
+                                options = MATRIX_PRESETS,
+                                selected = matchedMatrixPreset,
+                                label = { it.label },
+                                onSelect = { p ->
+                                    mA = p.a; mB = p.b; mC = p.c; mD = p.d
+                                    morphT = 0f
+                                    playingMorph = true
+                                },
+                                horizontalPadding = 14.dp,
+                                height = 36.dp,
+                                fontSize = 12.sp,
+                                allowReselect = true
+                            )
 
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = glassSurface,
-                                border = BorderStroke(1.dp, glassBorder),
-                                modifier = Modifier.fillMaxWidth()
+                            LiquidPanelCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(value = mA, onValueChange = { mA = it }, label = { Text("a₁₁") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                                         OutlinedTextField(value = mB, onValueChange = { mB = it }, label = { Text("a₁₂") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
@@ -410,13 +375,12 @@ fun InteractiveGeometry2DScreen(
                                 }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = glassSurface,
-                                border = BorderStroke(1.dp, glassBorder),
-                                modifier = Modifier.fillMaxWidth()
+                            LiquidPanelCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MatrixTransformCanvas(
                                         a = aVal, b = bVal, c = cVal, d = dVal,
                                         t = morphT,

@@ -311,7 +311,7 @@ fun ConverterScreen(
                         keyboardController?.hide()
                         onClose()
                     },
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
                 }

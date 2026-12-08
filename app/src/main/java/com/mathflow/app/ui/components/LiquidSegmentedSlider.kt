@@ -610,7 +610,7 @@ fun <T> LiquidTogglePill(
 @Composable
 fun <T> LiquidScrollableTabRibbon(
     options: List<T>,
-    selected: T,
+    selected: T?,
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
@@ -618,7 +618,8 @@ fun <T> LiquidScrollableTabRibbon(
     itemSpacing: Dp = 4.dp,
     height: Dp = 36.dp,
     fontSize: TextUnit = 12.sp,
-    hapticsEnabled: Boolean = LocalHapticsEnabled.current
+    hapticsEnabled: Boolean = LocalHapticsEnabled.current,
+    allowReselect: Boolean = false
 ) {
     if (options.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
@@ -652,16 +653,26 @@ fun <T> LiquidScrollableTabRibbon(
     val capsuleWidthAnim = remember { Animatable(0f) }
     var hasInitializedCapsule by remember { mutableStateOf(false) }
 
-    val selectedIndex = options.indexOf(selected).let { if (it >= 0) it else 0 }
+    val selectedIndex = if (selected == null) -1 else options.indexOf(selected)
 
     LaunchedEffect(options) {
         itemBounds.keys.retainAll(options.indices.toSet())
     }
 
     LaunchedEffect(selectedIndex, options.size, itemBounds[selectedIndex], viewportWidthPx) {
+        if (selectedIndex < 0) {
+            if (reduceMotion) {
+                capsuleWidthAnim.snapTo(0f)
+            } else {
+                withContext(FullMotionDurationScale) {
+                    capsuleWidthAnim.animateTo(0f, spring(dampingRatio = 0.90f, stiffness = 460f))
+                }
+            }
+            return@LaunchedEffect
+        }
         val bounds = itemBounds[selectedIndex] ?: return@LaunchedEffect
         val (targetLeft, targetWidth) = bounds
-        if (!hasInitializedCapsule || reduceMotion) {
+        if (!hasInitializedCapsule || capsuleWidthAnim.value <= 2f || reduceMotion) {
             capsuleLeftAnim.snapTo(targetLeft)
             capsuleWidthAnim.snapTo(targetWidth)
             hasInitializedCapsule = true
@@ -761,7 +772,7 @@ fun <T> LiquidScrollableTabRibbon(
                                 indication = null,
                                 role = Role.Tab
                             ) {
-                                if (idx != selectedIndex) {
+                                if (idx != selectedIndex || allowReselect) {
                                     if (hapticsEnabled && !reduceMotion) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }

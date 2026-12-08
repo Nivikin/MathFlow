@@ -59,9 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.NumericExpressionEngine
+import com.mathflow.app.ui.components.LiquidPanelCard
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -102,6 +104,9 @@ private val STANDARD_ANGLES = listOf(
     StandardTrigAngle(330, "11π/6", "−1/2", "√3/2", "−√3/3", "−√3")
 )
 
+private val QUICK_TRIG_ANGLES: List<StandardTrigAngle> = listOf(0, 30, 45, 60, 90, 120, 135, 150, 180, 270)
+    .map { d -> STANDARD_ANGLES.first { it.deg == d } }
+
 private enum class TrigCircleRange(val label: String, val minDeg: Int, val maxDeg: Int) {
     ZERO_TO_2PI("[0; 2π]", 0, 360),
     MINUS_PI_TO_PI("[−π; π]", -180, 180)
@@ -117,12 +122,6 @@ fun TrigUnitCircleScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
 
     var angleDeg by remember { mutableFloatStateOf(30f) }
     var lastSnappedDeg by remember { mutableIntStateOf(30) }
@@ -225,51 +224,47 @@ fun TrigUnitCircleScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Тригонометрическая окружность",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Вращайте точку · магнит к табличным углам",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            Column(modifier = Modifier.fillMaxSize()) {
+                MathFlowTopBar(
+                    title = "Тригонометрия",
+                    subtitle = "Вращайте точку · магнит к табличным углам",
+                    onBack = onClose
+                )
 
+                // Unified Liquid Glass scrollable standard angles ribbon
+                LiquidScrollableTabRibbon(
+                    options = QUICK_TRIG_ANGLES,
+                    selected = matchedStandard?.takeIf { it in QUICK_TRIG_ANGLES },
+                    label = { "${it.deg}° (${it.radLabel})" },
+                    onSelect = { std ->
+                        angleDeg = std.deg.toFloat()
+                        lastSnappedDeg = std.deg
+                    },
+                    horizontalPadding = 14.dp,
+                    height = 36.dp,
+                    fontSize = 12.sp
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 LiquidSegmentedSlider(
                     options = TrigCircleRange.entries,
                     selected = rangeMode,
                     label = { it.label },
                     onSelect = { rangeMode = it },
-                    height = 34.dp,
-                    cornerRadius = 15.dp,
-                    fontSize = 11.5.sp
+                    height = MathFlowChromeTokens.SegmentedHeight,
+                    cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                    fontSize = 12.sp
                 )
 
                 // Interactive Unit Circle Canvas
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = glassSurface,
-                    border = BorderStroke(1.dp, glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     val primary = colorScheme.primary
                     val tertiary = colorScheme.tertiary
                     val secondary = colorScheme.secondary
@@ -354,43 +349,8 @@ fun TrigUnitCircleScreen(
                     }
                 }
 
-                // Quick standard angle pills
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(0, 30, 45, 60, 90, 120, 135, 150, 180, 270).forEach { targetDeg ->
-                        val std = STANDARD_ANGLES.first { it.deg == targetDeg }
-                        val selected = matchedStandard?.deg == targetDeg
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                angleDeg = targetDeg.toFloat()
-                                lastSnappedDeg = targetDeg
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selected) colorScheme.primary else colorScheme.surfaceVariant,
-                            contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
-                        ) {
-                            Text(
-                                text = "${std.deg}° (${std.radLabel})",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-
                 // Exact & numeric values card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = glassSurface,
-                    border = BorderStroke(1.dp, glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -505,6 +465,7 @@ fun TrigUnitCircleScreen(
                             }
                         }
                     }
+                }
                 }
             }
 

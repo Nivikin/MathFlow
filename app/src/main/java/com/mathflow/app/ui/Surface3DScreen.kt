@@ -2,7 +2,6 @@ package com.mathflow.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -13,13 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,22 +41,23 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mathflow.app.R
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.ExpressionParser
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LiquidPanelCard
+import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.components.LiquidTogglePill
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -82,12 +79,14 @@ private data class SampledSurfaceGrid(
     val zMax: Double
 )
 
-private val SURFACE_PRESETS = listOf(
-    "Волна" to "sin(sqrt(x^2 + y^2))",
-    "Седло" to "(x^2 - y^2) / 5",
-    "Холмы" to "cos(x) * sin(y)",
-    "Гаусс" to "3 * exp(-(x^2 + y^2) / 6)",
-    "Воронка" to "ln(x^2 + y^2 + 0.4)"
+internal data class Surface3DPreset(val title: String, val formula: String)
+
+internal val SURFACE_3D_PRESETS: List<Surface3DPreset> = listOf(
+    Surface3DPreset("Волна", "sin(sqrt(x^2 + y^2))"),
+    Surface3DPreset("Седло", "(x^2 - y^2) / 5"),
+    Surface3DPreset("Холмы", "cos(x) * sin(y)"),
+    Surface3DPreset("Гаусс", "3 * exp(-(x^2 + y^2) / 6)"),
+    Surface3DPreset("Воронка", "ln(x^2 + y^2 + 0.4)")
 )
 
 @Composable
@@ -100,14 +99,9 @@ fun Surface3DScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
 
-    var expr by remember { mutableStateOf("sin(sqrt(x^2 + y^2))") }
+    var expr by remember { mutableStateOf(SURFACE_3D_PRESETS.first().formula) }
     var domain by remember { mutableStateOf(SurfaceDomainRange.R5) }
     var wireframeOnly by remember { mutableStateOf(false) }
 
@@ -155,141 +149,109 @@ fun Surface3DScreen(
     }
     val scratchPath = remember { Path() }
 
+    val matchedPreset = remember(expr) {
+        val clean = expr.trim()
+        SURFACE_3D_PRESETS.firstOrNull { it.formula == clean }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "3D-поверхности z = f(x, y)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Вращайте · щипок — зум · двойной тап — сброс",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant
+        Column(modifier = Modifier.fillMaxSize()) {
+            MathFlowTopBar(
+                title = "3D-поверхности",
+                subtitle = "z = f(x, y) · вращайте и щипок",
+                onBack = onClose,
+                actions = {
+                    LiquidTogglePill(
+                        options = listOf(false, true),
+                        selected = wireframeOnly,
+                        label = { if (it) "Сетка" else "Заливка" },
+                        onSelect = { wireframeOnly = it },
+                        modifier = Modifier.width(132.dp),
+                        height = MathFlowChromeTokens.HeaderActionHeight,
+                        fontSize = 11.sp,
+                        horizontalItemPadding = 6.dp
                     )
                 }
-                Surface(
-                    onClick = { wireframeOnly = !wireframeOnly },
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (wireframeOnly) colorScheme.primaryContainer else colorScheme.surfaceVariant,
-                    contentColor = if (wireframeOnly) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
-                ) {
-                    Text(
-                        text = if (wireframeOnly) "Сетка" else "Заливка",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
+            )
 
-            // Formula input + presets
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = glassSurface,
-                border = BorderStroke(1.dp, glassBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        SURFACE_PRESETS.forEach { (title, formula) ->
-                            val selected = expr.trim() == formula
-                            Surface(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    expr = formula
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (selected) colorScheme.primary else colorScheme.surfaceVariant,
-                                contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
-                            ) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
+            // Unified Liquid Glass scrollable preset ribbon (matches 3D-геометрия)
+            LiquidScrollableTabRibbon(
+                options = SURFACE_3D_PRESETS,
+                selected = matchedPreset,
+                label = { it.title },
+                onSelect = { preset -> expr = preset.formula },
+                horizontalPadding = 14.dp,
+                height = 36.dp,
+                fontSize = 12.sp,
+                allowReselect = true
+            )
 
-                    OutlinedTextField(
-                        value = expr,
-                        onValueChange = { expr = it },
-                        label = { Text("z = f(x, y)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        listOf("x", "y", "^2", "+", "-", "*", "/", "sin(", "cos(", "sqrt(", "exp(", "(", ")").forEach { tok ->
-                            Surface(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    expr += tok
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                                contentColor = colorScheme.onSecondaryContainer
-                            ) {
-                                Text(
-                                    text = tok,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    LiquidSegmentedSlider(
-                        options = SurfaceDomainRange.entries,
-                        selected = domain,
-                        label = { it.label },
-                        onSelect = { domain = it },
-                        height = 32.dp,
-                        cornerRadius = 14.dp,
-                        fontSize = 11.5.sp
-                    )
-                }
-            }
-
-            // Interactive 3D surface Canvas
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = glassSurface,
-                border = BorderStroke(1.dp, glassBorder),
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Formula input + domain selector
+                LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = expr,
+                            onValueChange = { expr = it },
+                            label = { Text("z = f(x, y)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("x", "y", "^2", "+", "-", "*", "/", "sin(", "cos(", "sqrt(", "exp(", "(", ")").forEach { tok ->
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        expr += tok
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                    contentColor = colorScheme.onSecondaryContainer
+                                ) {
+                                    Text(
+                                        text = tok,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        LiquidSegmentedSlider(
+                            options = SurfaceDomainRange.entries,
+                            selected = domain,
+                            label = { it.label },
+                            onSelect = { domain = it },
+                            height = MathFlowChromeTokens.SegmentedHeight,
+                            cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                // Interactive 3D surface Canvas
+                LiquidPanelCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
                 val grid = sampledResult.getOrNull()
                 if (grid == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -488,6 +450,7 @@ fun Surface3DScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

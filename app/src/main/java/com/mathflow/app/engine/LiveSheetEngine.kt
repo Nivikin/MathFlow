@@ -11,6 +11,11 @@ data class LiveSheetLineInput(
     val text: String
 )
 
+data class LiveSheetPreset(
+    val title: String,
+    val lines: List<String>
+)
+
 data class LiveSheetLineResult(
     val id: Long,
     val text: String,
@@ -21,6 +26,27 @@ data class LiveSheetLineResult(
 )
 
 object LiveSheetEngine {
+
+    val BUILT_IN_PRESETS: List<LiveSheetPreset> = listOf(
+        LiveSheetPreset(
+            title = "Треугольник",
+            lines = listOf("a = 12", "b = 5", "c = hypot(a; b)", "S = a * b / 2", "P = a + b + c")
+        ),
+        LiveSheetPreset(
+            title = "Закон Ома",
+            lines = listOf("U = 220", "R = 44", "I1 = U / R", "P = U * I1")
+        ),
+        LiveSheetPreset(
+            title = "Смета + НДС",
+            lines = listOf("price = 4800", "qty = 3", "base = price * qty", "nds = base * 20%", "base + nds")
+        ),
+        LiveSheetPreset(
+            title = "Кинематика",
+            lines = listOf("v0 = 15", "a = 2.5", "t = 6", "v = v0 + a * t", "S = v0 * t + a * t^2 / 2")
+        )
+    )
+
+    private val RAW_ASSIGNMENT_REGEX = Regex("""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)(.*)$""")
 
     fun evaluateSheet(
         lines: List<LiveSheetLineInput>,
@@ -61,7 +87,7 @@ object LiveSheetEngine {
                 when (eval) {
                     is UserVariableEvaluation.Valid -> {
                         val formatted = MathDisplayFormatter.format(eval.displayValue, decimalSeparator)
-                        val numeric = eval.displayValue.replace('−', '-').replace(',', '.').toDoubleOrNull()
+                        val numeric = parseExactDouble(eval.displayValue)
                         env[varName] = UserVariable(
                             name = varName,
                             expression = normalizedRhs,
@@ -91,6 +117,29 @@ object LiveSheetEngine {
                     }
                 }
             } else {
+                val rawAssign = RAW_ASSIGNMENT_REGEX.matchEntire(raw)
+                if (rawAssign != null) {
+                    val badName = rawAssign.groupValues[1]
+                    val rhs = rawAssign.groupValues[2].trim()
+                    val reason = when {
+                        rhs.isEmpty() -> "Введите выражение после «=»"
+                        badName.equals("i", ignoreCase = true) ->
+                            "«$badName» — мнимая единица; выберите другое имя (напр. I1)"
+                        FunctionRegistry.isFunction(badName.lowercase()) ->
+                            "«$badName» — встроенная функция; выберите другое имя"
+                        else ->
+                            "Имя «$badName» зарезервировано — выберите другое"
+                    }
+                    results += LiveSheetLineResult(
+                        id = line.id,
+                        text = line.text,
+                        assignedVariable = null,
+                        displayResult = reason,
+                        numericValue = null,
+                        isError = true
+                    )
+                    continue
+                }
                 val normalized = SmartPasteNormalizer.normalize(raw)
                 val res = NumericExpressionEngine.evaluate(
                     NumericRequest(
