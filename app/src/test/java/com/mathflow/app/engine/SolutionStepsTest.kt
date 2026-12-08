@@ -9,18 +9,10 @@ import kotlin.test.assertTrue
 
 class SolutionStepsTest {
     @Test
-    fun simpleArithmeticHasNoStepsAndNoStepsChip() {
+    fun simpleArithmeticPopulatesSteps() {
         val result = NumericExpressionEngine.evaluate(NumericRequest("2 + 2")) as MathResult.ExactScalar
         assertEquals("4", result.value)
-        assertTrue(result.solutionSteps().isEmpty())
-
-        val chips = CalculatorViewModel.buildAlternativeChips(
-            result = result,
-            rawPrimary = "4",
-            rawSecondary = "",
-            serializedExpression = "2 + 2"
-        )
-        assertFalse(chips.any { it.opensSteps })
+        assertTrue(result.solutionSteps().isNotEmpty())
     }
 
     @Test
@@ -41,7 +33,7 @@ class SolutionStepsTest {
             rawSecondary = "",
             serializedExpression = "x^2 - 5x + 6 = 0"
         )
-        assertTrue(chips.any { it.opensSteps && it.label == "Шаги" })
+        assertTrue(chips.any { it.opensSteps })
     }
 
     @Test

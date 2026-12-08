@@ -1,0 +1,374 @@
+﻿=== ExactTrigMathTest: chip test ===
+
+>     fun calculatorViewModelPrioritizesExactFractionRadicalAndDecimalChip() {
+          val sin30 = CalculatorViewModel.validateAndEvaluate(
+              expression = "sin(30)",
+              angleMode = "DEG",
+              precision = 8,
+              decimalSeparator = ',',
+              mode = CalculatorKeyboardMode.BASIC,
+              validationMode = ValidationMode.NUMERIC
+          )
+          assertEquals("1/2", sin30.primary)
+          assertEquals("0,5", sin30.secondary)
+          val sin30Chips = CalculatorViewModel.buildAlternativeChips(
+              result = sin30.result,
+              rawPrimary = sin30.primary,
+              rawSecondary = sin30.secondary,
+              serializedExpression = "sin(30)",
+              decimalSeparator = ','
+          )
+          assertNotNull(sin30Chips.firstOrNull())
+          assertEquals("0,5", sin30Chips.first().label)
+          assertTrue(sin30Chips.first().togglesFormat && sin30Chips.first().preferDecimal)
+  
+          val sin60 = CalculatorViewModel.validateAndEvaluate(
+              expression = "sin(60)",
+              angleMode = "DEG",
+              precision = 7,
+              decimalSeparator = ',',
+              mode = CalculatorKeyboardMode.BASIC,
+              validationMode = ValidationMode.NUMERIC
+          )
+          assertEquals("в€љ3/2", sin60.primary)
+          assertEquals("в‰€ 0,8660254", sin60.secondary)
+          val sin60Chips = CalculatorViewModel.buildAlternativeChips(
+              result = sin60.result,
+              rawPrimary = sin60.primary,
+              rawSecondary = sin60.secondary,
+              serializedExpression = "sin(60)",
+              decimalSeparator = ','
+          )
+          assertEquals("в‰€ 0,8660254", sin60Chips.first().label)
+  
+
+
+
+=== SolutionStepsTest: оба теста ===
+
+>     fun simpleArithmeticHasNoStepsAndNoStepsChip() {
+          val result = NumericExpressionEngine.evaluate(NumericRequest("2 + 2")) as MathResult.ExactScalar
+          assertEquals("4", result.value)
+          assertTrue(result.solutionSteps().isEmpty())
+  
+          val chips = CalculatorViewModel.buildAlternativeChips(
+              result = result,
+              rawPrimary = "4",
+              rawSecondary = "",
+              serializedExpression = "2 + 2"
+          )
+          assertFalse(chips.any { it.opensSteps })
+      }
+  
+      @Test
+>     fun quadraticAndLinearEquationsPopulateStepsAndChip() {
+          val linear = LocalMathEngine.solveEquationImmediate("2x + 4 = 10") as MathResult.Equation
+          assertEquals("x = 3", linear.summary)
+          assertTrue(linear.steps.size >= 2)
+          assertTrue(linear.steps.any { it.formula.contains("x = 3") })
+  
+          val quad = LocalMathEngine.solveEquationImmediate("x^2 - 5x + 6 = 0") as MathResult.Equation
+          assertEquals("xв‚Ѓ = 2, xв‚‚ = 3", quad.summary)
+          assertTrue(quad.steps.size >= 3)
+          assertTrue(quad.steps.any { it.formula.contains("D =") })
+  
+          val chips = CalculatorViewModel.buildAlternativeChips(
+              result = quad,
+              rawPrimary = quad.summary,
+              rawSecondary = "",
+              serializedExpression = "x^2 - 5x + 6 = 0"
+          )
+          assertTrue(chips.any { it.opensSteps && it.label == "РЁР°РіРё" })
+      }
+  
+      @Test
+      fun linearSystemAndInequalityPopulateSteps() {
+          val sys = LocalMathEngine.solveSystemImmediate("2x + y = 5\nx - y = 1") as MathResult.LinearSystem
+          assertEquals("x = 2, y = 1", sys.summary)
+          assertTrue(sys.steps.size >= 3)
+          assertTrue(sys.steps.any { "RREF" in it.title || "|" in it.formula })
+  
+          val ineq = LocalMathEngine.solveInequalityImmediate("x^2 - 5x + 6 >= 0") as MathResult.Inequality
+          assertTrue(ineq.steps.size >= 3)
+          assertTrue(ineq.steps.any { "+" in it.formula || "в€’" in it.formula })
+      }
+  
+      @Test
+      fun calculusOperationsPopulateStepsIncludingLHopital() {
+          val deriv = NumericExpressionEngine.evaluate(NumericRequest("diff(x^3 + 2*x; x)")) as MathResult.CalculusResult
+          assertTrue(deriv.display.contains("3") && deriv.display.contains("x ^ 2") && deriv.display.contains("2"))
+          assertTrue(deriv.solutionSteps().size >= 3)
+  
+          val anti = NumericExpressionEngine.evaluate(NumericRequest("int(3*x^2; x)")) as MathResult.CalculusResult
+          assertTrue(anti.display.contains("x ^ 3") && anti.display.endsWith("+ C"))
+          assertTrue(anti.solutionSteps().size >= 2)
+
+
+
+=== Geometry3DUnfoldTest ===
+
+>     @Test fun exposesNetUnfoldOnlyForDevelopableSolids() {
+          val unfoldable = listOf(
+              GeometryShape.CUBE,
+              GeometryShape.BOX,
+              GeometryShape.TETRAHEDRON,
+              GeometryShape.PYRAMID,
+              GeometryShape.PRISM,
+              GeometryShape.CYLINDER,
+              GeometryShape.CONE
+          )
+          unfoldable.forEach { shape ->
+              assertTrue(supportsNetUnfold(shape), "$shape should support net unfold")
+          }
+          assertFalse(supportsNetUnfold(GeometryShape.SPHERE))
+          assertFalse(supportsNetUnfold(GeometryShape.TORUS))
+          assertFalse(supportsNetUnfold(GeometryShape.FRUSTUM))
+      }
+  
+      @Test fun foldsPolyhedraAndCurvedSolidsFlatWithContinuousTopLidHingeAndDimensionLabels() {
+          val cubeDims = GeometryModelDimensions(shape = GeometryShape.CUBE, a = 4.0, b = 4.0, c = 4.0, labelA = "a = 4")
+          val boxDims = GeometryModelDimensions(
+              shape = GeometryShape.BOX, a = 6.0, b = 4.0, c = 5.0,
+              labelA = "a = 6", labelB = "b = 4", labelC = "c = 5"
+          )
+          val prismDims = GeometryModelDimensions(
+              shape = GeometryShape.PRISM, sidesCount = 6, radius = 2.5, height = 4.0,
+              labelA = "a = 2,5", labelHeight = "h = 4"
+          )
+  
+          listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
+              val cube = buildNetUnfoldSnapshot(cubeDims, frac)
+              assertTrue(cube.topLidHingeGap < 1e-4f, "Cube lid detached at t=$frac: gap=${cube.topLidHingeGap}")
+              val box = buildNetUnfoldSnapshot(boxDims, frac)
+              assertTrue(box.topLidHingeGap < 1e-4f, "Box lid detached at t=$frac: gap=${box.topLidHingeGap}")
+              val prism = buildNetUnfoldSnapshot(prismDims, frac)
+              assertTrue(prism.topLidHingeGap < 1e-4f, "Prism lid detached at t=$frac: gap=${prism.topLidHingeGap}")
+          }
+  
+          val cube0 = buildNetUnfoldSnapshot(cubeDims, 0f)
+          val cube1 = buildNetUnfoldSnapshot(cubeDims, 1f)
+          assertEquals(6, cube1.faceCount)
+
+
+
+=== CalculatorViewModel: chip-логика ===
+
+> import com.mathflow.app.engine.solutionSteps
+  import com.mathflow.app.input.MathFieldController
+  import com.mathflow.app.input.MathFieldDocument
+  import com.mathflow.app.input.MathFieldDocumentCodec
+> data class AlternativeChip(
+      val label: String,
+      val copyValue: String,
+      val togglesFormat: Boolean = false,
+>     val opensSteps: Boolean = false,
+      val evaluateComplexRealRoot: Boolean = false,
+      val targetVariable: String? = null,
+      val saveVariable: UserVariable? = null
+>         fun buildAlternativeChips(
+              result: MathResult?,
+              rawPrimary: String,
+              rawSecondary: String,
+>         ): List<AlternativeChip> {
+              val pctAllowedByExpr = '%' in serializedExpression
+              val list = when (result) {
+                  is MathResult.ExactScalar -> {
+>                     val out = mutableListOf<AlternativeChip>()
+                      val numericVal = parseExactRatioAsDouble(result.value)
+                      if ('/' in result.value) {
+                          val formattedFrac = MathDisplayFormatter.format(result.value, decimalSeparator)
+>                         out += AlternativeChip(formattedFrac, formattedFrac, togglesFormat = true, preferDecimal = false)
+                          RationalDisplay.mixedFractionFor(result.value)?.let { mixed ->
+                              val cleanMixed = MathDisplayFormatter.format(mixed, decimalSeparator)
+>                             out += AlternativeChip(cleanMixed, cleanMixed)
+                          }
+                          if (rawSecondary.isNotBlank()) {
+                              val formattedDec = MathDisplayFormatter.format(rawSecondary, decimalSeparator)
+>                             out += AlternativeChip(formattedDec, formattedDec, togglesFormat = true, preferDecimal = true)
+                              if ('(' in rawSecondary) {
+                                  RationalDisplay.roundedDecimalFor(result.value, decimalSeparator)?.let { rounded ->
+                                      val cleanRounded = MathDisplayFormatter.format(rounded, decimalSeparator)
+>                                     out += AlternativeChip(cleanRounded, cleanRounded)
+                                  }
+                              }
+                          }
+>                                 out += AlternativeChip(pct, pct)
+                              }
+                          }
+                      }
+>                             out += AlternativeChip(
+                                  label = if (showEngPrimary) "РћР±С‹С‡РЅ." else "ENG В· $eng",
+                                  copyValue = eng,
+                                  togglesEng = true
+>                     val out = mutableListOf<AlternativeChip>()
+                      val exact = result.exactDisplay
+                      if (exact != null) {
+                          val cleanExact = MathDisplayFormatter.format(exact, decimalSeparator)
+>                             out += AlternativeChip(cleanExact, cleanExact, togglesFormat = true, preferDecimal = false)
+>                             out += AlternativeChip(rawApprox, rawApprox.removePrefix("в‰€").trim(), togglesFormat = true, preferDecimal
+ = true)
+                          }
+                      }
+                      if (pctAllowedByExpr || (result.value != 0.0 && kotlin.math.abs(result.value) <= 2.0)) {
+>                             out += AlternativeChip(pct, pct)
+                          }
+                      }
+                      MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)?.let { eng ->
+>                         out += AlternativeChip(
+                              label = if (showEngPrimary) "РћР±С‹С‡РЅ." else "ENG В· $eng",
+                              copyValue = eng,
+                              togglesEng = true
+>                     val out = mutableListOf<AlternativeChip>()
+                      result.alternateVariableSolutions.forEach { (altVar, altSummary) ->
+                          val formattedAlt = MathDisplayFormatter.format(altSummary, decimalSeparator)
+>                         out += AlternativeChip(
+                              label = "Р”Р»СЏ $altVar: $formattedAlt",
+                              copyValue = formattedAlt,
+                              targetVariable = altVar
+>                         out += AlternativeChip(formatted, MathDisplayFormatter.format(approx, decimalSeparator))
+                      }
+                      result.domainRestrictions.forEach { odz ->
+                          val fOdz = MathDisplayFormatter.format(odz, decimalSeparator)
+>                         out += AlternativeChip(fOdz, fOdz)
+                      }
+                      result.normalizedEquation?.let {
+                          val clean = MathDisplayFormatter.format(it, decimalSeparator)
+>                         out += AlternativeChip("РќРѕСЂРј.: $clean", clean)
+                      }
+                      result.factorizedForm?.let {
+                          val clean = MathDisplayFormatter.format(it, decimalSeparator)
+>                         out += AlternativeChip("РњРЅРѕР¶.: $clean", clean)
+                      }
+                      result.discriminant?.let {
+                          val clean = MathDisplayFormatter.format(it, decimalSeparator)
+>                         out += AlternativeChip("D = $clean", clean)
+                      }
+                      out
+                  }
+>                     val out = mutableListOf<AlternativeChip>()
+                      val fForm = MathDisplayFormatter.format(result.inequalityForm, decimalSeparator)
+>                     out += AlternativeChip(fForm, fForm)
+                      result.domainRestrictions.forEach { odz ->
+                          val fOdz = MathDisplayFormatter.format(odz, decimalSeparator)
+>                         out += AlternativeChip(fOdz, fOdz)
+                      }
+                      result.normalizedExpression?.let {
+                          val clean = MathDisplayFormatter.format(it, decimalSeparator)
+>                         out += AlternativeChip("РќРѕСЂРј.: $clean", clean)
+                      }
+                      out
+                  }
+>                     val out = mutableListOf<AlternativeChip>()
+                      result.parametricHint?.let { hint ->
+                          val clean = MathDisplayFormatter.format(hint, decimalSeparator)
+>                         out += AlternativeChip(clean, clean)
+                      }
+                      out
+                  }
+>                     val out = mutableListOf<AlternativeChip>()
+                      val clean = MathDisplayFormatter.format(result.display, decimalSeparator)
+>                     out += AlternativeChip(clean, clean)
+                      result.approximateValue?.let { approx ->
+                          val cleanApprox = MathDisplayFormatter.format(approx, decimalSeparator)
+>                         out += AlternativeChip("в‰€ $cleanApprox", cleanApprox)
+                      }
+                      out
+                  }
+>                     val out = mutableListOf<AlternativeChip>()
+                      if (result.preferPolarPrimary) {
+>                         out += AlternativeChip("|z| = $mod", mod)
+>                         out += AlternativeChip("zМ„ = $conj", conj)
+>                         if (expForm != null) out += AlternativeChip(expForm, expForm)
+                      } else {
+>                         out += AlternativeChip(alg, alg, togglesFormat = true, preferDecimal = false)
+>                         out += AlternativeChip(pol, pol, togglesFormat = true, preferDecimal = true)
+>                         out += AlternativeChip("|z| = $mod", mod)
+>                         out += AlternativeChip("zМ„ = $conj", conj)
+>                         if (expForm != null) out += AlternativeChip(expForm, expForm)
+                      }
+                      out
+                  }
+>                     mutableListOf(AlternativeChip(clean, clean))
+                  }
+                  is MathResult.Matrix -> {
+>                     val out = mutableListOf<AlternativeChip>()
+                      val exactText = result.rows.formatMatrixText(decimalSeparator)
+                      val decText = result.decimalRows?.formatMatrixText(decimalSeparator)
+                      if (decText != null && decText != exactText) {
+>                         out += AlternativeChip("Р”СЂРѕР±Рё", exactText, togglesFormat = true, preferDecimal = false)
+>                         out += AlternativeChip("Р”РµСЃСЏС‚РёС‡РЅС‹Рµ", decText, togglesFormat = true, preferDecimal = true)
+                      }
+                      result.determinant?.let { d ->
+                          val clean = MathDisplayFormatter.format(d, decimalSeparator)
+>                         out += AlternativeChip("det = $clean", clean)
+                      }
+                      result.rank?.let { r ->
+>                         out += AlternativeChip("rank = $r", r.toString())
+                      }
+                      result.trace?.let { tr ->
+                          val clean = MathDisplayFormatter.format(tr, decimalSeparator)
+>                         out += AlternativeChip("trace = $clean", clean)
+                      }
+                      out
+                  }
+>                     val out = mutableListOf<AlternativeChip>()
+                      val exactVec = "(${result.components.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
+                      val decVec = "(${result.decimalComponents.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }}
+)"
+                      if (decVec != exactVec) {
+>                         out += AlternativeChip("Р”СЂРѕР±Рё", exactVec, togglesFormat = true, preferDecimal = false)
+>                         out += AlternativeChip("Р”РµСЃСЏС‚РёС‡РЅС‹Рµ", decVec, togglesFormat = true, preferDecimal = true)
+                      }
+                      result.norm?.let { n ->
+                          val cleanN = MathDisplayFormatter.format(n, decimalSeparator)
+>                         out += AlternativeChip("|v| = $cleanN", cleanN)
+                      }
+                      result.normDecimal?.takeIf { it != result.norm }?.let { nd ->
+                          val cleanNd = MathDisplayFormatter.format(nd, decimalSeparator)
+>                         out += AlternativeChip("в‰€ $cleanNd", cleanNd)
+                      }
+                      out
+                  }
+>             val stepsList = result?.solutionSteps().orEmpty()
+              var insertIdx = 0
+              UserVariableManager.parseAssignmentCandidate(serializedExpression)?.let { (varName, rhsText) ->
+                  val engineAngle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+>                             AlternativeChip(
+                                  label = "Р—Р°РїРѕРјРЅРёС‚СЊ $varName = $cleanVal",
+                                  copyValue = "",
+                                  saveVariable = UserVariable(
+>             if (stepsList.size >= 2) {
+>                 list.add(insertIdx++, AlternativeChip("РҐРѕРґ СЂРµС€РµРЅРёСЏ (${stepsList.size})", "", opensSteps = true))
+              }
+              if (canShowGraphFor(serializedExpression, result)) {
+>                 list.add(insertIdx, AlternativeChip("Р“СЂР°С„РёРє", "", opensGraph = true))
+              }
+>             val activeNorm = normalizeChipCompare(MathDisplayFormatter.format(activePrimaryDisplay, decimalSeparator))
+              return list
+>                 .distinctBy { normalizeChipCompare(it.label) }
+>                 .filter { chip ->
+>                     chip.opensGraph || chip.opensSteps || chip.togglesEng || chip.saveVariable != null || normalizeChipCompare(chip.lab
+el) != activeNorm
+                  }
+          }
+  
+>         fun buildErrorAlternativeChips(
+              serializedExpression: String,
+              validation: ExpressionValidation,
+              angleMode: String,
+>         ): List<AlternativeChip> {
+              if (validation.status != ExpressionStatus.DOMAIN_ERROR) return emptyList()
+              val msg = validation.message.orEmpty()
+              if (!msg.contains("РІРµС‰РµСЃС‚РІРµРЅРЅРѕРіРѕ РєРѕСЂРЅСЏ", ignoreCase = true) &&
+>                 AlternativeChip(
+                      label = "РџРѕСЃС‡РёС‚Р°С‚СЊ СЃ i в†’ $formatted",
+                      copyValue = formatted,
+                      evaluateComplexRealRoot = true
+>         private fun normalizeChipCompare(text: String): String =
+              text.trim().removePrefix("в‰€").replace(" ", "")
+  
+          private fun parseExactRatioAsDouble(text: String): Double? {
+
+
+
+=== SolutionSteps / SolutionStepEngine (что генерит шаги) ===

@@ -22,14 +22,14 @@ class Geometry3DUnfoldTest {
             GeometryShape.PYRAMID,
             GeometryShape.PRISM,
             GeometryShape.CYLINDER,
-            GeometryShape.CONE
+            GeometryShape.CONE,
+            GeometryShape.FRUSTUM
         )
         unfoldable.forEach { shape ->
             assertTrue(supportsNetUnfold(shape), "$shape should support net unfold")
         }
         assertFalse(supportsNetUnfold(GeometryShape.SPHERE))
         assertFalse(supportsNetUnfold(GeometryShape.TORUS))
-        assertFalse(supportsNetUnfold(GeometryShape.FRUSTUM))
     }
 
     @Test fun foldsPolyhedraAndCurvedSolidsFlatWithContinuousTopLidHingeAndDimensionLabels() {

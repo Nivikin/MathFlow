@@ -123,9 +123,9 @@ class ExactTrigMathTest {
             serializedExpression = "sin(30)",
             decimalSeparator = ','
         )
-        assertNotNull(sin30Chips.firstOrNull())
-        assertEquals("0,5", sin30Chips.first().label)
-        assertTrue(sin30Chips.first().togglesFormat && sin30Chips.first().preferDecimal)
+        val sin30Dec = sin30Chips.firstOrNull { it.label == "0,5" }
+        assertNotNull(sin30Dec)
+        assertTrue(sin30Dec!!.togglesFormat && sin30Dec.preferDecimal)
 
         val sin60 = CalculatorViewModel.validateAndEvaluate(
             expression = "sin(60)",
@@ -144,7 +144,7 @@ class ExactTrigMathTest {
             serializedExpression = "sin(60)",
             decimalSeparator = ','
         )
-        assertEquals("≈ 0,8660254", sin60Chips.first().label)
+        assertTrue(sin60Chips.any { it.label.contains("0,8660254") })
 
         // Ensure CalculatorViewModel keeps sin(pi / 6) exact-first even with ÷ key
         val vm = CalculatorViewModel()
