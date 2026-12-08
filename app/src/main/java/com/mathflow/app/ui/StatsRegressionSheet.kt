@@ -58,7 +58,7 @@ fun StatsRegressionScreen(
     onClose: () -> Unit,
     onOpenRegressionGraph: (RegressionResult) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Статистика, 1 = Регрессия
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Статистика, 1 = Регрессия, 2 = Гипотезы
     var sampleInput by remember { mutableStateOf("2, 4, 4, 4, 5, 5, 7, 9") }
 
     val pointXs = remember { mutableStateListOf("1", "2", "3", "4", "5") }
@@ -87,11 +87,17 @@ fun StatsRegressionScreen(
                 )
             }
 
-            // Liquid Glass toggle pill (Статистика | Регрессия)
+            // Liquid Glass toggle pill (Статистика | Регрессия | Гипотезы)
             LiquidTogglePill(
-                options = listOf(0, 1),
+                options = listOf(0, 1, 2),
                 selected = selectedTab,
-                label = { if (it == 0) "Статистика" else "Регрессия" },
+                label = {
+                    when (it) {
+                        0 -> "Статистика"
+                        1 -> "Регрессия"
+                        else -> "Гипотезы"
+                    }
+                },
                 onSelect = { selectedTab = it },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -193,7 +199,7 @@ fun StatsRegressionScreen(
                             )
                         }
                     )
-                } else {
+                } else if (selectedTab == 1) {
                     // Regression model selector using full LiquidSegmentedSlider
                     LiquidSegmentedSlider(
                         options = RegressionModel.entries,
@@ -330,6 +336,11 @@ fun StatsRegressionScreen(
                             }
                         }
                     }
+                } else {
+                    StatisticalInferencePanel(
+                        precision = precision,
+                        decimalSeparator = decimalSeparator
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }
