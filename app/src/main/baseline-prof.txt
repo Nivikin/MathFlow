@@ -21,3 +21,9 @@ HSPLcom/mathflow/app/engine/MathDisplayFormatter;->**(**)**
 HSPLcom/mathflow/app/engine/LocalMathEngine;->**(**)**
 HSPLcom/mathflow/app/ui/GraphScreenKt;->**(**)**
 HSPLcom/mathflow/app/engine/GraphEngine;->**(**)**
+HSPLcom/mathflow/app/ui/ToolsHubScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/LiveSheetScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/Surface3DScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/BitwiseCalculatorScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/InteractiveGeometry2DScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/TrigUnitCircleScreenKt;->**(**)**

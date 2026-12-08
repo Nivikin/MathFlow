@@ -113,6 +113,7 @@ private val TRACE_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 
 private enum class GraphInteractionMode(val label: String) {
     PAN("Панорама"),
     TRACE("Точка"),
+    INTEGRAL("∫ₐᵇ"),
     TABLE("Таблица")
 }
 
@@ -205,6 +206,11 @@ fun GraphScreen(
     val sliderParams = remember(spec) {
         if (spec == null) emptyList() else GraphEngine.extractSliderParameters(spec)
     }
+    var showTangent by remember { mutableStateOf(false) }
+    var integralA by remember { mutableDoubleStateOf(-1.0) }
+    var integralB by remember { mutableDoubleStateOf(2.0) }
+    var paramTurns by remember { mutableIntStateOf(1) }
+    val fillPath = remember { Path() }
     val paramValues = remember { mutableStateMapOf<String, Double>() }
     val animatingParams = remember { mutableStateMapOf<String, Boolean>() }
     val paramDirections = remember { mutableStateMapOf<String, Double>() }
@@ -389,6 +395,7 @@ fun GraphScreen(
                         text = when (interactionMode) {
                             GraphInteractionMode.PAN -> "Панорама · зум 2 пальцами"
                             GraphInteractionMode.TRACE -> "Водите пальцем по кривой"
+                            GraphInteractionMode.INTEGRAL -> "Перетащите границы a и b для площади ∫ₐᵇ"
                             GraphInteractionMode.TABLE -> "Нажмите строку таблицы для фокуса"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -609,9 +616,39 @@ fun GraphScreen(
                         }
                         is CompiledGraphSpec.PolarCurve -> {
                             LegendDot("r(${spec.polarVariable})", primaryColor)
+                            listOf(1, 2, 4).forEach { turns ->
+                                val active = paramTurns == turns
+                                Surface(
+                                    onClick = { paramTurns = turns },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                ) {
+                                    Text(
+                                        text = if (angle == AngleMode.DEG) "${turns * 360}°" else "${turns * 2}π",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                         is CompiledGraphSpec.ParametricCurve -> {
                             LegendDot("x(${spec.parameter}), y(${spec.parameter})", primaryColor)
+                            listOf(1, 2, 4).forEach { turns ->
+                                val active = paramTurns == turns
+                                Surface(
+                                    onClick = { paramTurns = turns },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                ) {
+                                    Text(
+                                        text = if (angle == AngleMode.DEG) "${turns * 360}°" else "${turns * 2}π",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                         else -> {
                             LegendDot("f(x)", primaryColor)
@@ -719,6 +756,31 @@ fun GraphScreen(
                                                 ch.consume()
                                                 curX = ch.position.x.coerceIn(0f, size.width.toFloat())
                                                 updateTraceAt(curX)
+                                            }
+                                        }
+                                    }
+                                } else if (interactionMode == GraphInteractionMode.INTEGRAL) {
+                                    Modifier.pointerInput(spec, interactionMode) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val w = size.width.toDouble().coerceAtLeast(1.0)
+                                            val xMin = latestCenterX - latestHalfWidth
+                                            val xMax = latestCenterX + latestHalfWidth
+                                            fun pxToWorld(px: Float): Double = xMin + (px / w) * (xMax - xMin)
+                                            val startWorld = pxToWorld(down.position.x)
+                                            val draggingA = abs(startWorld - integralA) <= abs(startWorld - integralB)
+                                            if (draggingA) integralA = startWorld else integralB = startWorld
+                                            down.consume()
+                                            while (true) {
+                                                val ev = awaitPointerEvent(PointerEventPass.Main)
+                                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: ev.changes.firstOrNull()
+                                                if (ch == null || !ch.pressed) {
+                                                    ch?.consume()
+                                                    break
+                                                }
+                                                ch.consume()
+                                                val wx = pxToWorld(ch.position.x.coerceIn(0f, size.width.toFloat()))
+                                                if (draggingA) integralA = wx else integralB = wx
                                             }
                                         }
                                     }
@@ -878,7 +940,7 @@ fun GraphScreen(
                             drawPath(path = scratchPath, color = color, style = curveStroke)
                         }
 
-                        fun paramThetaMax(): Double = if (angle == AngleMode.DEG) 360.0 else 2.0 * PI
+                        fun paramThetaMax(): Double = (if (angle == AngleMode.DEG) 360.0 else 2.0 * PI) * paramTurns
 
                         fun drawPolarCurve(polar: CompiledGraphSpec.PolarCurve) {
                             val samples = 720
@@ -989,6 +1051,64 @@ fun GraphScreen(
                             is CompiledGraphSpec.ParametricCurve -> drawParametricCurve(spec)
                         }
 
+                        // Live Definite Integral shaded region & draggable a/b markers
+                        if (interactionMode == GraphInteractionMode.INTEGRAL &&
+                            spec !is CompiledGraphSpec.ImplicitEquation &&
+                            spec !is CompiledGraphSpec.PolarCurve &&
+                            spec !is CompiledGraphSpec.ParametricCurve
+                        ) {
+                            val lo = minOf(integralA, integralB)
+                            val hi = maxOf(integralA, integralB)
+                            if (hi - lo > 1e-6) {
+                                val steps = 120
+                                val zeroY = toScreenY(0.0).coerceIn(0f, h.toFloat())
+                                fillPath.reset()
+                                var started = false
+                                for (i in 0..steps) {
+                                    val wx = lo + (hi - lo) * i / steps
+                                    val wy = GraphEngine.evalSpecY(spec, wx, angle, curParams)
+                                    if (!wy.isFinite()) continue
+                                    val sx = toScreenX(wx)
+                                    val sy = toScreenY(wy).coerceIn(-h.toFloat(), (2 * h).toFloat())
+                                    if (!started) {
+                                        fillPath.moveTo(sx, zeroY)
+                                        fillPath.lineTo(sx, sy)
+                                        started = true
+                                    } else {
+                                        fillPath.lineTo(sx, sy)
+                                    }
+                                }
+                                if (started) {
+                                    fillPath.lineTo(toScreenX(hi), zeroY)
+                                    fillPath.close()
+                                    drawPath(fillPath, color = primaryColor.copy(alpha = 0.24f))
+                                }
+                            }
+                            listOf(integralA to "a", integralB to "b").forEach { (boundX, tag) ->
+                                val bx = toScreenX(boundX)
+                                if (bx in -8f..(w + 8).toFloat()) {
+                                    drawLine(
+                                        color = tertiaryColor,
+                                        start = Offset(bx, 0f),
+                                        end = Offset(bx, h.toFloat()),
+                                        strokeWidth = 2.dp.toPx(),
+                                        pathEffect = TRACE_DASH_EFFECT
+                                    )
+                                    val handleY = toScreenY(0.0).coerceIn(22f, (h - 22.0).toFloat().coerceAtLeast(22f))
+                                    drawCircle(Color.White, radius = 8.dp.toPx(), center = Offset(bx, handleY))
+                                    drawCircle(tertiaryColor, radius = 6.dp.toPx(), center = Offset(bx, handleY))
+                                    if (w >= 80.0 && h >= 44.0) {
+                                        drawText(
+                                            textMeasurer = textMeasurer,
+                                            text = tag,
+                                            topLeft = Offset((bx + 8.dp.toPx()).coerceIn(4f, (w - 22.0).toFloat().coerceAtLeast(4f)), (handleY - 18.dp.toPx()).coerceAtLeast(4f)),
+                                            style = calloutStyle
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Key points markers
                         keyPoints.forEach { pt ->
                             val sx = toScreenX(pt.x)
@@ -1005,7 +1125,7 @@ fun GraphScreen(
                             }
                         }
 
-                        // Highlight selected point + trace crosshair + inline callout label
+                        // Highlight selected point + trace crosshair + optional live tangent line + inline callout label
                         selectedPoint?.let { pt ->
                             val sx = toScreenX(pt.x)
                             val sy = toScreenY(pt.y)
@@ -1017,6 +1137,25 @@ fun GraphScreen(
                                     strokeWidth = 1.2.dp.toPx(),
                                     pathEffect = TRACE_DASH_EFFECT
                                 )
+                                if (showTangent && spec !is CompiledGraphSpec.ImplicitEquation && spec !is CompiledGraphSpec.PolarCurve && spec !is CompiledGraphSpec.ParametricCurve) {
+                                    val eps = (halfWidth * 1e-4).coerceIn(1e-6, 1e-3)
+                                    val yPlus = GraphEngine.evalSpecY(spec, pt.x + eps, angle, curParams)
+                                    val yMinus = GraphEngine.evalSpecY(spec, pt.x - eps, angle, curParams)
+                                    if (yPlus.isFinite() && yMinus.isFinite()) {
+                                        val slope = (yPlus - yMinus) / (2.0 * eps)
+                                        if (slope.isFinite()) {
+                                            val yAtLeft = pt.y + slope * (vXMin - pt.x)
+                                            val yAtRight = pt.y + slope * (vXMax - pt.x)
+                                            drawLine(
+                                                color = tertiaryColor,
+                                                start = Offset(toScreenX(vXMin), toScreenY(yAtLeft)),
+                                                end = Offset(toScreenX(vXMax), toScreenY(yAtRight)),
+                                                strokeWidth = 2.dp.toPx(),
+                                                cap = StrokeCap.Round
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             if (sx in 0f..w.toFloat() && sy in 0f..h.toFloat()) {
                                 drawCircle(primaryColor.copy(alpha = 0.25f), radius = 12.dp.toPx(), center = Offset(sx, sy))
@@ -1038,27 +1177,109 @@ fun GraphScreen(
                     }
                 }
 
-                // Selected coordinate pill overlay
-                selectedPoint?.let { pt ->
+                // Live Tangent toggle pill (in TRACE mode)
+                if (interactionMode == GraphInteractionMode.TRACE &&
+                    spec != null &&
+                    spec !is CompiledGraphSpec.ImplicitEquation &&
+                    spec !is CompiledGraphSpec.PolarCurve &&
+                    spec !is CompiledGraphSpec.ParametricCurve
+                ) {
                     Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        onClick = { showTangent = !showTangent },
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (showTangent) tertiaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
+                        contentColor = if (showTangent) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     ) {
-                        val prefix = when (pt.kind) {
-                            GraphKeyPointKind.ROOT -> "Корень: "
-                            GraphKeyPointKind.INTERSECTION -> "Пересечение: "
-                            GraphKeyPointKind.MIN -> "Мин.: "
-                            GraphKeyPointKind.MAX -> "Макс.: "
-                            GraphKeyPointKind.Y_INTERCEPT -> "Точка: "
-                        }
                         Text(
-                            text = "$prefix${pt.label}",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            text = if (showTangent) "Касательная: ВКЛ" else "Касательная",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+
+                // Live Integral value pill (in INTEGRAL mode)
+                if (interactionMode == GraphInteractionMode.INTEGRAL &&
+                    spec != null &&
+                    spec !is CompiledGraphSpec.ImplicitEquation &&
+                    spec !is CompiledGraphSpec.PolarCurve &&
+                    spec !is CompiledGraphSpec.ParametricCurve
+                ) {
+                    val integralVal = remember(spec, integralA, integralB, angle, paramsSnapshot) {
+                        val n = 200
+                        val hStep = (integralB - integralA) / n
+                        var sum = 0.0
+                        var ok = true
+                        for (i in 0..n) {
+                            val wx = integralA + i * hStep
+                            val wy = GraphEngine.evalSpecY(spec, wx, angle, paramsSnapshot)
+                            if (!wy.isFinite()) {
+                                ok = false
+                                break
+                            }
+                            val weight = when {
+                                i == 0 || i == n -> 1.0
+                                i % 2 == 1 -> 4.0
+                                else -> 2.0
+                            }
+                            sum += weight * wy
+                        }
+                        if (ok) sum * hStep / 3.0 else Double.NaN
+                    }
+                    val aTxt = NumericExpressionEngine.formatApproximation(integralA, 2).replace('.', decimalSeparator).replace('-', '−')
+                    val bTxt = NumericExpressionEngine.formatApproximation(integralB, 2).replace('.', decimalSeparator).replace('-', '−')
+                    val valTxt = if (integralVal.isFinite()) {
+                        NumericExpressionEngine.formatApproximation(integralVal, 4).replace('.', decimalSeparator).replace('-', '−')
+                    } else "не опр."
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "∫[$aTxt; $bTxt] ≈ $valTxt",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Selected coordinate + slope pill overlay
+                selectedPoint?.let { pt ->
+                    if (interactionMode != GraphInteractionMode.INTEGRAL) {
+                        val slopeSuffix = if (interactionMode == GraphInteractionMode.TRACE && showTangent && spec != null) {
+                            val eps = (halfWidth * 1e-4).coerceIn(1e-6, 1e-3)
+                            val yP = GraphEngine.evalSpecY(spec, pt.x + eps, angle, paramsSnapshot)
+                            val yM = GraphEngine.evalSpecY(spec, pt.x - eps, angle, paramsSnapshot)
+                            val s = (yP - yM) / (2.0 * eps)
+                            if (s.isFinite()) {
+                                " · f' ≈ ${NumericExpressionEngine.formatApproximation(s, 3).replace('.', decimalSeparator).replace('-', '−')}"
+                            } else ""
+                        } else ""
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            val prefix = when (pt.kind) {
+                                GraphKeyPointKind.ROOT -> "Корень: "
+                                GraphKeyPointKind.INTERSECTION -> "Пересечение: "
+                                GraphKeyPointKind.MIN -> "Мин.: "
+                                GraphKeyPointKind.MAX -> "Макс.: "
+                                GraphKeyPointKind.Y_INTERCEPT -> "Точка: "
+                            }
+                            Text(
+                                text = "$prefix${pt.label}$slopeSuffix",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

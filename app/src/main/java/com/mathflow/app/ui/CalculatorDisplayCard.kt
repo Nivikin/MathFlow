@@ -105,6 +105,8 @@ fun CalculatorDisplayCard(
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onSmartPaste: (() -> Unit)? = null,
+    onSwipeBackspace: (() -> Unit)? = null,
     variableCount: Int = 0,
     onOpenVariables: () -> Unit = {},
     scrubCallbacks: NumberScrubCallbacks? = null,
@@ -367,6 +369,22 @@ fun CalculatorDisplayCard(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                if (onSmartPaste != null) {
+                    Surface(
+                        onClick = onSmartPaste,
+                        shape = RoundedCornerShape(999.dp),
+                        color = colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        contentColor = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = if (canUndo || canRedo) 6.dp else 0.dp)
+                    ) {
+                        Text(
+                            text = "Вставить",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 if (canUndo || canRedo) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -396,11 +414,36 @@ fun CalculatorDisplayCard(
                 }
             }
             val showAnswerSection = serializedExpression.isNotBlank() && (hasResult || resultIsError || resultText.isNotBlank())
+            val latestSwipeBackspace by rememberUpdatedState(onSwipeBackspace)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clipToBounds(),
+                    .clipToBounds()
+                    .pointerInput(density, hapticsEnabled) {
+                        val swipeThreshold = with(density) { 54.dp.toPx() }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var accDx = 0f
+                            var accDy = 0f
+                            var fired = false
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Main)
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: ev.changes.firstOrNull()
+                                if (ch == null || !ch.pressed) break
+                                if (latestIsScrubbing || fired) break
+                                val d = ch.position - ch.previousPosition
+                                accDx += d.x
+                                accDy += d.y
+                                if (accDx < -swipeThreshold && abs(accDx) > abs(accDy) * 1.8f) {
+                                    fired = true
+                                    ch.consume()
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestSwipeBackspace?.invoke()
+                                }
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Column(

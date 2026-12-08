@@ -85,6 +85,7 @@ import com.mathflow.app.engine.LimitDirection
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.MathResult
 import com.mathflow.app.engine.PhysicalConstantSpec
+import com.mathflow.app.engine.SmartPasteNormalizer
 import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.engine.UserVariable
 import com.mathflow.app.engine.solutionSteps
@@ -630,6 +631,20 @@ fun CalculatorScreen(
                         onRedo = {
                             triggerHaptic(HapticFeedbackType.TextHandleMove)
                             vm.redo()
+                        },
+                        onSmartPaste = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            val normalized = SmartPasteNormalizer.normalize(clipText)
+                            if (normalized.isNotBlank()) {
+                                triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(normalized) }
+                            }
+                        },
+                        onSwipeBackspace = {
+                            if (vm.serializedExpression.isNotEmpty()) {
+                                vm.mutate { it.backspace() }
+                            }
                         },
                         variableCount = userVariables.size,
                         onOpenVariables = {

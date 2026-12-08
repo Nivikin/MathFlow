@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -306,6 +307,17 @@ fun CameraScanScreen(
                     editableLatex = ""
                     statusError = null
                     if (old != null && !old.isRecycled) old.recycle()
+                },
+                onCropAndRescan = { leftF, topF, rightF, bottomF ->
+                    val src = capturedBitmap
+                    if (src != null && !src.isRecycled) {
+                        val x0 = (src.width * leftF).roundToInt().coerceIn(0, src.width - 2)
+                        val y0 = (src.height * topF).roundToInt().coerceIn(0, src.height - 2)
+                        val x1 = (src.width * rightF).roundToInt().coerceIn(x0 + 2, src.width)
+                        val y1 = (src.height * bottomF).roundToInt().coerceIn(y0 + 2, src.height)
+                        val cropped = Bitmap.createBitmap(src, x0, y0, x1 - x0, y1 - y0)
+                        processBitmapForOcr(cropped)
+                    }
                 },
                 onPickGallery = { galleryLauncher.launch("image/*") },
                 onClose = onClose,
@@ -952,6 +964,7 @@ private fun ScanReviewContent(
     precision: Int,
     decimalSeparator: Char,
     onRetake: () -> Unit,
+    onCropAndRescan: (leftFrac: Float, topFrac: Float, rightFrac: Float, bottomFrac: Float) -> Unit,
     onPickGallery: () -> Unit,
     onClose: () -> Unit,
     onSendToCalculator: (expression: String, algebraMode: Boolean) -> Unit,
@@ -1020,6 +1033,12 @@ private fun ScanReviewContent(
             TextButton(onClick = onPickGallery) { Text("Фото") }
         }
 
+        var cropExpanded by remember(bitmap) { mutableStateOf(false) }
+        var cropL by remember(bitmap) { mutableFloatStateOf(0.05f) }
+        var cropR by remember(bitmap) { mutableFloatStateOf(0.95f) }
+        var cropT by remember(bitmap) { mutableFloatStateOf(0.05f) }
+        var cropB by remember(bitmap) { mutableFloatStateOf(0.95f) }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1034,6 +1053,42 @@ private fun ScanReviewContent(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+            if (cropExpanded) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val l = size.width * cropL
+                    val r = size.width * cropR
+                    val t = size.height * cropT
+                    val b = size.height * cropB
+                    val mask = Path().apply {
+                        fillType = PathFillType.EvenOdd
+                        addRect(Rect(0f, 0f, size.width, size.height))
+                        addRect(Rect(l, t, r, b))
+                    }
+                    drawPath(mask, Color.Black.copy(alpha = 0.52f))
+                    drawRect(
+                        color = colorScheme.primary,
+                        topLeft = Offset(l, t),
+                        size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+            }
+            if (!isProcessing) {
+                Surface(
+                    onClick = { cropExpanded = !cropExpanded },
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.62f),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                ) {
+                    Text(
+                        text = if (cropExpanded) "Скрыть кроп" else "Обрезать",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
             if (isProcessing) {
                 Box(
                     modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)),
@@ -1042,6 +1097,45 @@ private fun ScanReviewContent(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
                         Text("Распознаю формулу...", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
+        if (cropExpanded && !isProcessing) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = cardSurface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Уточните рамку вокруг формулы", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Слева", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                        Slider(value = cropL, onValueChange = { cropL = it.coerceAtMost(cropR - 0.15f) }, valueRange = 0f..0.8f, modifier = Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Справа", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                        Slider(value = cropR, onValueChange = { cropR = it.coerceAtLeast(cropL + 0.15f) }, valueRange = 0.2f..1f, modifier = Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Сверху", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                        Slider(value = cropT, onValueChange = { cropT = it.coerceAtMost(cropB - 0.15f) }, valueRange = 0f..0.8f, modifier = Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Снизу", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                        Slider(value = cropB, onValueChange = { cropB = it.coerceAtLeast(cropT + 0.15f) }, valueRange = 0.2f..1f, modifier = Modifier.weight(1f))
+                    }
+                    Button(
+                        onClick = {
+                            cropExpanded = false
+                            onCropAndRescan(cropL, cropT, cropR, cropB)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Пересканировать область")
                     }
                 }
             }

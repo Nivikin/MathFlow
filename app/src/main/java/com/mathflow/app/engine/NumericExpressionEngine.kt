@@ -525,6 +525,35 @@ object NumericExpressionEngine {
                     val t = asDouble(args[2], node.sourceRange)
                     approximate(a + (b - a) * t, node.sourceRange)
                 }
+                "bitand" -> two().let { (a, b) ->
+                    val x = requireBigInt(a, "bitand", node.sourceRange)
+                    val y = requireBigInt(b, "bitand", node.sourceRange)
+                    exactOrApproxBigInt(x.and(y), node.sourceRange)
+                }
+                "bitor" -> two().let { (a, b) ->
+                    val x = requireBigInt(a, "bitor", node.sourceRange)
+                    val y = requireBigInt(b, "bitor", node.sourceRange)
+                    exactOrApproxBigInt(x.or(y), node.sourceRange)
+                }
+                "bitxor" -> two().let { (a, b) ->
+                    val x = requireBigInt(a, "bitxor", node.sourceRange)
+                    val y = requireBigInt(b, "bitxor", node.sourceRange)
+                    exactOrApproxBigInt(x.xor(y), node.sourceRange)
+                }
+                "bitnot" -> {
+                    val x = requireBigInt(one(), "bitnot", node.sourceRange)
+                    exactOrApproxBigInt(x.not(), node.sourceRange)
+                }
+                "shl" -> two().let { (a, b) ->
+                    val x = requireBigInt(a, "shl", node.sourceRange)
+                    val shift = requireSmallInt(b, "shl", node.sourceRange).coerceIn(0, 64)
+                    exactOrApproxBigInt(x.shiftLeft(shift), node.sourceRange)
+                }
+                "shr" -> two().let { (a, b) ->
+                    val x = requireBigInt(a, "shr", node.sourceRange)
+                    val shift = requireSmallInt(b, "shr", node.sourceRange).coerceIn(0, 64)
+                    exactOrApproxBigInt(x.shiftRight(shift), node.sourceRange)
+                }
                 "min", "max" -> {
                     if (args.isEmpty()) throw DomainError("Функция ${node.name} требует хотя бы один аргумент", node.sourceRange)
                     args.reduce { best, next ->

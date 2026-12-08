@@ -94,6 +94,10 @@ sealed interface AppOverlay {
     data object Scanner : AppOverlay
     data object AdvancedAnalysis : AppOverlay
     data object TrigCircle : AppOverlay
+    data object LiveSheet : AppOverlay
+    data object Surface3D : AppOverlay
+    data object Bitwise : AppOverlay
+    data object Geometry2D : AppOverlay
     data class SolutionSteps(
         val expression: String,
         val result: String,
@@ -250,6 +254,30 @@ fun MathFlowApp(
         {
             keyboardController?.hide()
             activeOverlay = AppOverlay.TrigCircle
+        }
+    }
+    val openLiveSheetOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.LiveSheet
+        }
+    }
+    val openSurface3DOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Surface3D
+        }
+    }
+    val openBitwiseOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Bitwise
+        }
+    }
+    val openGeometry2DOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.Geometry2D
         }
     }
     val openGraphOverlay: (String) -> Unit = remember {
@@ -452,6 +480,10 @@ fun MathFlowApp(
                             onOpenStats = openStatsOverlay,
                             onOpenAdvancedAnalysis = openAdvancedAnalysisOverlay,
                             onOpenTrigCircle = openTrigCircleOverlay,
+                            onOpenLiveSheet = openLiveSheetOverlay,
+                            onOpenSurface3D = openSurface3DOverlay,
+                            onOpenBitwise = openBitwiseOverlay,
+                            onOpenGeometry2D = openGeometry2DOverlay,
                             onOpenGraph = { openGraphOverlay(currentExprHolder.value) },
                             onSelectTemplate = { tpl ->
                                 val next = templateCounter + 1L
@@ -639,6 +671,35 @@ fun MathFlowApp(
                                     pendingInsert = insertCounter to valTxt
                                     activeOverlay = null
                                     if (pagerState.currentPage != 0) animateToTab(0)
+                                },
+                                onClose = closeTopOverlay
+                            )
+                            AppOverlay.LiveSheet -> LiveSheetScreen(
+                                angleMode = settings.angleMode,
+                                precision = settings.precision,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                userVariables = userVariables,
+                                onClose = closeTopOverlay
+                            )
+                            AppOverlay.Surface3D -> Surface3DScreen(
+                                angleMode = settings.angleMode,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay
+                            )
+                            AppOverlay.Bitwise -> BitwiseCalculatorScreen(
+                                onInsertResult = { valTxt ->
+                                    keyboardController?.hide()
+                                    insertCounter += 1L
+                                    pendingInsert = insertCounter to valTxt
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                },
+                                onClose = closeTopOverlay
+                            )
+                            AppOverlay.Geometry2D -> InteractiveGeometry2DScreen(
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onOpenSteps = { expr, res, steps ->
+                                    activeOverlay = AppOverlay.SolutionSteps(expr, res, steps)
                                 },
                                 onClose = closeTopOverlay
                             )
