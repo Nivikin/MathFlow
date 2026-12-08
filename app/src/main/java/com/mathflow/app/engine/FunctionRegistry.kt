@@ -69,6 +69,8 @@ object FunctionRegistry {
         FunctionSpec("arg", setOf(1)),
         FunctionSpec("polar", setOf(2)),
         FunctionSpec("diff", setOf(2, 3), showOnKeyboard = true, keyboardLabel = "d/dx"),
+        FunctionSpec("pdiff", setOf(2), keyboardLabel = "∂/∂x"),
+        FunctionSpec("grad", setOf(1, 2, 3, 4), keyboardLabel = "∇f"),
         FunctionSpec("diffn", setOf(3, 4), showOnKeyboard = true, keyboardLabel = "dⁿ/dxⁿ"),
         FunctionSpec("int", setOf(2), showOnKeyboard = true, keyboardLabel = "∫dx"),
         FunctionSpec("defint", setOf(4), showOnKeyboard = true, keyboardLabel = "∫ₐᵇ"),

@@ -92,6 +92,7 @@ sealed interface AppOverlay {
     data object Geometry3D : AppOverlay
     data object Variables : AppOverlay
     data object Scanner : AppOverlay
+    data object AdvancedAnalysis : AppOverlay
     data class SolutionSteps(
         val expression: String,
         val result: String,
@@ -236,6 +237,12 @@ fun MathFlowApp(
         {
             keyboardController?.hide()
             activeOverlay = AppOverlay.Scanner
+        }
+    }
+    val openAdvancedAnalysisOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.AdvancedAnalysis
         }
     }
     val openGraphOverlay: (String) -> Unit = remember {
@@ -436,6 +443,7 @@ fun MathFlowApp(
                             onOpenFinance = openFinanceOverlay,
                             onOpenGeometry3D = openGeometry3DOverlay,
                             onOpenStats = openStatsOverlay,
+                            onOpenAdvancedAnalysis = openAdvancedAnalysisOverlay,
                             onOpenGraph = { openGraphOverlay(currentExprHolder.value) },
                             onSelectTemplate = { tpl ->
                                 val next = templateCounter + 1L
@@ -612,6 +620,19 @@ fun MathFlowApp(
                                 onOpenGraph = { scannedExpr ->
                                     keyboardController?.hide()
                                     activeOverlay = AppOverlay.Graph(expression = scannedExpr)
+                                }
+                            )
+                            AppOverlay.AdvancedAnalysis -> AdvancedAnalysisScreen(
+                                angleMode = settings.angleMode,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onClose = closeTopOverlay,
+                                onOpenGraph = { graphExpr ->
+                                    keyboardController?.hide()
+                                    activeOverlay = AppOverlay.Graph(expression = graphExpr)
+                                },
+                                onOpenSteps = { exprText, resText, stepsList ->
+                                    keyboardController?.hide()
+                                    activeOverlay = AppOverlay.SolutionSteps(exprText, resText, stepsList)
                                 }
                             )
                             is AppOverlay.SolutionSteps -> SolutionStepsScreen(

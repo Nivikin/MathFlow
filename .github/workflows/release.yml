@@ -80,8 +80,9 @@ jobs:
           fi
           APK_SIZE="$(stat -c%s "$APK_PATH")"
           echo "APK size: $APK_SIZE bytes"
-          if [ "$APK_SIZE" -ge 15000000 ]; then
-            echo "::error::Release APK ($APK_SIZE bytes) exceeds 15000000 byte limit."
+          # Budget includes on-device CoMER INT8 ONNX models + ONNX Runtime (arm64-v8a, ~15.4 MB)
+          if [ "$APK_SIZE" -ge 18000000 ]; then
+            echo "::error::Release APK ($APK_SIZE bytes) exceeds 18000000 byte limit."
             exit 1
           fi
           (cd app/build/outputs/apk/release && sha256sum app-release.apk > app-release.apk.sha256)

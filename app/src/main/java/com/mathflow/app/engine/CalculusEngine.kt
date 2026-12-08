@@ -44,6 +44,8 @@ object CalculusEngine {
         budget.check()
         when (call.name) {
             "diff" -> solveDerivative(call)
+            "pdiff" -> solvePartialDerivativeCall(call)
+            "grad" -> solveGradientCall(call)
             "diffn" -> solveNthDerivative(call, budget)
             "int" -> solveIndefiniteIntegral(call)
             "defint" -> solveDefiniteIntegral(call, budget)
@@ -60,6 +62,212 @@ object CalculusEngine {
 
     fun diffAst(node: ExpressionNode, varName: String): ExpressionNode =
         simplifyNode(rawDiff(unwrap(node), varName.lowercase()))
+
+    data class PartialDerivativeResult(
+        val variable: String,
+        val expression: String,
+        val derivative: String,
+        val steps: List<SolutionStep>
+    )
+
+    data class GradientResult(
+        val expression: String,
+        val variables: List<String>,
+        val components: List<Pair<String, String>>,
+        val formattedVector: String,
+        val steps: List<SolutionStep>
+    )
+
+    data class TaylorSeriesResult(
+        val expression: String,
+        val variable: String,
+        val center: Double,
+        val order: Int,
+        val polynomial: String,
+        val steps: List<SolutionStep>
+    )
+
+    /** Частная производная ∂f/∂v (остальные переменные считаются константами). */
+    fun partialDiff(expression: String, variable: String): PartialDerivativeResult {
+        val cleanVar = variable.trim().lowercase()
+        require(cleanVar.isNotEmpty() && cleanVar.first().isLetter()) { "Укажите переменную дифференцирования" }
+        val ast = ExpressionParser(expression.trim()).parse()
+        val exprClean = renderClean(ast)
+        val derivAst = diffAst(ast, cleanVar)
+        val derivClean = renderClean(derivAst)
+        val heldVars = collectAllVars(ast).filter { it != cleanVar }.sorted()
+        val heldNote = if (heldVars.isEmpty()) {
+            "Дифференцируем функцию по переменной $cleanVar"
+        } else {
+            "Считаем переменные ${heldVars.joinToString(", ")} константами и дифференцируем по $cleanVar"
+        }
+        val steps = listOf(
+            SolutionStep("Исходная функция", "f = $exprClean", heldNote),
+            detectDiffRuleStep(ast, cleanVar, derivClean),
+            SolutionStep("Частная производная", "∂f/∂$cleanVar = $derivClean")
+        )
+        return PartialDerivativeResult(cleanVar, exprClean, derivClean, steps)
+    }
+
+    /** Градиент ∇f = (∂f/∂v₁, ∂f/∂v₂, ...) по заданным или автоматически найденным переменным. */
+    fun gradient(expression: String, variables: List<String> = emptyList()): GradientResult {
+        val ast = ExpressionParser(expression.trim()).parse()
+        val exprClean = renderClean(ast)
+        val vars = variables.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().ifEmpty {
+            val found = collectAllVars(ast).sorted()
+            if (found.size >= 2) found else listOf("x", "y")
+        }
+        val comps = vars.map { v -> v to renderClean(diffAst(ast, v)) }
+        val formatted = "(${comps.joinToString("; ") { it.second }})"
+        val steps = buildList {
+            add(
+                SolutionStep(
+                    title = "Исходная функция",
+                    formula = "f(${vars.joinToString(", ")}) = $exprClean",
+                    explanation = "Градиент — это вектор частных производных ∇f = (${vars.joinToString(", ") { "∂f/∂$it" }})"
+                )
+            )
+            comps.forEach { (v, d) ->
+                add(SolutionStep("Компонента по $v", "∂f/∂$v = $d"))
+            }
+            add(SolutionStep("Градиент ∇f", "∇f = $formatted"))
+        }
+        return GradientResult(exprClean, vars, comps, formatted, steps)
+    }
+
+    /** Разложение функции в ряд Тейлора (Маклорена при center = 0) порядка 1..7. */
+    fun taylorSeries(
+        expression: String,
+        variable: String = "x",
+        center: Double = 0.0,
+        order: Int = 4,
+        budget: CalculationBudget = CalculationBudgetScope.current()
+    ): TaylorSeriesResult {
+        val cleanVar = variable.trim().lowercase().ifEmpty { "x" }
+        val safeOrder = order.coerceIn(1, 7)
+        val ast = ExpressionParser(expression.trim()).parse()
+        val exprClean = renderClean(ast)
+        val steps = ArrayList<SolutionStep>(safeOrder + 2)
+        val centerStr = NumericExpressionEngine.formatApproximation(center, 4)
+        steps += SolutionStep(
+            title = "Формула ряда Тейлора",
+            formula = "f($cleanVar) ≈ ∑ f⁽ᵏ⁾($centerStr)/k! · ($cleanVar − $centerStr)ᵏ",
+            explanation = "Вычисляем производные до $safeOrder-го порядка в точке $cleanVar₀ = $centerStr"
+        )
+
+        var curAst = unwrap(ast)
+        var fact = 1L
+        val polyParts = ArrayList<Pair<Boolean, String>>()
+
+        for (k in 0..safeOrder) {
+            budget.check()
+            if (k > 0) {
+                fact *= k.toLong()
+                curAst = diffAst(curAst, cleanVar)
+                if (astNodeCount(curAst) > 750) break
+            }
+            val valueAtCenter = GraphEngine.evalImplicitFast(curAst, center, Double.NaN, AngleMode.RAD, cleanVar to center)
+            if (!valueAtCenter.isFinite()) {
+                throw DomainError("Производная $k-го порядка не определена в точке $cleanVar = $centerStr", zeroRange)
+            }
+            val coeff = valueAtCenter / fact.toDouble()
+            if (k > 0) {
+                steps += SolutionStep(
+                    title = "Производная порядка $k",
+                    formula = "f⁽$k⁾($centerStr) = ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)}",
+                    explanation = "Коэффициент при ($cleanVar${if (center == 0.0) "" else " - $centerStr"})^$k равен ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)} / $fact"
+                )
+            }
+            if (abs(coeff) < 1e-10) continue
+            val negative = coeff < 0.0
+            val absCoeff = abs(coeff)
+            val coeffExact = formatSimpleRationalCoeff(absCoeff, fact)
+            val baseStr = when {
+                abs(center) < 1e-10 -> cleanVar
+                center > 0.0 -> "($cleanVar - $centerStr)"
+                else -> "($cleanVar + ${NumericExpressionEngine.formatApproximation(-center, 4)})"
+            }
+            val termBody = when (k) {
+                0 -> coeffExact
+                1 -> if (coeffExact == "1") baseStr else "$coeffExact*$baseStr"
+                else -> if (coeffExact == "1") "$baseStr^$k" else "$coeffExact*$baseStr^$k"
+            }
+            polyParts += negative to termBody
+        }
+
+        val polynomial = if (polyParts.isEmpty()) {
+            "0"
+        } else {
+            buildString {
+                polyParts.forEachIndexed { idx, (neg, body) ->
+                    when {
+                        idx == 0 && neg -> append("-").append(body)
+                        idx == 0 -> append(body)
+                        neg -> append(" - ").append(body)
+                        else -> append(" + ").append(body)
+                    }
+                }
+            }
+        }
+        steps += SolutionStep("Полином Тейлора порядка $safeOrder", "P_$safeOrder($cleanVar) = $polynomial")
+        return TaylorSeriesResult(exprClean, cleanVar, center, safeOrder, polynomial, steps)
+    }
+
+    private fun formatSimpleRationalCoeff(absCoeff: Double, maxDen: Long): String {
+        val rounded = absCoeff.roundToLong()
+        if (abs(absCoeff - rounded.toDouble()) < 1e-8) return rounded.toString()
+        val limitDen = maxDen.coerceIn(1L, 5040L)
+        val scaled = absCoeff * limitDen.toDouble()
+        val numCandidate = scaled.roundToLong()
+        if (abs(scaled - numCandidate.toDouble()) < 1e-6 && numCandidate > 0L) {
+            val g = BigInteger.valueOf(numCandidate).gcd(BigInteger.valueOf(limitDen)).toLong()
+            val n = numCandidate / g
+            val d = limitDen / g
+            return if (d == 1L) n.toString() else "($n/$d)"
+        }
+        return NumericExpressionEngine.formatApproximation(absCoeff, 5)
+    }
+
+    private fun collectAllVars(node: ExpressionNode): Set<String> = when (node) {
+        is Constant -> if (FunctionRegistry.isConstant(node.name)) emptySet() else setOf(node.name.lowercase())
+        is GroupExpression -> collectAllVars(node.expression)
+        is UnaryExpression -> collectAllVars(node.operand)
+        is PostfixExpression -> collectAllVars(node.operand)
+        is BinaryExpression -> collectAllVars(node.left) + collectAllVars(node.right)
+        is FunctionCall -> node.arguments.flatMapTo(linkedSetOf(), ::collectAllVars)
+        else -> emptySet()
+    }
+
+    private fun solvePartialDerivativeCall(call: FunctionCall): MathResult {
+        if (call.arguments.size != 2) {
+            return MathResult.Failure("pdiff принимает 2 аргумента: pdiff(выражение; переменная)", call.sourceRange.start, call.sourceRange)
+        }
+        val varName = extractVarName(call.arguments[1])
+            ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        val res = partialDiff(renderClean(call.arguments[0]), varName)
+        return MathResult.CalculusResult(
+            operation = "pdiff",
+            display = res.derivative,
+            sourceFunction = res.expression,
+            derivativeFunction = res.derivative,
+            steps = res.steps
+        )
+    }
+
+    private fun solveGradientCall(call: FunctionCall): MathResult {
+        if (call.arguments.isEmpty()) {
+            return MathResult.Failure("grad принимает выражение и (необязательно) переменные", call.sourceRange.start, call.sourceRange)
+        }
+        val vars = call.arguments.drop(1).mapNotNull { extractVarName(it) }
+        val res = gradient(renderClean(call.arguments[0]), vars)
+        return MathResult.CalculusResult(
+            operation = "grad",
+            display = res.formattedVector,
+            sourceFunction = res.expression,
+            derivativeFunction = res.formattedVector,
+            steps = res.steps
+        )
+    }
 
     fun integrateAst(node: ExpressionNode, varName: String): ExpressionNode? =
         rawIntegrate(simplifyNode(unwrap(node)), varName.lowercase())?.let(::simplifyNode)

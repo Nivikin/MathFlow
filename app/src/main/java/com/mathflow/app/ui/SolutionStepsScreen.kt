@@ -125,12 +125,10 @@ fun SolutionStepsScreen(
     fun copyFormulaQuietly(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("MathFlow", clean))
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            copiedFlag = true
-        }
+        copiedFlag = true
     }
 
     val formattedExpression = remember(expression, decimalSeparator) {
@@ -220,7 +218,7 @@ fun SolutionStepsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .combinedClickable(
-                                        onClick = {},
+                                        onClick = { copyFormulaQuietly(formattedExpression) },
                                         onLongClickLabel = "Скопировать выражение",
                                         onLongClick = { copyFormulaQuietly(formattedExpression) }
                                     )
@@ -395,7 +393,7 @@ fun SolutionStepsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(22.dp))
                                     .combinedClickable(
-                                        onClick = {},
+                                        onClick = { copyFormulaQuietly(formattedResult) },
                                         onLongClickLabel = "Скопировать ответ",
                                         onLongClick = { copyFormulaQuietly(formattedResult) }
                                     )

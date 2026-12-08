@@ -51,6 +51,7 @@ fun ToolsHubScreen(
     onOpenFinance: () -> Unit,
     onOpenGeometry3D: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenAdvancedAnalysis: () -> Unit = {},
     onOpenGraph: () -> Unit,
     onSelectTemplate: (QuickToolTemplate) -> Unit,
     onOpenSettings: () -> Unit
@@ -146,6 +147,15 @@ fun ToolsHubScreen(
             surfaceColor = cardSurface,
             borderBrush = cardBorder,
             onClick = onOpenStats
+        )
+
+        ToolsFeatureCard(
+            title = "Высший анализ",
+            subtitle = "Частные производные ∂f/∂x, градиент ∇f, ОДУ (RK4 / Эйлер) и ряд Тейлора",
+            badgeText = "∇f",
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenAdvancedAnalysis
         )
 
         ToolsFeatureCard(

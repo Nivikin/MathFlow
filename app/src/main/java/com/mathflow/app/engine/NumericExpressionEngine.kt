@@ -86,7 +86,7 @@ object NumericExpressionEngine {
         }
         val unwrapped = unwrapGroup(effectiveTree)
         val ansVal = parseAnsValue(request.lastAnswer)
-        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "diffn", "int", "defint", "limit", "sum", "prod")) {
+        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "pdiff", "grad", "diffn", "int", "defint", "limit", "sum", "prod")) {
             CalculusEngine.evaluateCalculusCall(unwrapped, request.angleMode, budget)
         } else if (VectorEngine.usesVectorSemantics(effectiveTree)) {
             VectorEngine.evaluate(effectiveTree, request.angleMode, request.precision, ansVal)
@@ -729,7 +729,7 @@ object LocalMathEngine : MathEngine {
         val budget = CalculationBudgetScope.current()
         budget.check()
         val unwrapped = if (tree is GroupExpression) tree.expression else tree
-        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "diffn", "int", "defint", "limit", "sum", "prod")) {
+        if (unwrapped is FunctionCall && unwrapped.name in setOf("diff", "pdiff", "grad", "diffn", "int", "defint", "limit", "sum", "prod")) {
             CalculusEngine.evaluateCalculusCall(unwrapped, AngleMode.RAD, budget)
         } else {
             val result = SymbolicAlgebra.simplifyAst(tree)
