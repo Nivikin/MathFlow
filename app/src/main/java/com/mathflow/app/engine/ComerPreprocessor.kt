@@ -110,6 +110,111 @@ object ComerPreprocessor {
         )
     }
 
+    /**
+     * Direct CROHME-native rasterizer for user finger/stylus strokes drawn on screen.
+     * Bypasses camera binarization completely — produces clean anti-aliased white ink
+     * on a black 256×W canvas matching the exact training domain of CoMER (`ink-on`).
+     */
+    fun fromStrokes(strokes: List<List<Pair<Float, Float>>>): ComerInput? {
+        val nonEmpty = strokes.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return null
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (stroke in nonEmpty) {
+            for ((x, y) in stroke) {
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+            }
+        }
+        val rawW = (maxX - minX).coerceAtLeast(12f)
+        val rawH = (maxY - minY).coerceAtLeast(12f)
+        val margin = max(12f, min(rawW, rawH) * 0.14f)
+        val srcLeft = minX - margin
+        val srcTop = minY - margin
+        val srcW = rawW + margin * 2f
+        val srcH = rawH + margin * 2f
+
+        val scale = min(
+            TARGET_CONTENT_HEIGHT.toDouble() / srcH.toDouble(),
+            MAX_WIDTH.toDouble() / srcW.toDouble()
+        )
+        val contentWidth = (srcW * scale).roundToInt().coerceIn(24, MAX_WIDTH)
+        val contentHeight = (srcH * scale).roundToInt().coerceIn(24, TARGET_CONTENT_HEIGHT)
+        val canvasWidth = min(
+            MAX_WIDTH,
+            max(
+                MIN_WIDTH,
+                ((contentWidth + PADDING + WIDTH_ALIGN - 1) / WIDTH_ALIGN) * WIDTH_ALIGN
+            )
+        )
+
+        val pixels = FloatArray(canvasWidth * MODEL_HEIGHT)
+        val strokeRadius = (contentHeight / 42.0f).coerceIn(1.75f, 3.0f)
+
+        fun splat(cx: Float, cy: Float) {
+            val rCeil = (strokeRadius + 1.0f).toInt()
+            val x0 = (floor(cx.toDouble()).toInt() - rCeil).coerceAtLeast(0)
+            val x1 = (floor(cx.toDouble()).toInt() + rCeil).coerceAtMost(contentWidth - 1)
+            val y0 = (floor(cy.toDouble()).toInt() - rCeil).coerceAtLeast(0)
+            val y1 = (floor(cy.toDouble()).toInt() + rCeil).coerceAtMost(contentHeight - 1)
+            for (py in y0..y1) {
+                val dy = py + 0.5f - cy
+                val rowOff = py * canvasWidth
+                for (px in x0..x1) {
+                    val dx = px + 0.5f - cx
+                    val dist = sqrt(dx * dx + dy * dy)
+                    if (dist <= strokeRadius + 0.85f) {
+                        val alpha = ((strokeRadius + 0.85f - dist) / 1.15f).coerceIn(0f, 1f)
+                        if (alpha > pixels[rowOff + px]) {
+                            pixels[rowOff + px] = alpha
+                        }
+                    }
+                }
+            }
+        }
+
+        for (stroke in nonEmpty) {
+            if (stroke.size == 1) {
+                val (x, y) = stroke[0]
+                splat(((x - srcLeft) * scale).toFloat(), ((y - srcTop) * scale).toFloat())
+                continue
+            }
+            for (i in 0 until stroke.lastIndex) {
+                val x0 = ((stroke[i].first - srcLeft) * scale).toFloat()
+                val y0 = ((stroke[i].second - srcTop) * scale).toFloat()
+                val x1 = ((stroke[i + 1].first - srcLeft) * scale).toFloat()
+                val y1 = ((stroke[i + 1].second - srcTop) * scale).toFloat()
+                val dist = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+                val steps = max(1, (dist / 0.85f).roundToInt())
+                for (s in 0..steps) {
+                    val t = s.toFloat() / steps.toFloat()
+                    splat(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+                }
+            }
+        }
+
+        val mask = BooleanArray(pixels.size) { true }
+        for (y in 0 until contentHeight) {
+            val row = y * canvasWidth
+            for (x in 0 until contentWidth) {
+                mask[row + x] = false
+            }
+        }
+
+        return ComerInput(
+            pixels = pixels,
+            mask = mask,
+            height = MODEL_HEIGHT,
+            width = canvasWidth,
+            contentWidth = contentWidth,
+            contentHeight = contentHeight
+        )
+    }
+
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     private fun inkBounds(image: GrayImage): Bounds? {

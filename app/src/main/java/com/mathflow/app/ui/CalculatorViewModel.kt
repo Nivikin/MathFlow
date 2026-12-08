@@ -28,6 +28,7 @@ import com.mathflow.app.engine.LocalMathEngine
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.MathResult
 import com.mathflow.app.engine.MatrixExpressionEngine
+import com.mathflow.app.engine.NumberTheoryHelper
 import com.mathflow.app.engine.NumberLiteral
 import com.mathflow.app.engine.NumericRequest
 import com.mathflow.app.engine.RationalDisplay
@@ -577,6 +578,24 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                                 copyValue = eng,
                                 togglesEng = true
                             )
+                        }
+                    }
+                    // Smart integer chips: prime factorization + HEX / BIN for clean integer results
+                    val rawInt = result.value.trim().replace('−', '-').toLongOrNull()
+                    if (rawInt != null && kotlin.math.abs(rawInt) in 2L..1_000_000_000_000L) {
+                        val factors = NumberTheoryHelper.primeFactorizationDisplay(rawInt)
+                        if (factors != null) {
+                            out += AlternativeChip("Множ.: $factors", factors)
+                        } else if (rawInt > 1L && rawInt <= 1_000_000L && NumberTheoryHelper.isPrime(rawInt)) {
+                            out += AlternativeChip("Простое число", rawInt.toString())
+                        }
+                        if (kotlin.math.abs(rawInt) in 10L..1_000_000_000L) {
+                            val hex = NumberTheoryHelper.formatBase(rawInt, 16)
+                            out += AlternativeChip("HEX $hex", hex)
+                        }
+                        if (rawInt in 2L..4095L) {
+                            val bin = NumberTheoryHelper.formatBase(rawInt, 2)
+                            out += AlternativeChip("BIN $bin", bin)
                         }
                     }
                     out

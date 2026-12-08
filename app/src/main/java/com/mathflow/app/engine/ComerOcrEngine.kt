@@ -162,12 +162,23 @@ class ComerOcrEngine(
     suspend fun recognize(image: GrayImage, beamWidth: Int): OcrResult? =
         lock.withLock {
             withContext(Dispatchers.Default) {
-                recognizeLocked(image, beamWidth.coerceAtLeast(1))
+                val input = ComerPreprocessor.prepare(image) ?: return@withContext null
+                recognizeInputLocked(input, beamWidth.coerceAtLeast(1))
             }
         }
 
-    private fun recognizeLocked(image: GrayImage, beamWidth: Int): OcrResult? {
-        val input = ComerPreprocessor.prepare(image) ?: return null
+    /**
+     * Runs CoMER directly on a pre-rasterized [ComerInput] (e.g. from the on-screen handwriting pad)
+     * without camera binarization overhead.
+     */
+    suspend fun recognizePreprocessed(input: ComerInput, beamWidth: Int = 2): OcrResult? =
+        lock.withLock {
+            withContext(Dispatchers.Default) {
+                recognizeInputLocked(input, beamWidth.coerceAtLeast(1))
+            }
+        }
+
+    private fun recognizeInputLocked(input: ComerInput, beamWidth: Int): OcrResult? {
         val encoderOutputs = runCatching {
             encoder.run(
                 mapOf(

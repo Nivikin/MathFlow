@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -23,7 +24,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +76,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -102,15 +105,24 @@ import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.ui.CalculatorKeyboardMode
 import com.mathflow.app.ui.CalculatorViewModel
 import com.mathflow.app.ui.MathFieldView
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import java.nio.ByteBuffer
+import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class ScannerInputMode(val label: String) {
+    CAMERA("Камера"),
+    DRAW("Рисовать")
+}
 
 private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
 
@@ -169,13 +181,24 @@ fun CameraScanScreen(
     var lastLiveScanMs by remember { mutableStateOf(0L) }
 
     // CameraX state
+    var scannerMode by remember { mutableStateOf(ScannerInputMode.CAMERA) }
     var torchEnabled by remember { mutableStateOf(false) }
     var hasFlashUnit by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var previewWidthPx by remember { mutableIntStateOf(0) }
     var previewHeightPx by remember { mutableIntStateOf(0) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var focusIndicatorOffset by remember { mutableStateOf<Offset?>(null) }
+
+    LaunchedEffect(focusIndicatorOffset) {
+        if (focusIndicatorOffset != null) {
+            delay(1050L)
+            focusIndicatorOffset = null
+        }
+    }
 
     // Регулируемая высота рамки захвата (0.08..0.32 от высоты видоискателя)
     var boxHalfHeightFrac by remember { mutableFloatStateOf(0.14f) }
@@ -289,6 +312,40 @@ fun CameraScanScreen(
                 onSendToCalculator = onSendToCalculator,
                 onOpenGraph = onOpenGraph
             )
+        } else if (scannerMode == ScannerInputMode.DRAW) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                    }
+                    LiquidSegmentedSlider(
+                        options = ScannerInputMode.entries,
+                        selected = scannerMode,
+                        label = { it.label },
+                        onSelect = { scannerMode = it },
+                        modifier = Modifier.weight(1f),
+                        height = 36.dp,
+                        cornerRadius = 16.dp,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.size(42.dp))
+                }
+                HandwritingMathPad(
+                    ocrEngine = ocrEngine,
+                    angleMode = angleMode,
+                    precision = precision,
+                    decimalSeparator = decimalSeparator,
+                    onSendToCalculator = onSendToCalculator,
+                    onOpenGraph = onOpenGraph,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         } else if (!hasCameraPermission) {
             ScannerPermissionView(
                 permissionRequested = permissionRequested,
@@ -314,6 +371,7 @@ fun CameraScanScreen(
                             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                         }
+                        previewViewRef = previewView
                         val providerFuture = ProcessCameraProvider.getInstance(ctx)
                         providerFuture.addListener({
                             runCatching {
@@ -388,16 +446,40 @@ fun CameraScanScreen(
                     }
                 )
 
-                // Darkened overlay with crisp EvenOdd scan window + draggable vertical resize
+                // Darkened overlay with crisp EvenOdd scan window + Tap-to-Focus + Pinch-to-Zoom + vertical resize
                 val accentColor = MaterialTheme.colorScheme.primary
                 val maskPath = remember { Path() }
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                val delta = dragAmount / size.height.toFloat().coerceAtLeast(1f)
-                                boxHalfHeightFrac = (boxHalfHeightFrac + delta * 0.65f).coerceIn(0.08f, 0.30f)
+                        .pointerInput(boundCamera, previewViewRef) {
+                            detectTapGestures { tapOffset ->
+                                focusIndicatorOffset = tapOffset
+                                val pv = previewViewRef ?: return@detectTapGestures
+                                val cam = boundCamera ?: return@detectTapGestures
+                                runCatching {
+                                    val pt = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
+                                    val action = FocusMeteringAction.Builder(pt)
+                                        .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                        .build()
+                                    cam.cameraControl.startFocusAndMetering(action)
+                                }
+                            }
+                        }
+                        .pointerInput(boundCamera) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                if (kotlin.math.abs(zoom - 1f) > 0.01f) {
+                                    val cam = boundCamera
+                                    val state = cam?.cameraInfo?.zoomState?.value
+                                    val minZ = state?.minZoomRatio ?: 1f
+                                    val maxZ = (state?.maxZoomRatio ?: 4f).coerceAtMost(5f)
+                                    val nextZ = (zoomRatio * zoom).coerceIn(minZ, maxZ)
+                                    zoomRatio = nextZ
+                                    runCatching { cam?.cameraControl?.setZoomRatio(nextZ) }
+                                } else if (kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x)) {
+                                    val delta = pan.y / size.height.toFloat().coerceAtLeast(1f)
+                                    boxHalfHeightFrac = (boxHalfHeightFrac + delta * 0.65f).coerceIn(0.08f, 0.30f)
+                                }
                             }
                         }
                 ) {
@@ -425,67 +507,106 @@ fun CameraScanScreen(
                     drawLine(accentColor, Offset(l, b), Offset(l + cornerLen, b), strokeW, StrokeCap.Round)
                     drawLine(accentColor, Offset(r - cornerLen, b), Offset(r, b), strokeW, StrokeCap.Round)
                     drawLine(accentColor, Offset(r, b), Offset(r, b - cornerLen), strokeW, StrokeCap.Round)
+
+                    focusIndicatorOffset?.let { pt ->
+                        drawCircle(
+                            color = accentColor,
+                            radius = 28.dp.toPx(),
+                            center = pt,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.85f),
+                            radius = 4.dp.toPx(),
+                            center = pt
+                        )
+                    }
                 }
 
-                // Top controls (clean vector flash icon — zero emojis!)
-                Row(
+                // Top controls (Mode switcher Камера | Рисовать + clean vector flash icon)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        onClick = onClose,
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.50f),
-                        contentColor = Color.White,
-                        modifier = Modifier.size(42.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Сканер формул",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Поместите формулу строго внутрь рамки",
-                            color = Color.White.copy(alpha = 0.78f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (hasFlashUnit) {
                         Surface(
-                            onClick = {
-                                val next = !torchEnabled
-                                torchEnabled = next
-                                boundCamera?.cameraControl?.enableTorch(next)
-                            },
+                            onClick = onClose,
                             shape = CircleShape,
-                            color = if (torchEnabled) accentColor else Color.Black.copy(alpha = 0.50f),
+                            color = Color.Black.copy(alpha = 0.50f),
                             contentColor = Color.White,
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
-                                    contentDescription = if (torchEnabled) "Выключить вспышку" else "Включить вспышку",
-                                    modifier = Modifier.size(20.dp)
+                                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                            }
+                        }
+                        LiquidSegmentedSlider(
+                            options = ScannerInputMode.entries,
+                            selected = scannerMode,
+                            label = { it.label },
+                            onSelect = { scannerMode = it },
+                            modifier = Modifier.weight(1f),
+                            height = 36.dp,
+                            cornerRadius = 16.dp,
+                            fontSize = 12.sp
+                        )
+                        if (hasFlashUnit) {
+                            Surface(
+                                onClick = {
+                                    val next = !torchEnabled
+                                    torchEnabled = next
+                                    boundCamera?.cameraControl?.enableTorch(next)
+                                },
+                                shape = CircleShape,
+                                color = if (torchEnabled) accentColor else Color.Black.copy(alpha = 0.50f),
+                                contentColor = Color.White,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
+                                        contentDescription = if (torchEnabled) "Выключить вспышку" else "Включить вспышку",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.size(42.dp))
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Тап — фокус · Щипок — зум · Потяните рамку",
+                            color = Color.White.copy(alpha = 0.80f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (zoomRatio > 1.06f) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.Black.copy(alpha = 0.55f),
+                                contentColor = Color.White
+                            ) {
+                                Text(
+                                    text = String.format(Locale.ROOT, "%.1f×", zoomRatio),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
-                    } else {
-                        Spacer(modifier = Modifier.size(42.dp))
                     }
                 }
 

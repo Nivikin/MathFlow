@@ -454,10 +454,77 @@ object NumericExpressionEngine {
                     logarithm(one(), node.sourceRange, "log") { log10(it) }
                 }
                 "log10" -> logarithm(one(), node.sourceRange, "log") { log10(it) }
+                "log2" -> logarithm(one(), node.sourceRange, "log2") { ln(it) / ln(2.0) }
                 "exp" -> approximate(exp(asDouble(one(), node.sourceRange)), node.sourceRange)
                 "floor" -> integralRound(one(), node.sourceRange, RoundMode.FLOOR)
                 "ceil" -> integralRound(one(), node.sourceRange, RoundMode.CEIL)
                 "round" -> integralRound(one(), node.sourceRange, RoundMode.HALF_EVEN)
+                "sign" -> {
+                    val v = asDouble(one(), node.sourceRange)
+                    NumericValue.Exact(
+                        when {
+                            v > 0.0 -> Rational.ONE
+                            v < 0.0 -> Rational.of(-1L)
+                            else -> Rational.ZERO
+                        }
+                    )
+                }
+                "fact" -> factorial(one(), node.sourceRange)
+                "ncr" -> two().let { (nVal, kVal) ->
+                    val n = requireSmallInt(nVal, "nCr", node.sourceRange)
+                    val k = requireSmallInt(kVal, "nCr", node.sourceRange)
+                    exactOrApproxBigInt(NumberTheoryHelper.combinations(n, k, budget), node.sourceRange)
+                }
+                "npr" -> two().let { (nVal, kVal) ->
+                    val n = requireSmallInt(nVal, "nPr", node.sourceRange)
+                    val k = requireSmallInt(kVal, "nPr", node.sourceRange)
+                    exactOrApproxBigInt(NumberTheoryHelper.permutations(n, k, budget), node.sourceRange)
+                }
+                "gcd" -> {
+                    if (args.size < 2) throw DomainError("gcd требует минимум 2 аргумента", node.sourceRange)
+                    val ints = args.map { requireBigInt(it, "gcd", node.sourceRange) }
+                    exactOrApproxBigInt(NumberTheoryHelper.gcd(ints), node.sourceRange)
+                }
+                "lcm" -> {
+                    if (args.size < 2) throw DomainError("lcm требует минимум 2 аргумента", node.sourceRange)
+                    val ints = args.map { requireBigInt(it, "lcm", node.sourceRange) }
+                    exactOrApproxBigInt(NumberTheoryHelper.lcm(ints, budget), node.sourceRange)
+                }
+                "mod" -> two().let { (aVal, bVal) ->
+                    if (aVal is NumericValue.Exact && bVal is NumericValue.Exact &&
+                        aVal.value.isInteger() && bVal.value.isInteger()
+                    ) {
+                        val b = bVal.value.numerator
+                        if (b == java.math.BigInteger.ZERO) throw DivisionByZero(node.sourceRange)
+                        val r = aVal.value.numerator.remainder(b)
+                        val nonNeg = if (r.signum() < 0) r.add(b.abs()) else r
+                        NumericValue.Exact(Rational.of(nonNeg, java.math.BigInteger.ONE))
+                    } else {
+                        val a = asDouble(aVal, node.sourceRange)
+                        val b = asDouble(bVal, node.sourceRange)
+                        if (b == 0.0) throw DivisionByZero(node.sourceRange)
+                        val rem = ((a % b) + abs(b)) % abs(b)
+                        approximate(rem, node.sourceRange)
+                    }
+                }
+                "hypot" -> two().let { (a, b) -> approximate(hypot(asDouble(a, node.sourceRange), asDouble(b, node.sourceRange)), node.sourceRange) }
+                "deg" -> approximate(asDouble(one(), node.sourceRange) * 180.0 / PI, node.sourceRange)
+                "rad" -> approximate(asDouble(one(), node.sourceRange) * PI / 180.0, node.sourceRange)
+                "clamp" -> {
+                    if (args.size != 3) throw DomainError("clamp принимает 3 аргумента: clamp(x; min; max)", node.sourceRange)
+                    val x = asDouble(args[0], node.sourceRange)
+                    val lo = asDouble(args[1], node.sourceRange)
+                    val hi = asDouble(args[2], node.sourceRange)
+                    if (lo > hi) throw DomainError("В clamp(x; min; max) должно быть min ≤ max", node.sourceRange)
+                    approximate(x.coerceIn(lo, hi), node.sourceRange)
+                }
+                "lerp" -> {
+                    if (args.size != 3) throw DomainError("lerp принимает 3 аргумента: lerp(a; b; t)", node.sourceRange)
+                    val a = asDouble(args[0], node.sourceRange)
+                    val b = asDouble(args[1], node.sourceRange)
+                    val t = asDouble(args[2], node.sourceRange)
+                    approximate(a + (b - a) * t, node.sourceRange)
+                }
                 "min", "max" -> {
                     if (args.isEmpty()) throw DomainError("Функция ${node.name} требует хотя бы один аргумент", node.sourceRange)
                     args.reduce { best, next ->
@@ -467,6 +534,30 @@ object NumericExpressionEngine {
                 }
                 "pow" -> two().let { (a, b) -> power(a, b, node.sourceRange) }
                 else -> throw UnsupportedOperation("Функция «${node.name}» пока не поддерживается", node.sourceRange)
+            }
+        }
+
+        private fun requireSmallInt(value: NumericValue, fnName: String, range: SourceRange): Int {
+            val big = requireBigInt(value, fnName, range)
+            if (big.bitLength() > 20) throw ExpressionTooComplex("Аргумент $fnName слишком велик", range)
+            return big.toInt()
+        }
+
+        private fun requireBigInt(value: NumericValue, fnName: String, range: SourceRange): java.math.BigInteger = when (value) {
+            is NumericValue.Exact -> if (value.value.isInteger()) value.value.numerator
+            else throw DomainError("$fnName принимает только целые числа", range)
+            is NumericValue.Approximate -> if (value.value.isFinite() && value.value % 1.0 == 0.0 && abs(value.value) < 9e15) {
+                value.value.toLong().toBigInteger()
+            } else {
+                throw DomainError("$fnName принимает только целые числа", range)
+            }
+        }
+
+        private fun exactOrApproxBigInt(value: java.math.BigInteger, range: SourceRange): NumericValue {
+            return try {
+                NumericValue.Exact(Rational.of(value, java.math.BigInteger.ONE))
+            } catch (_: MathEngineError) {
+                approximate(value.toDouble(), range)
             }
         }
 

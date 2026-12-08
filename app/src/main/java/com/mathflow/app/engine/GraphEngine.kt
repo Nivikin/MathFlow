@@ -486,10 +486,23 @@ object GraphEngine {
                 if (a0 <= 0.0) Double.NaN else log10(a0)
             }
             "log10" -> if (a0 <= 0.0) Double.NaN else log10(a0)
+            "log2" -> if (a0 <= 0.0) Double.NaN else ln(a0) / ln(2.0)
             "exp" -> exp(a0)
             "floor" -> floor(a0)
             "ceil" -> ceil(a0)
             "round" -> kotlin.math.round(a0)
+            "sign" -> when {
+                a0 > 0.0 -> 1.0
+                a0 < 0.0 -> -1.0
+                a0 == 0.0 -> 0.0
+                else -> Double.NaN
+            }
+            "mod" -> if (args.size == 2 && args[1] != 0.0) ((args[0] % args[1]) + abs(args[1])) % abs(args[1]) else Double.NaN
+            "hypot" -> if (args.size == 2) kotlin.math.hypot(args[0], args[1]) else Double.NaN
+            "deg" -> a0 * 180.0 / PI
+            "rad" -> a0 * PI / 180.0
+            "clamp" -> if (args.size == 3 && args[1] <= args[2]) args[0].coerceIn(args[1], args[2]) else Double.NaN
+            "lerp" -> if (args.size == 3) args[0] + (args[1] - args[0]) * args[2] else Double.NaN
             "min" -> args.min()
             "max" -> args.max()
             "pow" -> if (args.size == 2) args[0].pow(args[1]) else Double.NaN

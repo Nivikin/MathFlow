@@ -93,6 +93,7 @@ sealed interface AppOverlay {
     data object Variables : AppOverlay
     data object Scanner : AppOverlay
     data object AdvancedAnalysis : AppOverlay
+    data object TrigCircle : AppOverlay
     data class SolutionSteps(
         val expression: String,
         val result: String,
@@ -243,6 +244,12 @@ fun MathFlowApp(
         {
             keyboardController?.hide()
             activeOverlay = AppOverlay.AdvancedAnalysis
+        }
+    }
+    val openTrigCircleOverlay = remember {
+        {
+            keyboardController?.hide()
+            activeOverlay = AppOverlay.TrigCircle
         }
     }
     val openGraphOverlay: (String) -> Unit = remember {
@@ -444,6 +451,7 @@ fun MathFlowApp(
                             onOpenGeometry3D = openGeometry3DOverlay,
                             onOpenStats = openStatsOverlay,
                             onOpenAdvancedAnalysis = openAdvancedAnalysisOverlay,
+                            onOpenTrigCircle = openTrigCircleOverlay,
                             onOpenGraph = { openGraphOverlay(currentExprHolder.value) },
                             onSelectTemplate = { tpl ->
                                 val next = templateCounter + 1L
@@ -621,6 +629,18 @@ fun MathFlowApp(
                                     keyboardController?.hide()
                                     activeOverlay = AppOverlay.Graph(expression = scannedExpr)
                                 }
+                            )
+                            AppOverlay.TrigCircle -> TrigUnitCircleScreen(
+                                angleMode = settings.angleMode,
+                                decimalSeparator = settings.decimalSeparatorChar,
+                                onInsertResult = { valTxt ->
+                                    keyboardController?.hide()
+                                    insertCounter += 1L
+                                    pendingInsert = insertCounter to valTxt
+                                    activeOverlay = null
+                                    if (pagerState.currentPage != 0) animateToTab(0)
+                                },
+                                onClose = closeTopOverlay
                             )
                             AppOverlay.AdvancedAnalysis -> AdvancedAnalysisScreen(
                                 angleMode = settings.angleMode,

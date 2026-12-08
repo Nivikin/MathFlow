@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -99,6 +100,11 @@ private enum class TrigSubTab(val label: String) {
     HYP("Гиперб.")
 }
 
+private enum class AnalysisSubTab(val label: String) {
+    CALCULUS("Матан"),
+    DISCRETE("Числа & Комб.")
+}
+
 private enum class SymbolsSubTab(val label: String) {
     LETTERS("abc / αβγ"),
     CONSTANTS("Конст.")
@@ -118,7 +124,7 @@ private val EDITING_ROW_KEYS = listOf(
     KeypadSlotSpec(id = "←", label = "←", iconRes = R.drawable.ic_arrow_left),
     KeypadSlotSpec(id = "→", label = "→", iconRes = R.drawable.ic_arrow_right),
     KeypadSlotSpec(id = "(", label = "(", secondaryLabel = "()", longId = "()"),
-    KeypadSlotSpec(id = ")", label = ")"),
+    KeypadSlotSpec(id = ")", label = ")", secondaryLabel = ";", longId = ";"),
     KeypadSlotSpec(id = "a/b", label = "a/b"),
     KeypadSlotSpec(id = "^", label = "^", secondaryLabel = "x²", longId = "x²"),
     KeypadSlotSpec(id = "⌫", label = "⌫", iconRes = R.drawable.ic_backspace)
@@ -150,6 +156,27 @@ private val EXPANDED_ANALYSIS_ROWS = listOf(
         KeypadSlotSpec("sum", "∑"),
         KeypadSlotSpec("prod", "∏"),
         KeypadSlotSpec("int_var", "∫ d□")
+    )
+)
+
+private val EXPANDED_DISCRETE_ROWS = listOf(
+    listOf(
+        KeypadSlotSpec("ncr", "nCr"),
+        KeypadSlotSpec("npr", "nPr"),
+        KeypadSlotSpec("gcd", "НОД"),
+        KeypadSlotSpec("lcm", "НОК")
+    ),
+    listOf(
+        KeypadSlotSpec("mod", "mod"),
+        KeypadSlotSpec("log2", "log₂"),
+        KeypadSlotSpec("hypot", "hypot"),
+        KeypadSlotSpec("sign", "sgn")
+    ),
+    listOf(
+        KeypadSlotSpec("deg", "deg"),
+        KeypadSlotSpec("rad", "rad"),
+        KeypadSlotSpec("clamp", "clamp"),
+        KeypadSlotSpec("lerp", "lerp")
     )
 )
 
@@ -288,8 +315,33 @@ fun EditingToolbar(
     onAction: (String) -> Unit,
     onLongAction: (String) -> Unit
 ) {
+    // Trackpad-style horizontal cursor glide across the editing toolbar
     Row(
-        modifier = Modifier.fillMaxWidth().height(keyHeight),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(keyHeight)
+            .pointerInput(onAction) {
+                var accumPx = 0f
+                val stepPx = 26.dp.toPx().coerceAtLeast(18f)
+                detectHorizontalDragGestures(
+                    onDragStart = { accumPx = 0f },
+                    onDragEnd = { accumPx = 0f },
+                    onDragCancel = { accumPx = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        accumPx += dragAmount
+                        while (accumPx >= stepPx) {
+                            change.consume()
+                            accumPx -= stepPx
+                            onAction("→")
+                        }
+                        while (accumPx <= -stepPx) {
+                            change.consume()
+                            accumPx += stepPx
+                            onAction("←")
+                        }
+                    }
+                )
+            },
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         EDITING_ROW_KEYS.forEach { spec ->
@@ -469,6 +521,7 @@ fun ExpandedKeyboardPanel(
     modifier: Modifier = Modifier
 ) {
     val physConstants = remember { PhysicalConstants.all }
+    var analysisSubTab by remember { mutableStateOf(AnalysisSubTab.CALCULUS) }
     var trigSubTab by remember { mutableStateOf(TrigSubTab.TRIG) }
     var symbolsSubTab by remember { mutableStateOf(SymbolsSubTab.LETTERS) }
 
@@ -497,27 +550,46 @@ fun ExpandedKeyboardPanel(
             when (tab) {
                 ExpandedKeyboardTab.ANALYSIS -> {
                     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        EXPANDED_ANALYSIS_ROWS.forEach { row ->
-                            Row(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                row.forEach { spec ->
-                                    CalculatorKey(
-                                        label = spec.label,
-                                        secondaryLabel = spec.secondaryLabel,
-                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                        height = bottomRowHeight,
-                                        role = KeypadKeyRole.UTILITY,
-                                        cornerRadius = 16.dp,
-                                        fontSize = when {
-                                            spec.label.length >= 6 -> 12.sp
-                                            spec.label.length >= 4 -> 13.5.sp
-                                            else -> 16.sp
-                                        },
-                                        onClick = { onInsertAction(spec.id) },
-                                        onLongClick = spec.longId?.let { lid -> { onInsertAction(lid) } }
-                                    )
+                        LiquidSegmentedSlider(
+                            options = AnalysisSubTab.entries,
+                            selected = analysisSubTab,
+                            label = { it.label },
+                            onSelect = { analysisSubTab = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 24.dp,
+                            cornerRadius = 12.dp,
+                            fontSize = 11.sp
+                        )
+                        DirectionalSlideSwitch(
+                            targetState = analysisSubTab,
+                            ordinalOf = { it.ordinal },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { subTab ->
+                            val rows = if (subTab == AnalysisSubTab.CALCULUS) EXPANDED_ANALYSIS_ROWS else EXPANDED_DISCRETE_ROWS
+                            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                rows.forEach { row ->
+                                    Row(
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        row.forEach { spec ->
+                                            CalculatorKey(
+                                                label = spec.label,
+                                                secondaryLabel = spec.secondaryLabel,
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                height = bottomRowHeight,
+                                                role = KeypadKeyRole.UTILITY,
+                                                cornerRadius = 16.dp,
+                                                fontSize = when {
+                                                    spec.label.length >= 6 -> 12.sp
+                                                    spec.label.length >= 4 -> 13.5.sp
+                                                    else -> 16.sp
+                                                },
+                                                onClick = { onInsertAction(spec.id) },
+                                                onLongClick = spec.longId?.let { lid -> { onInsertAction(lid) } }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

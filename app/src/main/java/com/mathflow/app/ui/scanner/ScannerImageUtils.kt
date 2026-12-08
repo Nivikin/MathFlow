@@ -28,7 +28,22 @@ object ScannerImageUtils {
             val h = scaled.height
             val argb = IntArray(w * h)
             scaled.getPixels(argb, 0, w, 0, 0, w, h)
-            ImagePreprocessor.toGrayscale(argb, w, h)
+            // Подавляем голубую/синюю клетку школьной тетради до перевода в ч/б:
+            // светло-голубые линии сетки имеют высокий B и умеренный R/G, тогда как чернила темнее по всем каналам.
+            val gray = IntArray(w * h)
+            for (i in argb.indices) {
+                val c = argb[i]
+                val r = (c ushr 16) and 0xFF
+                val g = (c ushr 8) and 0xFF
+                val b = c and 0xFF
+                val isLightNotebookGrid = (b - r >= 16) && b >= 148 && g >= 132 && r >= 102
+                gray[i] = if (isLightNotebookGrid) {
+                    max(b, 232)
+                } else {
+                    ((77 * r + 150 * g + 29 * b) ushr 8).coerceIn(0, 255)
+                }
+            }
+            GrayImage(w, h, gray)
         } finally {
             if (scaled !== source) scaled.recycle()
         }

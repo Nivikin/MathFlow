@@ -336,6 +336,10 @@ fun CalculatorScreen(
                     triggerHaptic(HapticFeedbackType.LongPress)
                     vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertSmartParenthesis() }
                 }
+                ";" -> {
+                    triggerHaptic(HapticFeedbackType.LongPress)
+                    vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(";") }
+                }
             }
         }
     }
@@ -606,6 +610,7 @@ fun CalculatorScreen(
                                 chip.targetVariable != null -> vm.selectTargetVariable(chip.targetVariable)
                                 chip.togglesEng -> vm.selectEngFormat(!vm.showEngPrimary)
                                 chip.togglesFormat -> vm.selectDecimalFormat(chip.preferDecimal)
+                                chip.copyValue.isNotBlank() -> onLongPressCopy(chip.copyValue)
                             }
                         },
                         onLongPressCopy = onLongPressCopy,

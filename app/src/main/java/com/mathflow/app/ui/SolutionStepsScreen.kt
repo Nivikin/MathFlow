@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,7 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -60,8 +64,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -430,6 +437,16 @@ fun SolutionStepsScreen(
                                         textSize = 23.sp,
                                         textColor = colorScheme.onSurface
                                     )
+                                    val intervals = remember(result) { parseIntervalNumberLine(result) }
+                                    if (intervals.isNotEmpty()) {
+                                        InequalityNumberLineView(
+                                            intervals = intervals,
+                                            decimalSeparator = decimalSeparator,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -669,6 +686,148 @@ internal fun buildHighlightedStepFormula(
         }
         if (highlightRange.last + 1 < current.length) {
             append(current.substring(highlightRange.last + 1))
+        }
+    }
+}
+
+internal data class IntervalSegment(
+    val left: Double?,      // null = -∞
+    val right: Double?,     // null = +∞
+    val leftClosed: Boolean,
+    val rightClosed: Boolean
+)
+
+/**
+ * Parses MathFlow inequality solutions like `x ∈ (−∞; 2) ∪ (3; +∞)` or `x ∈ [−1; 4]`
+ * into visual intervals for the school-style number line (метод интервалов).
+ */
+internal fun parseIntervalNumberLine(result: String): List<IntervalSegment> {
+    if ('∈' !in result && '∪' !in result) return emptyList()
+    val norm = result
+        .replace('−', '-')
+        .replace('–', '-')
+        .replace("inf", "∞", ignoreCase = true)
+    val regex = Regex("""([(\[])\s*([^;()\[\]]+)\s*;\s*([^;()\[\]]+)\s*([)\]])""")
+    val out = ArrayList<IntervalSegment>()
+    for (m in regex.findAll(norm)) {
+        val leftBracket = m.groupValues[1]
+        val leftRaw = m.groupValues[2].trim()
+        val rightRaw = m.groupValues[3].trim()
+        val rightBracket = m.groupValues[4]
+        val leftVal = if ('∞' in leftRaw) null else parseIntervalBound(leftRaw) ?: return emptyList()
+        val rightVal = if ('∞' in rightRaw) null else parseIntervalBound(rightRaw) ?: return emptyList()
+        out += IntervalSegment(
+            left = leftVal,
+            right = rightVal,
+            leftClosed = leftBracket == "[",
+            rightClosed = rightBracket == "]"
+        )
+    }
+    return out
+}
+
+private fun parseIntervalBound(raw: String): Double? {
+    val clean = raw.trim().replace(',', '.')
+    clean.toDoubleOrNull()?.let { return it }
+    if ('/' in clean) {
+        val parts = clean.split('/')
+        if (parts.size == 2) {
+            val a = parts[0].trim().toDoubleOrNull() ?: return null
+            val b = parts[1].trim().toDoubleOrNull() ?: return null
+            if (b != 0.0) return a / b
+        }
+    }
+    return null
+}
+
+@Composable
+private fun InequalityNumberLineView(
+    intervals: List<IntervalSegment>,
+    decimalSeparator: Char,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = remember(colorScheme) {
+        TextStyle(color = colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+    val finiteBounds = remember(intervals) {
+        intervals.flatMap { listOfNotNull(it.left, it.right) }.distinct().sorted()
+    }
+    val summary = remember(intervals, decimalSeparator) {
+        "Числовая прямая с решением неравенства (${intervals.size} интервал.)"
+    }
+
+    Canvas(
+        modifier = modifier
+            .height(58.dp)
+            .semantics { contentDescription = summary }
+    ) {
+        val padX = 20.dp.toPx()
+        val axisY = size.height * 0.44f
+        val leftEdge = padX
+        val rightEdge = (size.width - padX).coerceAtLeast(leftEdge + 24f)
+        val spanPx = rightEdge - leftEdge
+
+        // Axis line + right arrow
+        drawLine(colorScheme.onSurfaceVariant.copy(alpha = 0.6f), Offset(leftEdge, axisY), Offset(rightEdge, axisY), 1.6.dp.toPx(), StrokeCap.Round)
+        val arr = 6.dp.toPx()
+        drawLine(colorScheme.onSurfaceVariant.copy(alpha = 0.6f), Offset(rightEdge - arr, axisY - arr * 0.65f), Offset(rightEdge, axisY), 1.6.dp.toPx(), StrokeCap.Round)
+        drawLine(colorScheme.onSurfaceVariant.copy(alpha = 0.6f), Offset(rightEdge - arr, axisY + arr * 0.65f), Offset(rightEdge, axisY), 1.6.dp.toPx(), StrokeCap.Round)
+
+        fun mapBoundToX(v: Double): Float {
+            if (finiteBounds.isEmpty()) return leftEdge + spanPx * 0.5f
+            if (finiteBounds.size == 1) return leftEdge + spanPx * 0.5f
+            val lo = finiteBounds.first()
+            val hi = finiteBounds.last()
+            val t = ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
+            return leftEdge + spanPx * (0.20f + 0.60f * t)
+        }
+
+        val accent = colorScheme.primary
+        val hatchColor = accent.copy(alpha = 0.35f)
+        val hatchH = 9.dp.toPx()
+        val hatchStep = 7.dp.toPx()
+
+        for (seg in intervals) {
+            val sx = if (seg.left == null) leftEdge + 4.dp.toPx() else mapBoundToX(seg.left)
+            val ex = if (seg.right == null) rightEdge - 8.dp.toPx() else mapBoundToX(seg.right)
+            if (ex > sx) {
+                drawLine(accent, Offset(sx, axisY), Offset(ex, axisY), 4.dp.toPx(), StrokeCap.Round)
+                var hx = sx + 3.dp.toPx()
+                while (hx < ex - 2.dp.toPx()) {
+                    drawLine(hatchColor, Offset(hx, axisY), Offset((hx + hatchH * 0.55f).coerceAtMost(ex), axisY - hatchH), 1.4.dp.toPx(), StrokeCap.Round)
+                    hx += hatchStep
+                }
+            }
+            if (seg.left != null) {
+                val x = mapBoundToX(seg.left)
+                if (seg.leftClosed) {
+                    drawCircle(accent, radius = 5.dp.toPx(), center = Offset(x, axisY))
+                } else {
+                    drawCircle(colorScheme.surface, radius = 5.dp.toPx(), center = Offset(x, axisY))
+                    drawCircle(accent, radius = 5.dp.toPx(), center = Offset(x, axisY), style = Stroke(width = 2.dp.toPx()))
+                }
+            }
+            if (seg.right != null) {
+                val x = mapBoundToX(seg.right)
+                if (seg.rightClosed) {
+                    drawCircle(accent, radius = 5.dp.toPx(), center = Offset(x, axisY))
+                } else {
+                    drawCircle(colorScheme.surface, radius = 5.dp.toPx(), center = Offset(x, axisY))
+                    drawCircle(accent, radius = 5.dp.toPx(), center = Offset(x, axisY), style = Stroke(width = 2.dp.toPx()))
+                }
+            }
+        }
+
+        for (v in finiteBounds) {
+            val x = mapBoundToX(v)
+            val txt = com.mathflow.app.engine.NumericExpressionEngine.formatApproximation(v, 3)
+                .replace('.', decimalSeparator)
+                .replace('-', '−')
+            val measured = textMeasurer.measure(txt, labelStyle)
+            val tx = (x - measured.size.width * 0.5f).coerceIn(2f, (size.width - measured.size.width - 2f).coerceAtLeast(2f))
+            drawText(textMeasurer, txt, Offset(tx, axisY + 9.dp.toPx()), labelStyle)
         }
     }
 }

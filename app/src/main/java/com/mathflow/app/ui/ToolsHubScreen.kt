@@ -52,6 +52,7 @@ fun ToolsHubScreen(
     onOpenGeometry3D: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenAdvancedAnalysis: () -> Unit = {},
+    onOpenTrigCircle: () -> Unit = {},
     onOpenGraph: () -> Unit,
     onSelectTemplate: (QuickToolTemplate) -> Unit,
     onOpenSettings: () -> Unit
@@ -93,13 +94,22 @@ fun ToolsHubScreen(
         }
 
         ToolsFeatureCard(
-            title = "Сканер формул (камера)",
-            subtitle = "100% офлайн · дроби, степени, уравнения и системы по фото",
+            title = "Сканер и рукописный ввод",
+            subtitle = "100% офлайн CoMER · фото камерой или рисование формулы пальцем",
             badgeText = "OCR",
             iconRes = R.drawable.ic_camera_scan,
             surfaceColor = cardSurface,
             borderBrush = cardBorder,
             onClick = onOpenScanner
+        )
+
+        ToolsFeatureCard(
+            title = "Тригонометрическая окружность",
+            subtitle = "Живой круг · магнит к π/6, π/4, π/3, проекции sin/cos и отбор корней",
+            badgeText = "sin",
+            surfaceColor = cardSurface,
+            borderBrush = cardBorder,
+            onClick = onOpenTrigCircle
         )
 
         ToolsFeatureCard(
