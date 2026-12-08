@@ -85,11 +85,4 @@ class ScannedExpressionParserTest {
         assertEquals("(x + 2)/3", parsed.cleanedExpression)
         assertTrue(parsed.isGraphable)
     }
-
-    @Test
-    fun noOcrEngineReturnsNullGracefully() {
-        val img = GrayImage(4, 4, IntArray(16) { 255 })
-        val result = kotlinx.coroutines.runBlocking { NoOcrEngine.recognize(img) }
-        assertNull(result)
-    }
 }

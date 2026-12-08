@@ -78,6 +78,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +91,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mathflow.app.R
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.GrayImage
+import com.mathflow.app.engine.LatexMathParser
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.OcrResult
 import com.mathflow.app.engine.ScannedExpressionParser
@@ -123,12 +126,13 @@ fun CameraScanScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    val ocrEngine = remember { MlKitOcrEngine() }
+    val ocrEngineLoad = remember { runCatching { ComerOcrEngineProvider.create(context) } }
+    val ocrEngine = ocrEngineLoad.getOrNull()
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(ocrEngine) {
         onDispose {
             analysisExecutor.shutdownNow()
-            ocrEngine.close()
+            ocrEngine?.close()
         }
     }
 
@@ -149,6 +153,7 @@ fun CameraScanScreen(
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var ocrResult by remember { mutableStateOf<OcrResult?>(null) }
     var editableFormula by remember { mutableStateOf("") }
+    var editableLatex by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
 
@@ -186,11 +191,18 @@ fun CameraScanScreen(
             if (previous != null && previous !== bmp && !previous.isRecycled) {
                 previous.recycle()
             }
+            if (ocrEngine == null) {
+                statusError = ocrEngineLoad.exceptionOrNull()?.localizedMessage
+                    ?: "Не удалось загрузить офлайн-модель распознавания"
+                isProcessing = false
+                return@launch
+            }
             val gray = withContext(Dispatchers.Default) {
-                MlKitOcrEngine.bitmapToGrayImage(bmp, maxDimension = 1100)
+                ScannerImageUtils.bitmapToGrayImage(bmp, maxDimension = 1100)
             }
             val result = ocrEngine.recognize(gray)
             ocrResult = result
+            editableLatex = result?.latex.orEmpty()
             val recognized = result?.reconstructedExpression.orEmpty()
             // Если live-сканер за мгновение до снимка уже поймал валидную формулу, а кадр при нажатии смазался — подстраховываем
             editableFormula = if (recognized.isNotBlank() && result?.parsed?.isValid == true) {
@@ -241,6 +253,14 @@ fun CameraScanScreen(
                 ocrResult = ocrResult,
                 editableFormula = editableFormula,
                 onFormulaChange = { editableFormula = it },
+                latexText = editableLatex,
+                onLatexChange = { value ->
+                    editableLatex = value
+                    val parsedLatex = LatexMathParser.parse(value)
+                    if (parsedLatex.mathFlow.isNotBlank()) {
+                        editableFormula = parsedLatex.mathFlow
+                    }
+                },
                 isProcessing = isProcessing,
                 statusError = statusError,
                 angleMode = angleMode,
@@ -251,6 +271,7 @@ fun CameraScanScreen(
                     capturedBitmap = null
                     ocrResult = null
                     editableFormula = ""
+                    editableLatex = ""
                     statusError = null
                     if (old != null && !old.isRecycled) old.recycle()
                 },
@@ -323,7 +344,7 @@ fun CameraScanScreen(
                                             }
                                             scope.launch {
                                                 try {
-                                                    val res = ocrEngine.recognize(grayCrop)
+                                                    val res = ocrEngine?.recognize(grayCrop, beamWidth = 1)
                                                     if (res != null && res.parsed.isValid && res.parsed.cleanedExpression.isNotBlank()) {
                                                         livePreviewExpr = res.parsed.cleanedExpression
                                                         livePreviewKind = res.parsed.kind
@@ -617,7 +638,7 @@ fun CameraScanScreen(
                                                         else {
                                                             val topF = (0.44f - halfH).coerceIn(0.08f, 0.78f)
                                                             val botF = (0.44f + halfH).coerceIn(topF + 0.10f, 0.90f)
-                                                            val res = MlKitOcrEngine.rotateAndCropViewportReticle(
+                                                            val res = ScannerImageUtils.rotateAndCropViewportReticle(
                                                                 source = rawBmp,
                                                                 rotationDegrees = rotation,
                                                                 previewViewWidth = viewW,
@@ -788,6 +809,8 @@ private fun ScanReviewContent(
     @Suppress("UNUSED_PARAMETER") ocrResult: OcrResult?,
     editableFormula: String,
     onFormulaChange: (String) -> Unit,
+    latexText: String,
+    onLatexChange: (String) -> Unit,
     isProcessing: Boolean,
     statusError: String?,
     angleMode: String,
@@ -809,6 +832,9 @@ private fun ScanReviewContent(
 
     val parsed = remember(editableFormula) {
         ScannedExpressionParser.parseAndValidate(editableFormula)
+    }
+    val latexParse = remember(latexText) {
+        if (latexText.isBlank()) null else LatexMathParser.parse(latexText)
     }
     val cleanedExpr = parsed.cleanedExpression
     val isAlgebra = parsed.kind == ScannedMathKind.EQUATION ||
@@ -916,6 +942,39 @@ private fun ScanReviewContent(
                     label = { Text("Формула (можно поправить)") },
                     shape = RoundedCornerShape(14.dp)
                 )
+
+                var showLatexEditor by remember(latexText.isNotBlank()) { mutableStateOf(latexText.isNotBlank()) }
+                if (latexText.isNotBlank() || showLatexEditor) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Распознанный LaTeX (CoMER)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { showLatexEditor = !showLatexEditor },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text(if (showLatexEditor) "Скрыть" else "Показать", fontSize = 11.sp)
+                        }
+                    }
+                    if (showLatexEditor) {
+                        OutlinedTextField(
+                            value = latexText,
+                            onValueChange = onLatexChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3,
+                            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                            label = { Text("LaTeX") },
+                            supportingText = latexParse?.error?.let { err -> { Text(err) } },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier

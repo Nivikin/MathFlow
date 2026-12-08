@@ -5,14 +5,12 @@ data class OcrResult(
     val rawText: String,
     val reconstructedExpression: String,
     val boxes: List<OcrTokenBox>,
-    val parsed: ScannedParseResult
+    val parsed: ScannedParseResult,
+    /** LaTeX, produced by the CoMER decoder, kept for display and manual correction. */
+    val latex: String = ""
 )
 
 /** Контракт офлайн-OCR движка (позволяет тестировать пайплайн без Android-контекста). */
 interface MathOcrEngine {
     suspend fun recognize(image: GrayImage): OcrResult?
-}
-
-object NoOcrEngine : MathOcrEngine {
-    override suspend fun recognize(image: GrayImage): OcrResult? = null
 }

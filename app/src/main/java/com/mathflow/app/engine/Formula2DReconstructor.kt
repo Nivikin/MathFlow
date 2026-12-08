@@ -181,11 +181,11 @@ object Formula2DReconstructor {
                 val horizClose = rightNeighbor != null &&
                     box.left >= rightNeighbor.right - rightNeighbor.width * 0.25f &&
                     box.left - rightNeighbor.right <= max(rightNeighbor.height, box.height) * 1.15f
-                val isAttachedSuperscript = horizClose && rightNeighbor != null &&
+                val isAttachedSuperscript = horizClose &&
                     box.bottom <= rightNeighbor.bottom - rightNeighbor.height * 0.15f &&
                     box.bottom >= rightNeighbor.top - rightNeighbor.height * 0.45f &&
                     box.height <= rightNeighbor.height * 0.85f
-                val isAttachedSubscript = horizClose && rightNeighbor != null &&
+                val isAttachedSubscript = horizClose &&
                     box.top >= rightNeighbor.top + rightNeighbor.height * 0.24f &&
                     box.centerY > rightNeighbor.centerY + rightNeighbor.height * 0.14f &&
                     box.bottom <= rightNeighbor.bottom + rightNeighbor.height * 0.65f &&
