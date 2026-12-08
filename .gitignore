@@ -21,3 +21,5 @@ build/
 
 *.jks
 keystore.properties
+*.patch
+debug-4-tests.txt
