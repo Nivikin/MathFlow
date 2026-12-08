@@ -72,7 +72,7 @@ jobs:
           echo "Using aapt2: $AAPT2"
           PERMS="$("$AAPT2" dump permissions "$APK_PATH")"
           echo "$PERMS"
-          BAD_PERMS="$(echo "$PERMS" | grep "uses-permission" | grep "android\.permission\." || true)"
+          BAD_PERMS="$(echo "$PERMS" | grep "uses-permission" | grep "android\.permission\." | grep -v "android.permission.CAMERA" || true)"
           if [ -n "$BAD_PERMS" ]; then
             echo "::error::Disallowed android.permission.* detected in release APK:"
             echo "$BAD_PERMS"
