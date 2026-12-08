@@ -56,7 +56,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -217,6 +223,7 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
+                                    .semantics { contentDescription = "Дано: $formattedExpression. Нажмите, чтобы скопировать" }
                                     .combinedClickable(
                                         onClick = { copyFormulaQuietly(formattedExpression) },
                                         onLongClickLabel = "Скопировать выражение",
@@ -248,6 +255,10 @@ fun SolutionStepsScreen(
                 itemsIndexed(visibleSteps, key = { index, step -> "$index-${step.title}" }) { index, step ->
                     val formulaText = remember(step.formula, decimalSeparator) {
                         MathDisplayFormatter.format(step.formula, decimalSeparator)
+                    }
+                    val prevFormulaText = remember(index, steps, formattedExpression, decimalSeparator) {
+                        if (index == 0) formattedExpression
+                        else MathDisplayFormatter.format(steps[index - 1].formula, decimalSeparator)
                     }
                     val explanationText = remember(step.explanation, decimalSeparator) {
                         step.explanation?.let { MathDisplayFormatter.format(it, decimalSeparator) }
@@ -312,6 +323,7 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(20.dp))
+                                    .semantics { contentDescription = "Шаг ${index + 1} из ${steps.size}: ${step.title}, $formulaText" }
                                     .combinedClickable(
                                         onClick = {
                                             if (explanationText != null) {
@@ -357,6 +369,9 @@ fun SolutionStepsScreen(
                                     StepFormulaView(
                                         rawFormula = step.formula,
                                         formattedText = formulaText,
+                                        previousFormattedText = prevFormulaText,
+                                        highlightColor = colorScheme.primary,
+                                        highlightBg = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.72f),
                                         textSize = 19.sp,
                                         textColor = colorScheme.onSurface
                                     )
@@ -392,6 +407,7 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(22.dp))
+                                    .semantics { contentDescription = "Итоговый ответ: $formattedResult. Нажмите, чтобы скопировать" }
                                     .combinedClickable(
                                         onClick = { copyFormulaQuietly(formattedResult) },
                                         onLongClickLabel = "Скопировать ответ",
@@ -526,7 +542,10 @@ private fun StepFormulaView(
     rawFormula: String,
     formattedText: String,
     textSize: TextUnit,
-    textColor: Color
+    textColor: Color,
+    previousFormattedText: String? = null,
+    highlightColor: Color = textColor,
+    highlightBg: Color = Color.Transparent
 ) {
     val doc = remember(rawFormula) {
         val trimmed = rawFormula.trim()
@@ -562,8 +581,16 @@ private fun StepFormulaView(
             textColor = textColor
         )
     } else {
+        val styledText = remember(formattedText, previousFormattedText, highlightColor, highlightBg) {
+            buildHighlightedStepFormula(
+                previous = previousFormattedText,
+                current = formattedText,
+                accentColor = highlightColor,
+                highlightBackground = highlightBg
+            )
+        }
         Text(
-            text = formattedText,
+            text = styledText,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontSize = textSize,
                 fontFeatureSettings = "tnum"
@@ -571,5 +598,77 @@ private fun StepFormulaView(
             fontWeight = FontWeight.SemiBold,
             color = textColor
         )
+    }
+}
+
+/**
+ * Photomath-style diff highlighter: visually emphasizes either the changed span compared to
+ * [previous] or the newly derived right-hand side after `⇒` / `=`.
+ */
+internal fun buildHighlightedStepFormula(
+    previous: String?,
+    current: String,
+    accentColor: Color,
+    highlightBackground: Color
+): AnnotatedString {
+    if (current.isEmpty() || highlightBackground == Color.Transparent) {
+        return AnnotatedString(current)
+    }
+    val highlightRange: IntRange? = run {
+        // 1) If the step explicitly introduces a consequence ("... ⇒ result"), highlight after ⇒
+        val arrowIdx = current.lastIndexOf('⇒')
+        if (arrowIdx >= 0 && arrowIdx + 1 < current.length) {
+            val start = (arrowIdx + 1).let { idx ->
+                var s = idx
+                while (s < current.length && current[s] == ' ') s++
+                s
+            }
+            if (start < current.length) return@run start until current.length
+        }
+        // 2) Compare against previous step formula to isolate the exact simplified/changed span
+        val prev = previous?.trim().orEmpty()
+        if (prev.isNotEmpty() && prev != current) {
+            var prefix = 0
+            val minLen = minOf(prev.length, current.length)
+            while (prefix < minLen && prev[prefix] == current[prefix]) prefix++
+            var suffix = 0
+            while (suffix < minLen - prefix &&
+                prev[prev.length - 1 - suffix] == current[current.length - 1 - suffix]
+            ) {
+                suffix++
+            }
+            val start = prefix
+            val endExclusive = current.length - suffix
+            if (endExclusive > start && (prefix > 0 || suffix > 0) && (endExclusive - start) < current.length) {
+                return@run start until endExclusive
+            }
+        }
+        // 3) Fallback for "= result" lines: highlight the computed RHS after the last '='
+        val eqIdx = current.lastIndexOf('=')
+        if (eqIdx > 0 && eqIdx + 1 < current.length) {
+            var start = eqIdx + 1
+            while (start < current.length && current[start] == ' ') start++
+            if (start < current.length) return@run start until current.length
+        }
+        null
+    }
+
+    if (highlightRange == null || highlightRange.first > highlightRange.last) {
+        return AnnotatedString(current)
+    }
+    return buildAnnotatedString {
+        if (highlightRange.first > 0) append(current.substring(0, highlightRange.first))
+        withStyle(
+            SpanStyle(
+                color = accentColor,
+                background = highlightBackground,
+                fontWeight = FontWeight.Bold
+            )
+        ) {
+            append(current.substring(highlightRange.first, highlightRange.last + 1))
+        }
+        if (highlightRange.last + 1 < current.length) {
+            append(current.substring(highlightRange.last + 1))
+        }
     }
 }

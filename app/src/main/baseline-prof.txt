@@ -1,0 +1,23 @@
+# Hand-curated Startup / Baseline Profile for MathFlow cold start and interactive hot paths.
+# Packaged automatically by AGP compileReleaseArtProfile + androidx.profileinstaller (zero CI emulator dependency).
+HSPLcom/mathflow/app/MainActivity;->**(**)**
+HSPLcom/mathflow/app/data/AppSettings;->**(**)**
+HSPLcom/mathflow/app/data/SettingsRepository;->**(**)**
+HSPLcom/mathflow/app/ui/MathFlowAppKt;->**(**)**
+HSPLcom/mathflow/app/ui/CalculatorScreenKt;->**(**)**
+HSPLcom/mathflow/app/ui/CalculatorViewModel;->**(**)**
+HSPLcom/mathflow/app/ui/CalculatorKeypadKt;->**(**)**
+HSPLcom/mathflow/app/ui/MathFieldViewKt;->**(**)**
+HSPLcom/mathflow/app/ui/LiquidGlassNavBarKt;->**(**)**
+HSPLcom/mathflow/app/ui/components/LiquidSliderSystemKt;->**(**)**
+HSPLcom/mathflow/app/ui/theme/ThemeKt;->**(**)**
+HSPLcom/mathflow/app/input/MathFieldController;->**(**)**
+HSPLcom/mathflow/app/input/MathFieldDocument;->**(**)**
+HSPLcom/mathflow/app/input/MathFieldSerializer;->**(**)**
+HSPLcom/mathflow/app/engine/NumericExpressionEngine;->**(**)**
+HSPLcom/mathflow/app/engine/ExpressionParser;->**(**)**
+HSPLcom/mathflow/app/engine/FunctionRegistry;->**(**)**
+HSPLcom/mathflow/app/engine/MathDisplayFormatter;->**(**)**
+HSPLcom/mathflow/app/engine/LocalMathEngine;->**(**)**
+HSPLcom/mathflow/app/ui/GraphScreenKt;->**(**)**
+HSPLcom/mathflow/app/engine/GraphEngine;->**(**)**

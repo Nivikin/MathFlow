@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +104,7 @@ private enum class SymbolsSubTab(val label: String) {
     CONSTANTS("Конст.")
 }
 
+@Immutable
 data class KeypadSlotSpec(
     val id: String,
     val label: String,
@@ -195,16 +197,16 @@ private val EXPANDED_TRIG_HYP_ROWS = listOf(
 
 private val EXPANDED_SYMBOL_ROWS = listOf(
     listOf(
-        KeypadSlotSpec("a", "a"),
-        KeypadSlotSpec("b", "b"),
-        KeypadSlotSpec("c", "c", secondaryLabel = "z", longId = "z"),
-        KeypadSlotSpec("t", "t")
+        KeypadSlotSpec("e", "e", secondaryLabel = "eˣ", longId = "exp"),
+        KeypadSlotSpec("π", "π", secondaryLabel = "∞", longId = "∞"),
+        KeypadSlotSpec("i", "i", secondaryLabel = "∠", longId = "∠"),
+        KeypadSlotSpec("t", "t", secondaryLabel = "z", longId = "z")
     ),
     listOf(
-        KeypadSlotSpec("n", "n"),
-        KeypadSlotSpec("k", "k"),
-        KeypadSlotSpec("i", "i", secondaryLabel = "∠", longId = "∠"),
-        KeypadSlotSpec("∠", "∠")
+        KeypadSlotSpec("a", "a"),
+        KeypadSlotSpec("b", "b"),
+        KeypadSlotSpec("c", "c"),
+        KeypadSlotSpec("k", "k", secondaryLabel = "n", longId = "n")
     ),
     listOf(
         KeypadSlotSpec("α", "α"),
@@ -252,7 +254,7 @@ private fun contextKeysForMode(mode: CalculatorKeyboardMode): List<KeypadSlotSpe
         KeypadSlotSpec("asin", "asin"),
         KeypadSlotSpec("acos", "acos"),
         KeypadSlotSpec("atan", "atan"),
-        KeypadSlotSpec("π", "π")
+        KeypadSlotSpec("π", "π", secondaryLabel = "e", longId = "e")
     )
     CalculatorKeyboardMode.ANALYSIS -> listOf(
         KeypadSlotSpec("diff", "d/dx", secondaryLabel = "lim", longId = "limit"),

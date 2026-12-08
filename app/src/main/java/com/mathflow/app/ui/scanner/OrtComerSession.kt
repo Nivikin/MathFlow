@@ -23,9 +23,19 @@ class OrtComerSession(
 
     private val lock = Any()
     private var session: OrtSession? = null
+    @Volatile
+    private var closed = false
     private val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
 
-    override fun run(inputs: Map<String, ComerTensor>): Map<String, ComerTensor> {
+    override fun warmUp() {
+        synchronized(lock) {
+            if (closed) return
+            session()
+        }
+    }
+
+    override fun run(inputs: Map<String, ComerTensor>): Map<String, ComerTensor> = synchronized(lock) {
+        if (closed) throw IllegalStateException("ONNX-сессия уже закрыта")
         val ortSession = session()
         val created = LinkedHashMap<String, OnnxTensor>(inputs.size)
         try {
@@ -40,15 +50,15 @@ class OrtComerSession(
                         outputs[name] = value.toComerTensor()
                     }
                 }
-                return outputs
+                outputs
             }
         } finally {
             created.values.forEach { runCatching { it.close() } }
         }
     }
 
-    private fun session(): OrtSession = synchronized(lock) {
-        session ?: createSession().also { session = it }
+    private fun session(): OrtSession {
+        return session ?: createSession().also { session = it }
     }
 
     private fun createSession(): OrtSession {
@@ -116,6 +126,7 @@ class OrtComerSession(
 
     override fun close() {
         synchronized(lock) {
+            closed = true
             runCatching { session?.close() }
             session = null
         }

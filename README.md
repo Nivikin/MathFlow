@@ -87,7 +87,7 @@ Release-сборка задаёт версию тегом и параметро�
 ./gradlew test
 ```
 
-В Windows: `.\gradlew.bat test`. Актуальное состояние: 299 unit-тестов в 55 тестовых файлах (см. `docs/PROJECT_STATUS.md`).
+В Windows: `.\gradlew.bat test`. Актуальное состояние: 302 unit-теста в 56 тестовых файлах (см. `docs/PROJECT_STATUS.md`).
 
 ## CI
 

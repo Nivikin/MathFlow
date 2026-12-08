@@ -1,5 +1,6 @@
 package com.mathflow.app.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +58,7 @@ enum class CalculatorKeyboardMode(val label: String) {
     ANALYSIS("Анализ")
 }
 
+@Immutable
 data class AlternativeChip(
     val label: String,
     val copyValue: String,
@@ -70,6 +72,7 @@ data class AlternativeChip(
     val saveVariable: UserVariable? = null
 )
 
+@Immutable
 data class CalculationInputSnapshot(
     val expression: String,
     val encodedDocument: String,

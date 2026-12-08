@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
             var splashTimedOut by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
-                delay(250L)
+                delay(120L)
                 splashTimedOut = true
                 isSettingsLoaded = true
             }

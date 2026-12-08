@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,6 +103,7 @@ enum class OnboardingStep(
     fun next(): OnboardingStep? = entries.getOrNull(ordinal + 1)
 }
 
+@Immutable
 data class OnboardingAnchorBounds(
     val displayCardRect: Rect? = null,
     val formulaNumberRect: Rect? = null,
@@ -201,10 +205,18 @@ fun OnboardingOverlay(
 
     val scrimPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
     val scrimColor = remember(isDark) { Color.Black.copy(alpha = if (isDark) 0.56f else 0.36f) }
+    val spotlightStrokeColor = remember(primaryColor) { primaryColor.copy(alpha = 0.88f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val spotlightStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Non-blocking translucent spotlight scrim using single EvenOdd Path (no Offscreen CompositingStrategy)
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Non-blocking translucent spotlight scrim using single EvenOdd Path.
+        // Deliberately does NOT read infinite phaseState -> 0 full-screen redraws per second once spotlight settles!
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = "Подсветка шага обучения ${step.stepNumber}: ${step.title}" }
+        ) {
             scrimPath.reset()
             scrimPath.addRect(Rect(0f, 0f, size.width, size.height))
             if (spotInitialized && targetRect != null) {
@@ -226,13 +238,12 @@ fun OnboardingOverlay(
                 )
                 drawPath(path = scrimPath, color = scrimColor)
 
-                val pulse = if (reduceMotion) 0.85f else (0.68f + 0.30f * phaseState.value)
                 drawRoundRect(
-                    color = primaryColor.copy(alpha = pulse),
+                    color = spotlightStrokeColor,
                     topLeft = Offset(left, top),
                     size = Size(width.coerceAtMost(size.width - left), height.coerceAtMost(size.height - top)),
                     cornerRadius = CornerRadius(cr, cr),
-                    style = Stroke(width = 2.dp.toPx())
+                    style = spotlightStroke
                 )
             } else {
                 drawPath(path = scrimPath, color = scrimColor)
@@ -393,6 +404,7 @@ private fun StepMicroAnimation(
     trackColor: Color
 ) {
     val arrowPath = remember { Path() }
+    val arrowStroke = remember { Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = trackColor.copy(alpha = 0.65f),
@@ -418,7 +430,7 @@ private fun StepMicroAnimation(
                     arrowPath.moveTo(cx - 5f, botY - 4f)
                     arrowPath.lineTo(cx, botY + 2f)
                     arrowPath.lineTo(cx + 5f, botY - 4f)
-                    drawPath(arrowPath, color = accentColor, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(arrowPath, color = accentColor, style = arrowStroke)
                 }
                 OnboardingStep.MODE_SLIDER -> {
                     drawRoundRect(

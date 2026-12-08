@@ -379,8 +379,9 @@ fun CalculatorScreen(
         { token ->
             triggerHaptic(HapticFeedbackType.LongPress)
             when (token) {
-                "i", "z", "∠" -> if (token == "∠") vm.applyBinaryOperatorInput { it.insertText("∠") }
-                else vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(token) }
+                "∠" -> vm.applyBinaryOperatorInput { it.insertText("∠") }
+                "e", "π", "∞", "i", "z", "n", "φ" ->
+                    vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(token) }
                 "cbrt" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertCubeRootAtCursor() }
                 "root" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertNthRootAtCursor() }
                 "defint" -> vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertDefiniteIntegralAtCursor() }

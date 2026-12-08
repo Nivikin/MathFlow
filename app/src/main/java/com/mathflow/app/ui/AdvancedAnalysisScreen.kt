@@ -49,8 +49,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -231,6 +234,13 @@ fun AdvancedAnalysisScreen(
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                            QuickMathSymbolBar(
+                                                tokens = listOf("x", "y", "z", "^", "*", "+", "-", "sin(", "cos(", "ln(", "exp(", "√(", "π", "e", "(", ")"),
+                                                onInsert = { tok ->
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    partialExpr += tok
+                                                }
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -400,6 +410,13 @@ fun AdvancedAnalysisScreen(
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                            QuickMathSymbolBar(
+                                                tokens = listOf("x", "y", "^", "*", "+", "-", "/", "sin(", "cos(", "exp(", "ln(", "e", "(", ")"),
+                                                onInsert = { tok ->
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    odeExpr += tok
+                                                }
+                                            )
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedTextField(
                                                     value = odeX0,
@@ -493,6 +510,7 @@ fun AdvancedAnalysisScreen(
                                                     points = res.points,
                                                     lineColor = colorScheme.primary,
                                                     axisColor = colorScheme.outline.copy(alpha = 0.45f),
+                                                    accessibilityLabel = "График решения ОДУ y' = ${res.expression}, метод ${res.method.label}, конечное значение y ≈ $finalStr",
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(175.dp)
@@ -562,6 +580,13 @@ fun AdvancedAnalysisScreen(
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
+                                            )
+                                            QuickMathSymbolBar(
+                                                tokens = listOf("x", "^", "sin(", "cos(", "tan(", "exp(", "ln(", "√(", "π", "e", "(", ")"),
+                                                onInsert = { tok ->
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    taylorExpr += tok
+                                                }
                                             )
                                             OutlinedTextField(
                                                 value = taylorCenter,
@@ -664,14 +689,52 @@ fun AdvancedAnalysisScreen(
 }
 
 @Composable
+private fun QuickMathSymbolBar(
+    tokens: List<String>,
+    onInsert: (String) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        tokens.forEach { token ->
+            Surface(
+                onClick = { onInsert(token) },
+                shape = RoundedCornerShape(10.dp),
+                color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                contentColor = colorScheme.onSecondaryContainer,
+                modifier = Modifier.semantics { contentDescription = "Вставить символ $token" }
+            ) {
+                Text(
+                    text = token,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun OdeCurveCanvas(
     points: List<OdePoint>,
     lineColor: Color,
     axisColor: Color,
+    accessibilityLabel: String,
     modifier: Modifier = Modifier
 ) {
     val path = remember { Path() }
-    Canvas(modifier = modifier) {
+    val density = LocalDensity.current
+    val curveStroke = remember(density) {
+        Stroke(width = with(density) { 2.6.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
+    Canvas(
+        modifier = modifier.semantics { contentDescription = accessibilityLabel }
+    ) {
         if (points.size < 2) return@Canvas
         val pad = 16.dp.toPx()
         val minX = points.minOf { it.x }
@@ -704,7 +767,7 @@ private fun OdeCurveCanvas(
         drawPath(
             path = path,
             color = lineColor,
-            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = curveStroke
         )
         val first = points.first()
         val last = points.last()

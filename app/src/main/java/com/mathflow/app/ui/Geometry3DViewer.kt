@@ -56,6 +56,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -132,6 +134,9 @@ private data class DimOverlaySpec(
 private val RING_ANGLES_24: FloatArray = FloatArray(24) { i -> (2.0 * PI * i / 24.0).toFloat() }
 private val RING_COS_24: FloatArray = FloatArray(24) { i -> cos(RING_ANGLES_24[i]) }
 private val RING_SIN_24: FloatArray = FloatArray(24) { i -> sin(RING_ANGLES_24[i]) }
+private val DASH_10_8: PathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+private val DASH_9_7: PathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+private val DASH_8_6: PathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
 private fun edgeKey(a: Int, b: Int): Long {
     val lo = minOf(a, b).toLong()
@@ -210,6 +215,7 @@ fun Geometry3DViewer(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
+                        .semantics { contentDescription = "Интерактивная 3D-модель фигуры ${dimensions.shape.title}" }
                         .pointerInput(Unit) {
                             detectTapGestures(onDoubleTap = { resetView() })
                         }
@@ -1093,16 +1099,18 @@ private fun DrawScope.drawUnfoldedNetPolygons(
         Triple(rot.map(projectFn), avgZ, dot)
     }.sortedBy { it.second }
 
+    val path = Path()
+    val outlineStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val edgeColor = strokeColor.copy(alpha = 0.82f)
     sorted.forEach { (pts, _, light) ->
         if (pts.size < 3) return@forEach
-        val path = Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-            close()
-        }
+        path.reset()
+        path.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
+        path.close()
         val fillAlpha = (if (isDark) 0.22f else 0.14f) + light * 0.22f
         drawPath(path, color = primaryColor.copy(alpha = fillAlpha), style = Fill)
-        drawPath(path, color = strokeColor.copy(alpha = 0.82f), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color = edgeColor, style = outlineStroke)
     }
 }
 
@@ -1349,7 +1357,7 @@ private fun DrawScope.drawPolyhedron(
         drawPath(path = path, color = primaryColor.copy(alpha = alpha), style = Fill)
     }
 
-    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+    val dashEffect = DASH_10_8
     val hiddenWidth = 1.35.dp.toPx()
     val visibleWidth = 2.05.dp.toPx()
 
@@ -1407,7 +1415,7 @@ private fun DrawScope.drawSphereModel(
         center = centerScreen
     )
 
-    val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+    val dash = DASH_9_7
     // Equator & two orthogonal meridian rings
     listOf<(Float, Float) -> Vec3>(
         { c, s -> Vec3(rWorld * c, 0f, rWorld * s) },
@@ -1509,7 +1517,7 @@ private fun DrawScope.drawFrustumOrCylinder(
     fillCap(topProj, topFaceFront)
     fillCap(botProj, botFaceFront)
 
-    val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+    val dash = DASH_9_7
     val visW = 2.0.dp.toPx()
     val hidW = 1.35.dp.toPx()
     val botCenterZ = rotateFn(Vec3(0f, yBot, 0f)).z
@@ -1605,7 +1613,7 @@ private fun DrawScope.drawConeModel(
         drawPath(tPath, primaryColor.copy(alpha = alpha))
     }
 
-    val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+    val dash = DASH_9_7
     val visW = 2.0.dp.toPx()
     val hidW = 1.35.dp.toPx()
     val botCenterZ = rotateFn(Vec3(0f, yBot, 0f)).z
@@ -1726,7 +1734,7 @@ private fun DrawScope.drawAuxDimensions(
     accentColor: Color,
     outLabels: MutableList<Pair<Offset, String>>
 ) {
-    val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+    val dash = DASH_8_6
     val lineWidth = 2.0.dp.toPx()
     specs.forEach { spec ->
         if (spec.label.isBlank()) return@forEach

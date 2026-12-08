@@ -31,6 +31,7 @@ class ComerTensor(val shape: IntArray, val data: Any) {
 
 /** A single encoder/decoder ONNX session. Implementations live in the Android UI layer. */
 interface ComerSession : AutoCloseable {
+    fun warmUp() {}
     fun run(inputs: Map<String, ComerTensor>): Map<String, ComerTensor>
 }
 
@@ -141,6 +142,16 @@ class ComerOcrEngine(
 ) : MathOcrEngine, AutoCloseable {
 
     private val lock = Mutex()
+
+    /** Preloads ONNX encoder & decoder sessions off the main thread so first scan is instant. */
+    suspend fun warmUp() {
+        lock.withLock {
+            withContext(Dispatchers.IO) {
+                runCatching { encoder.warmUp() }
+                runCatching { decoder.warmUp() }
+            }
+        }
+    }
 
     override suspend fun recognize(image: GrayImage): OcrResult? =
         recognize(image, defaultBeamWidth)

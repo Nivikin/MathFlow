@@ -1,5 +1,6 @@
 package com.mathflow.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,15 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,17 +39,20 @@ import com.mathflow.app.engine.HypothesisTestResult
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.StatisticalInferenceEngine
 import com.mathflow.app.engine.StatsRegressionEngine
+import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
+import com.mathflow.app.ui.theme.liquidGlassBorderBrush
+import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-private enum class InferenceTestType(val label: String) {
-    ONE_SAMPLE("Одновыборочный t"),
-    WELCH("Две выборки (Уэлч)"),
-    PAIRED("Парный t"),
-    CHI_SQUARE("χ² согласие")
+private enum class InferenceTestType(val label: String, val shortLabel: String) {
+    ONE_SAMPLE("Одновыборочный t", "t-1"),
+    WELCH("Две выборки (Уэлч)", "Уэлч"),
+    PAIRED("Парный t", "Парн."),
+    CHI_SQUARE("χ² согласие", "χ²")
 }
 
 private data class InferencePlot(
@@ -69,12 +70,19 @@ private data class InferenceOutcome(
     val plot: InferencePlot
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticalInferencePanel(
     precision: Int,
     decimalSeparator: Char
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isAmoled = colorScheme.background == Color.Black
+    val glassSurface = remember(colorScheme, isDark, isAmoled) {
+        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
+    }
+    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+
     var testType by remember { mutableStateOf(InferenceTestType.ONE_SAMPLE) }
     var alpha by remember { mutableStateOf(0.05) }
     var sample1Input by remember { mutableStateOf("5.2 5.8 6.1 5.5 5.9 6.2 5.7 5.4") }
@@ -82,7 +90,6 @@ fun StatisticalInferencePanel(
     var mu0Input by remember { mutableStateOf("5.0") }
     var observedInput by remember { mutableStateOf("18 22 20 20") }
     var expectedInput by remember { mutableStateOf("20 20 20 20") }
-    var menuExpanded by remember { mutableStateOf(false) }
 
     val format: (Double) -> String = { value ->
         val text = when {
@@ -178,9 +185,11 @@ fun StatisticalInferencePanel(
         }
     }
 
-    Card(
+    Surface(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        color = glassSurface,
+        border = BorderStroke(1.dp, glassBorder),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -192,43 +201,23 @@ fun StatisticalInferencePanel(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Выберите тест, введите выборку и уровень значимости α.",
+                testType.label + " · выберите тест, выборку и уровень α",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            ExposedDropdownMenuBox(
-                expanded = menuExpanded,
-                onExpandedChange = { menuExpanded = it }
-            ) {
-                OutlinedTextField(
-                    value = testType.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Статистический тест") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    singleLine = true
-                )
-                ExposedDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    InferenceTestType.entries.forEach { type ->
-                        DropdownMenuItem(
-                            text = { Text(type.label) },
-                            onClick = {
-                                testType = type
-                                menuExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
+            LiquidSegmentedSlider(
+                options = InferenceTestType.entries,
+                selected = testType,
+                label = { it.shortLabel },
+                onSelect = { testType = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Выбор статистического теста: ${testType.label}" },
+                height = 36.dp,
+                cornerRadius = 16.dp,
+                fontSize = 11.5.sp
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -379,7 +368,10 @@ private fun ResultCard(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        DistributionPlotCanvas(outcome.plot)
+        DistributionPlotCanvas(
+            plot = outcome.plot,
+            accessibilitySummary = "График распределения: ${result.testName}, p-value = ${formatP(result.pValue, format)}"
+        )
     }
 }
 
@@ -401,22 +393,40 @@ private fun Metric(label: String, value: String) {
 }
 
 @Composable
-private fun DistributionPlotCanvas(plot: InferencePlot) {
+private fun DistributionPlotCanvas(
+    plot: InferencePlot,
+    accessibilitySummary: String
+) {
     val curveColor = MaterialTheme.colorScheme.primary
     val shadeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-
-    Canvas(modifier = Modifier.fillMaxWidth().height(132.dp)) {
-        if (plot.xMax <= plot.xMin) return@Canvas
-        val samples = 220
-        val topPadding = 8.dp.toPx()
-        val baseline = size.height - 10.dp.toPx()
-        val usableHeight = (baseline - topPadding).coerceAtLeast(1f)
+    val density = LocalDensity.current
+    val curveStroke = remember(density) {
+        Stroke(width = with(density) { 2.2.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
+    val shadePath = remember { Path() }
+    val linePath = remember { Path() }
+    val samples = 220
+    val sampled = remember(plot) {
         val values = DoubleArray(samples + 1) { index ->
             val x = plot.xMin + (plot.xMax - plot.xMin) * index / samples
             plot.pdf(x).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         }
-        val maxValue = values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+        val maxVal = values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+        values to maxVal
+    }
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(132.dp)
+            .semantics { contentDescription = accessibilitySummary }
+    ) {
+        if (plot.xMax <= plot.xMin) return@Canvas
+        val (values, maxValue) = sampled
+        val topPadding = 8.dp.toPx()
+        val baseline = size.height - 10.dp.toPx()
+        val usableHeight = (baseline - topPadding).coerceAtLeast(1f)
 
         fun xToPx(x: Double): Float =
             ((x - plot.xMin) / (plot.xMax - plot.xMin)).toFloat() * size.width
@@ -426,29 +436,29 @@ private fun DistributionPlotCanvas(plot: InferencePlot) {
 
         fun shade(from: Double, to: Double) {
             if (to <= from) return
-            val path = Path()
-            path.moveTo(xToPx(from), baseline)
+            shadePath.reset()
+            shadePath.moveTo(xToPx(from), baseline)
             var index = 0
             while (index <= samples) {
                 val x = plot.xMin + (plot.xMax - plot.xMin) * index / samples
-                if (x in from..to) path.lineTo(xToPx(x), yToPx(values[index]))
+                if (x in from..to) shadePath.lineTo(xToPx(x), yToPx(values[index]))
                 index++
             }
-            path.lineTo(xToPx(to), baseline)
-            path.close()
-            drawPath(path, shadeColor)
+            shadePath.lineTo(xToPx(to), baseline)
+            shadePath.close()
+            drawPath(shadePath, shadeColor)
         }
 
         plot.leftTail?.let { shade(plot.xMin, it.coerceAtLeast(plot.xMin)) }
         plot.rightTail?.let { shade(it.coerceAtMost(plot.xMax), plot.xMax) }
 
-        val line = Path()
+        linePath.reset()
         values.forEachIndexed { index, value ->
             val x = plot.xMin + (plot.xMax - plot.xMin) * index / samples
             val point = Offset(xToPx(x), yToPx(value))
-            if (index == 0) line.moveTo(point.x, point.y) else line.lineTo(point.x, point.y)
+            if (index == 0) linePath.moveTo(point.x, point.y) else linePath.lineTo(point.x, point.y)
         }
-        drawPath(line, curveColor, style = Stroke(width = 2.2f.dp.toPx()))
+        drawPath(linePath, curveColor, style = curveStroke)
         drawLine(axisColor, Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
     }
 }

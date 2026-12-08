@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,10 +130,14 @@ fun CameraScanScreen(
     val ocrEngineLoad = remember { runCatching { ComerOcrEngineProvider.create(context) } }
     val ocrEngine = ocrEngineLoad.getOrNull()
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    LaunchedEffect(ocrEngine) {
+        // Фоновый прогрев ONNX-моделей CoMER при открытии камеры (первый снимок срабатывает без задержки)
+        runCatching { ocrEngine?.warmUp() }
+    }
     DisposableEffect(ocrEngine) {
         onDispose {
             analysisExecutor.shutdownNow()
-            ocrEngine?.close()
+            runCatching { ocrEngine?.close() }
         }
     }
 
@@ -197,10 +202,14 @@ fun CameraScanScreen(
                 isProcessing = false
                 return@launch
             }
-            val gray = withContext(Dispatchers.Default) {
-                ScannerImageUtils.bitmapToGrayImage(bmp, maxDimension = 1100)
-            }
-            val result = ocrEngine.recognize(gray)
+            val result = runCatching {
+                val gray = withContext(Dispatchers.Default) {
+                    ScannerImageUtils.bitmapToGrayImage(bmp, maxDimension = 1100)
+                }
+                ocrEngine.recognize(gray)
+            }.onFailure { err ->
+                statusError = "Ошибка распознавания: ${err.localizedMessage ?: "попробуйте ещё раз"}"
+            }.getOrNull()
             ocrResult = result
             editableLatex = result?.latex.orEmpty()
             val recognized = result?.reconstructedExpression.orEmpty()
@@ -320,31 +329,36 @@ fun CameraScanScreen(
                                     .build()
                                     .also { imageAnalysis ->
                                         imageAnalysis.setAnalyzer(analysisExecutor) { proxy ->
-                                            val now = SystemClock.elapsedRealtime()
-                                            if (latestCapturing || now - lastLiveScanMs < 550L || !liveBusy.compareAndSet(false, true)) {
+                                            val grayCrop = try {
+                                                val now = SystemClock.elapsedRealtime()
+                                                if (latestCapturing || now - lastLiveScanMs < 900L || !liveBusy.compareAndSet(false, true)) {
+                                                    null
+                                                } else {
+                                                    lastLiveScanMs = now
+                                                    val topF = (0.44f - latestHalfH).coerceIn(0.08f, 0.78f)
+                                                    val botF = (0.44f + latestHalfH).coerceIn(topF + 0.10f, 0.90f)
+                                                    extractYuvReticleGrayImage(
+                                                        image = proxy,
+                                                        previewViewWidth = latestViewW,
+                                                        previewViewHeight = latestViewH,
+                                                        leftFrac = boxLeftFrac,
+                                                        topFrac = topF,
+                                                        rightFrac = boxRightFrac,
+                                                        bottomFrac = botF
+                                                    )
+                                                }
+                                            } catch (_: Throwable) {
+                                                null
+                                            } finally {
                                                 proxy.close()
-                                                return@setAnalyzer
                                             }
-                                            lastLiveScanMs = now
-                                            val topF = (0.44f - latestHalfH).coerceIn(0.08f, 0.78f)
-                                            val botF = (0.44f + latestHalfH).coerceIn(topF + 0.10f, 0.90f)
-                                            val grayCrop = extractYuvReticleGrayImage(
-                                                image = proxy,
-                                                previewViewWidth = latestViewW,
-                                                previewViewHeight = latestViewH,
-                                                leftFrac = boxLeftFrac,
-                                                topFrac = topF,
-                                                rightFrac = boxRightFrac,
-                                                bottomFrac = botF
-                                            )
-                                            proxy.close()
                                             if (grayCrop == null) {
                                                 liveBusy.set(false)
                                                 return@setAnalyzer
                                             }
                                             scope.launch {
                                                 try {
-                                                    val res = ocrEngine?.recognize(grayCrop, beamWidth = 1)
+                                                    val res = runCatching { ocrEngine?.recognize(grayCrop, beamWidth = 1) }.getOrNull()
                                                     if (res != null && res.parsed.isValid && res.parsed.cleanedExpression.isNotBlank()) {
                                                         livePreviewExpr = res.parsed.cleanedExpression
                                                         livePreviewKind = res.parsed.kind
@@ -1140,6 +1154,7 @@ private fun extractYuvReticleGrayImage(
     val cropH = b - t
     val pixels = IntArray(cropW * cropH)
 
+    val bufLimit = yBuf.limit()
     for (uy in 0 until cropH) {
         val py = t + uy
         val outOff = uy * cropW
@@ -1152,7 +1167,7 @@ private fun extractYuvReticleGrayImage(
                 else -> px to py
             }
             val bufIdx = sy * rowStride + sx * pixelStride
-            pixels[outOff + ux] = yBuf.get(bufIdx).toInt() and 0xFF
+            pixels[outOff + ux] = if (bufIdx in 0 until bufLimit) yBuf.get(bufIdx).toInt() and 0xFF else 255
         }
     }
     GrayImage(cropW, cropH, pixels)

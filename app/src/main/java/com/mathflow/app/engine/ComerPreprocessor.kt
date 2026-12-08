@@ -4,6 +4,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Preprocessed CoMER input: 1×1×256×width tensor plus the 256×width padding mask. */
 data class ComerInput(
@@ -65,14 +66,28 @@ object ComerPreprocessor {
         )
 
         val pixels = FloatArray(canvasWidth * MODEL_HEIGHT)
+        val downsampleStep = if (scale < 0.65) (0.5 / scale).coerceAtMost(2.5) else 0.0
         for (y in 0 until contentHeight) {
             val sourceY = cropTop + (y / scale)
             val row = y * canvasWidth
             for (x in 0 until contentWidth) {
                 val sourceX = cropLeft + (x / scale)
-                val gray = sampleBilinear(prepared, sourceX, sourceY)
+                var gray = sampleBilinear(prepared, sourceX, sourceY)
+                // При сильном уменьшении фото тонкие штрихи (черта дроби, минус, индексы)
+                // размываются билинейной фильтрацией; лёгкий min-сэмплинг сохраняет их контраст для CoMER.
+                if (downsampleStep > 0.0 && gray > 40) {
+                    val g1 = sampleBilinear(prepared, sourceX - downsampleStep, sourceY)
+                    val g2 = sampleBilinear(prepared, sourceX + downsampleStep, sourceY)
+                    val g3 = sampleBilinear(prepared, sourceX, sourceY - downsampleStep)
+                    val g4 = sampleBilinear(prepared, sourceX, sourceY + downsampleStep)
+                    val darkest = min(min(g1, g2), min(g3, g4))
+                    if (darkest < gray) {
+                        gray = ((gray + darkest * 2) / 3)
+                    }
+                }
                 // prepared image: dark ink on white paper -> model: white ink on black canvas
-                pixels[row + x] = ((255 - gray).coerceIn(0, 255)) / 255.0f
+                val rawInk = ((255 - gray).coerceIn(0, 255)) / 255.0f
+                pixels[row + x] = if (rawInk > 0.06f) min(1.0f, sqrt(rawInk)) else 0.0f
             }
         }
 

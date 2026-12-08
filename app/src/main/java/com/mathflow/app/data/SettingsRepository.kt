@@ -1,6 +1,7 @@
 package com.mathflow.app.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.mathFlowDataStore by preferencesDataStore(name = "mathflow_settings")
 
+@Immutable
 data class AppSettings(
     val themeMode: String = "SYSTEM",
     val accentPalette: String = "BLUE",

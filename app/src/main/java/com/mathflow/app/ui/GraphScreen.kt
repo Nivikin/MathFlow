@@ -65,8 +65,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +107,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+
+private val TRACE_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
 private enum class GraphInteractionMode(val label: String) {
     PAN("Панорама"),
@@ -636,9 +641,22 @@ fun GraphScreen(
                     val latestCenterX by rememberUpdatedState(centerX)
                     val latestHalfWidth by rememberUpdatedState(halfWidth)
                     val latestParams by rememberUpdatedState(paramsSnapshot)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
+                        val labelStyle = remember(labelColor) { TextStyle(color = labelColor, fontSize = 10.sp) }
+                        val calloutStyle = remember(primaryColor) { TextStyle(color = primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        val density = LocalDensity.current
+                        val curveStroke = remember(density) {
+                            Stroke(width = with(density) { 2.4.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        }
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics {
+                                    contentDescription = if (expression.isNotBlank()) {
+                                        "Интерактивный график функции $expression"
+                                    } else {
+                                        "Полотно графика функции"
+                                    }
+                                }
                             .then(
                                 if (interactionMode == GraphInteractionMode.TRACE) {
                                     Modifier.pointerInput(spec, interactionMode, hapticsEnabled, decimalSeparator) {
@@ -782,16 +800,19 @@ fun GraphScreen(
                         fun toScreenX(wx: Double): Float = ((wx - vXMin) / (vXMax - vXMin) * w).toFloat()
                         fun toScreenY(wy: Double): Float = (h - (wy - vYMin) / (vYMax - vYMin) * h).toFloat()
 
+                        val canDrawAxisLabels = w >= 64.0 && h >= 44.0
+                        val maxAxisLabelY = (h - 24.0).toFloat().coerceAtLeast(4f)
+                        val maxAxisLabelX = (w - 36.0).toFloat().coerceAtLeast(4f)
+
                         // Grid vertical lines
-                        val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
                         val firstGridX = ceil(vXMin / step) * step
                         var gx = firstGridX
                         while (gx <= vXMax + step * 0.001) {
                             val sx = toScreenX(gx)
                             drawLine(gridColor, Offset(sx, 0f), Offset(sx, h.toFloat()), strokeWidth = 1.dp.toPx())
-                            if (abs(gx) > step * 0.05) {
+                            if (canDrawAxisLabels && abs(gx) > step * 0.05) {
                                 val text = GraphEngine.formatAxisNumber(gx, decimalSeparator)
-                                val axisScreenY = toScreenY(0.0).coerceIn(4f, (h - 24.0).toFloat())
+                                val axisScreenY = toScreenY(0.0).coerceIn(4f, maxAxisLabelY)
                                 drawText(
                                     textMeasurer = textMeasurer,
                                     text = text,
@@ -808,9 +829,9 @@ fun GraphScreen(
                         while (gy <= vYMax + step * 0.001) {
                             val sy = toScreenY(gy)
                             drawLine(gridColor, Offset(0f, sy), Offset(w.toFloat(), sy), strokeWidth = 1.dp.toPx())
-                            if (abs(gy) > step * 0.05) {
+                            if (canDrawAxisLabels && abs(gy) > step * 0.05) {
                                 val text = GraphEngine.formatAxisNumber(gy, decimalSeparator)
-                                val axisScreenX = toScreenX(0.0).coerceIn(4f, (w - 36.0).toFloat())
+                                val axisScreenX = toScreenX(0.0).coerceIn(4f, maxAxisLabelX)
                                 drawText(
                                     textMeasurer = textMeasurer,
                                     text = text,
@@ -831,9 +852,7 @@ fun GraphScreen(
                             drawLine(axisColor, Offset(yAxisX, 0f), Offset(yAxisX, h.toFloat()), strokeWidth = 1.5.dp.toPx())
                         }
 
-                        val curveStroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-                        // Curves (reusing preallocated scratchPath for 0 GC churn at 60-120 FPS)
+                        // Curves (reusing preallocated scratchPath and curveStroke for 0 GC churn at 60-120 FPS)
                         fun drawCurve(body: ExpressionNode, color: Color) {
                             val samples = 240
                             scratchPath.reset()
@@ -996,20 +1015,24 @@ fun GraphScreen(
                                     start = Offset(sx, 0f),
                                     end = Offset(sx, h.toFloat()),
                                     strokeWidth = 1.2.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                    pathEffect = TRACE_DASH_EFFECT
                                 )
                             }
                             if (sx in 0f..w.toFloat() && sy in 0f..h.toFloat()) {
                                 drawCircle(primaryColor.copy(alpha = 0.25f), radius = 12.dp.toPx(), center = Offset(sx, sy))
                                 drawCircle(primaryColor, radius = 5.dp.toPx(), center = Offset(sx, sy))
-                                val lx = (sx + 8.dp.toPx()).coerceIn(8f, (w - 90.0).toFloat())
-                                val ly = (sy - 22.dp.toPx()).coerceIn(6f, (h - 24.0).toFloat())
-                                drawText(
-                                    textMeasurer = textMeasurer,
-                                    text = pt.label,
-                                    topLeft = Offset(lx, ly),
-                                    style = TextStyle(color = primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                )
+                                if (w >= 110.0 && h >= 44.0) {
+                                    val maxLabelX = (w - 90.0).toFloat().coerceAtLeast(8f)
+                                    val maxLabelY = (h - 24.0).toFloat().coerceAtLeast(6f)
+                                    val lx = (sx + 8.dp.toPx()).coerceIn(8f, maxLabelX)
+                                    val ly = (sy - 22.dp.toPx()).coerceIn(6f, maxLabelY)
+                                    drawText(
+                                        textMeasurer = textMeasurer,
+                                        text = pt.label,
+                                        topLeft = Offset(lx, ly),
+                                        style = calloutStyle
+                                    )
+                                }
                             }
                         }
                     }
