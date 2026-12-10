@@ -43,6 +43,10 @@ object LiveSheetEngine {
         LiveSheetPreset(
             title = "Кинематика",
             lines = listOf("v0 = 15", "a = 2.5", "t = 6", "v = v0 + a * t", "S = v0 * t + a * t^2 / 2")
+        ),
+        LiveSheetPreset(
+            title = "Дорога (СИ)",
+            lines = listOf("S = 120 km", "t = 1.5 h", "v = S / t", "cost = 500 ₽ + 20%")
         )
     )
 
@@ -99,6 +103,12 @@ object LiveSheetEngine {
         initialVariables: Map<String, UserVariable> = emptyMap()
     ): List<LiveSheetLineResult> {
         val env = LinkedHashMap<String, UserVariable>(initialVariables)
+        val dimEnv = LinkedHashMap<String, DimensionalQuantity>()
+        for ((k, v) in initialVariables) {
+            parseExactDouble(v.displayValue)?.let { d ->
+                dimEnv[k] = DimensionalQuantity(d, UnitDimension.SCALAR)
+            }
+        }
         val results = ArrayList<LiveSheetLineResult>(lines.size)
         var lastNumeric: String? = null
 
@@ -118,6 +128,36 @@ object LiveSheetEngine {
             val assignment = UserVariableManager.parseAssignmentCandidate(raw)
             if (assignment != null) {
                 val (varName, rhs) = assignment
+                when (val dimEval = DimensionalEngine.evaluate(rhs, dimEnv)) {
+                    is DimensionalEvalResult.Success -> {
+                        val qty = dimEval.quantity
+                        val formatted = qty.formatDisplay(precision.coerceAtMost(6), decimalSeparator)
+                        val scalarStr = NumericExpressionEngine.formatApproximation(qty.siValue, precision)
+                        dimEnv[varName] = qty
+                        env[varName] = UserVariable(varName, scalarStr, scalarStr, isComplex = false)
+                        lastNumeric = scalarStr
+                        results += LiveSheetLineResult(
+                            id = line.id,
+                            text = line.text,
+                            assignedVariable = varName,
+                            displayResult = formatted,
+                            numericValue = qty.siValue
+                        )
+                        continue
+                    }
+                    is DimensionalEvalResult.Error -> {
+                        results += LiveSheetLineResult(
+                            id = line.id,
+                            text = line.text,
+                            assignedVariable = varName,
+                            displayResult = dimEval.message,
+                            numericValue = null,
+                            isError = true
+                        )
+                        continue
+                    }
+                    DimensionalEvalResult.NotApplicable -> Unit
+                }
                 val normalizedRhs = SmartPasteNormalizer.normalize(normalizeInlineUnits(rhs, env.keys))
                 val eval = UserVariableManager.evaluateDefinition(
                     name = varName,
@@ -138,6 +178,7 @@ object LiveSheetEngine {
                             isComplex = eval.isComplex
                         )
                         if (numeric != null && numeric.isFinite()) {
+                            dimEnv[varName] = DimensionalQuantity(numeric, UnitDimension.SCALAR)
                             lastNumeric = eval.displayValue
                         }
                         results += LiveSheetLineResult(
@@ -182,6 +223,20 @@ object LiveSheetEngine {
                         isError = true
                     )
                     continue
+                }
+                when (val dimEval = DimensionalEngine.evaluate(raw, dimEnv)) {
+                    is DimensionalEvalResult.Success -> {
+                        val qty = dimEval.quantity
+                        val formatted = qty.formatDisplay(precision.coerceAtMost(6), decimalSeparator)
+                        lastNumeric = NumericExpressionEngine.formatApproximation(qty.siValue, precision)
+                        results += LiveSheetLineResult(line.id, line.text, null, formatted, qty.siValue)
+                        continue
+                    }
+                    is DimensionalEvalResult.Error -> {
+                        results += LiveSheetLineResult(line.id, line.text, null, dimEval.message, null, isError = true)
+                        continue
+                    }
+                    DimensionalEvalResult.NotApplicable -> Unit
                 }
                 val normalized = SmartPasteNormalizer.normalize(normalizeInlineUnits(raw, env.keys))
                 val res = NumericExpressionEngine.evaluate(

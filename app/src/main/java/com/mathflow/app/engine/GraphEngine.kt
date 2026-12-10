@@ -396,7 +396,19 @@ object GraphEngine {
                 BinaryOperator.SUBTRACT -> l - r
                 BinaryOperator.MULTIPLY -> l * r
                 BinaryOperator.DIVIDE -> if (abs(r) < 1e-12) Double.NaN else l / r
-                BinaryOperator.POWER -> l.pow(r)
+                BinaryOperator.POWER -> {
+                    if (l < 0.0 && r.isFinite()) {
+                        val inv = 1.0 / r
+                        val roundedInv = inv.roundToLong()
+                        if (abs(inv - roundedInv) < 1e-7 && roundedInv % 2L != 0L) {
+                            -((-l).pow(r))
+                        } else {
+                            l.pow(r)
+                        }
+                    } else {
+                        l.pow(r)
+                    }
+                }
             }
         }
         is PostfixExpression -> {

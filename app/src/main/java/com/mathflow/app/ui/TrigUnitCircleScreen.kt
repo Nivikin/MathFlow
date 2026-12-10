@@ -59,11 +59,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.NumericExpressionEngine
+import com.mathflow.app.ui.components.CopyFeedbackBanner
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
+import com.mathflow.app.ui.components.rememberCopyController
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -119,29 +121,18 @@ fun TrigUnitCircleScreen(
     onInsertResult: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val copyController = rememberCopyController("MathFlow")
 
     var angleDeg by remember { mutableFloatStateOf(30f) }
     var lastSnappedDeg by remember { mutableIntStateOf(30) }
     var rangeMode by remember { mutableStateOf(TrigCircleRange.ZERO_TO_2PI) }
-    var copiedNonce by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(copiedNonce) {
-        if (copiedNonce > 0) {
-            delay(1200L)
-            copiedNonce = 0
-        }
-    }
 
     fun copyQuietly(value: String) {
         val clean = value.trim()
         if (clean.isEmpty() || clean == "не опр.") return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow", clean))
-        copiedNonce += 1
+        copyController.copy(clean)
     }
 
     val normalizedDeg = ((angleDeg % 360f) + 360f) % 360f
@@ -468,20 +459,10 @@ fun TrigUnitCircleScreen(
                 }
             }
 
-            if (copiedNonce > 0) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.inverseSurface,
-                    contentColor = colorScheme.inverseOnSurface,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
-                ) {
-                    Text(
-                        text = "Скопировано",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
+            CopyFeedbackBanner(
+                controller = copyController,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+            )
         }
     }
 }

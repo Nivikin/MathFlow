@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +70,9 @@ import com.mathflow.app.data.UserVariableRepository
 import com.mathflow.app.engine.RegressionResult
 import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.ui.components.LocalHapticsEnabled
+import com.mathflow.app.ui.theme.LocalLiquidPalette
 import com.mathflow.app.ui.theme.isAmoledTheme
+import com.mathflow.app.ui.theme.rememberLiquidVisualPalette
 import com.mathflow.app.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -83,8 +86,7 @@ sealed interface AppOverlay {
     data object Settings : AppOverlay
     data class Graph(
         val expression: String,
-        val regressionPlot: RegressionResult? = null,
-        val returnToStats: Boolean = false
+        val regressionPlot: RegressionResult? = null
     ) : AppOverlay
     data object StatsRegression : AppOverlay
     data object Converter : AppOverlay
@@ -133,15 +135,30 @@ fun MathFlowApp(
     val userVariableRepository = remember(appContext) { UserVariableRepository(appContext) }
     val userVariables by userVariableRepository.variables.collectAsStateWithLifecycle(initialValue = emptyMap())
 
-    var activeOverlay by remember { mutableStateOf<AppOverlay?>(shortcutOverlayRequest?.second) }
+    val overlayStack = remember {
+        mutableStateListOf<AppOverlay>().apply {
+            shortcutOverlayRequest?.second?.let { add(it) }
+        }
+    }
+    val activeOverlay: AppOverlay? = overlayStack.lastOrNull()
     var lastRenderedOverlay by remember { mutableStateOf<AppOverlay?>(shortcutOverlayRequest?.second) }
     if (activeOverlay != null) {
         lastRenderedOverlay = activeOverlay
     }
+    fun pushOverlay(ov: AppOverlay) {
+        keyboardController?.hide()
+        if (overlayStack.lastOrNull() != ov) {
+            overlayStack.add(ov)
+        }
+    }
+    fun clearOverlays() {
+        keyboardController?.hide()
+        overlayStack.clear()
+    }
     LaunchedEffect(shortcutOverlayRequest?.first) {
         val req = shortcutOverlayRequest ?: return@LaunchedEffect
-        keyboardController?.hide()
-        activeOverlay = req.second
+        clearOverlays()
+        overlayStack.add(req.second)
         onConsumeShortcutOverlay()
     }
     val currentExprHolder = remember { object { var value: String = "" } }
@@ -202,102 +219,40 @@ fun MathFlowApp(
 
     val animateToTab: (Int) -> Unit = pagerNavigator::animateToTab
 
-    val openSettingsOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Settings
-        }
-    }
-    val openStatsOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.StatsRegression
-        }
-    }
-    val openConverterOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Converter
-        }
-    }
-    val openFinanceOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Finance
-        }
-    }
-    val openGeometry3DOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Geometry3D
-        }
-    }
-    val openVariablesOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Variables
-        }
-    }
-    val openScannerOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Scanner
-        }
-    }
-    val openAdvancedAnalysisOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.AdvancedAnalysis
-        }
-    }
-    val openTrigCircleOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.TrigCircle
-        }
-    }
-    val openLiveSheetOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.LiveSheet
-        }
-    }
-    val openSurface3DOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Surface3D
-        }
-    }
-    val openBitwiseOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Bitwise
-        }
-    }
-    val openGeometry2DOverlay = remember {
-        {
-            keyboardController?.hide()
-            activeOverlay = AppOverlay.Geometry2D
-        }
-    }
+    val openSettingsOverlay = remember { { pushOverlay(AppOverlay.Settings) } }
+    val openStatsOverlay = remember { { pushOverlay(AppOverlay.StatsRegression) } }
+    val openConverterOverlay = remember { { pushOverlay(AppOverlay.Converter) } }
+    val openFinanceOverlay = remember { { pushOverlay(AppOverlay.Finance) } }
+    val openGeometry3DOverlay = remember { { pushOverlay(AppOverlay.Geometry3D) } }
+    val openVariablesOverlay = remember { { pushOverlay(AppOverlay.Variables) } }
+    val openScannerOverlay = remember { { pushOverlay(AppOverlay.Scanner) } }
+    val openAdvancedAnalysisOverlay = remember { { pushOverlay(AppOverlay.AdvancedAnalysis) } }
+    val openTrigCircleOverlay = remember { { pushOverlay(AppOverlay.TrigCircle) } }
+    val openLiveSheetOverlay = remember { { pushOverlay(AppOverlay.LiveSheet) } }
+    val openSurface3DOverlay = remember { { pushOverlay(AppOverlay.Surface3D) } }
+    val openBitwiseOverlay = remember { { pushOverlay(AppOverlay.Bitwise) } }
+    val openGeometry2DOverlay = remember { { pushOverlay(AppOverlay.Geometry2D) } }
     val openGraphOverlay: (String) -> Unit = remember {
         { expr ->
-            keyboardController?.hide()
             val cleanExpr = expr.ifBlank { currentExprHolder.value.ifBlank { "x^2" } }
-            activeOverlay = AppOverlay.Graph(expression = cleanExpr)
+            pushOverlay(AppOverlay.Graph(expression = cleanExpr))
         }
     }
 
     val closeTopOverlay: () -> Unit = remember {
         {
             keyboardController?.hide()
-            when (val ov = activeOverlay) {
-                is AppOverlay.Graph -> {
-                    activeOverlay = if (ov.returnToStats) AppOverlay.StatsRegression else null
-                }
-                else -> activeOverlay = null
+            if (overlayStack.isNotEmpty()) {
+                overlayStack.removeAt(overlayStack.lastIndex)
             }
         }
+    }
+
+    fun insertToCalculatorAndClose(valTxt: String) {
+        clearOverlays()
+        insertCounter += 1L
+        pendingInsert = insertCounter to valTxt
+        if (pagerState.currentPage != 0) animateToTab(0)
     }
 
     val onConsumeRestore = remember { { pendingRestore = null } }
@@ -400,6 +355,7 @@ fun MathFlowApp(
     val systemDark = isSystemInDarkTheme()
     val isDark = resolveIsDarkTheme(settings.themeMode, systemDark)
     val isAmoled = isAmoledTheme(settings.themeMode)
+    val liquidPalette = rememberLiquidVisualPalette(isDark = isDark, isAmoled = isAmoled)
 
     Box(
         modifier = Modifier
@@ -409,7 +365,8 @@ fun MathFlowApp(
         CompositionLocalProvider(
             LocalContentColor provides colorScheme.onBackground,
             LocalHapticsEnabled provides settings.hapticsEnabled,
-            LocalReduceMotion provides reduceMotion
+            LocalReduceMotion provides reduceMotion,
+            LocalLiquidPalette provides liquidPalette
         ) {
             Box(
                 modifier = Modifier
@@ -456,8 +413,7 @@ fun MathFlowApp(
                             onOpenScanner = openScannerOverlay,
                             onOpenGraph = openGraphOverlay,
                             onOpenSolutionSteps = { exprText, resText, stepsList ->
-                                keyboardController?.hide()
-                                activeOverlay = AppOverlay.SolutionSteps(exprText, resText, stepsList)
+                                pushOverlay(AppOverlay.SolutionSteps(exprText, resText, stepsList))
                             },
                             userVariables = userVariables,
                             onSaveVariable = { variable ->
@@ -571,7 +527,7 @@ fun MathFlowApp(
                                 settings = settings,
                                 onBack = closeTopOverlay,
                                 onReplayOnboarding = {
-                                    activeOverlay = null
+                                    clearOverlays()
                                     replayOnboardingNonce += 1L
                                     replayOnboardingRequested = true
                                     scope.launch {
@@ -585,11 +541,11 @@ fun MathFlowApp(
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
                                 onOpenRegressionGraph = { reg ->
-                                    keyboardController?.hide()
-                                    activeOverlay = AppOverlay.Graph(
-                                        expression = reg.expressionForGraph,
-                                        regressionPlot = reg,
-                                        returnToStats = true
+                                    pushOverlay(
+                                        AppOverlay.Graph(
+                                            expression = reg.expressionForGraph,
+                                            regressionPlot = reg
+                                        )
                                     )
                                 }
                             )
@@ -597,37 +553,19 @@ fun MathFlowApp(
                                 precision = settings.precision,
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
-                                onInsertResult = { valTxt ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to valTxt
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                }
+                                onInsertResult = ::insertToCalculatorAndClose
                             )
                             AppOverlay.Finance -> FinanceScreen(
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
-                                onInsertResult = { valTxt ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to valTxt
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                }
+                                onInsertResult = ::insertToCalculatorAndClose
                             )
                             AppOverlay.Geometry3D -> Geometry3DScreen(
                                 angleMode = settings.angleMode,
                                 precision = settings.precision,
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
-                                onInsertResult = { valTxt ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to valTxt
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                }
+                                onInsertResult = ::insertToCalculatorAndClose
                             )
                             AppOverlay.Variables -> VariablesScreen(
                                 variables = userVariables,
@@ -644,13 +582,7 @@ fun MathFlowApp(
                                 onClearAll = {
                                     scope.launch { userVariableRepository.clearAll() }
                                 },
-                                onInsertVariable = { name ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to name
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                },
+                                onInsertVariable = ::insertToCalculatorAndClose,
                                 onClose = closeTopOverlay
                             )
                             AppOverlay.Scanner -> CameraScanScreen(
@@ -659,7 +591,7 @@ fun MathFlowApp(
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
                                 onSendToCalculator = { scannedExpr, isAlgebra ->
-                                    keyboardController?.hide()
+                                    clearOverlays()
                                     val nextNonce = restoreCounter + 1L
                                     restoreCounter = nextNonce
                                     pendingRestore = RestoredCalculation(
@@ -668,24 +600,16 @@ fun MathFlowApp(
                                         calculationType = if (isAlgebra) "ALGEBRA" else "BASIC",
                                         encodedDocument = null
                                     )
-                                    activeOverlay = null
                                     if (pagerState.currentPage != 0) animateToTab(0)
                                 },
                                 onOpenGraph = { scannedExpr ->
-                                    keyboardController?.hide()
-                                    activeOverlay = AppOverlay.Graph(expression = scannedExpr)
+                                    pushOverlay(AppOverlay.Graph(expression = scannedExpr))
                                 }
                             )
                             AppOverlay.TrigCircle -> TrigUnitCircleScreen(
                                 angleMode = settings.angleMode,
                                 decimalSeparator = settings.decimalSeparatorChar,
-                                onInsertResult = { valTxt ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to valTxt
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                },
+                                onInsertResult = ::insertToCalculatorAndClose,
                                 onClose = closeTopOverlay
                             )
                             AppOverlay.LiveSheet -> {
@@ -700,16 +624,9 @@ fun MathFlowApp(
                                         scope.launch { settingsRepository.setLiveSheetLines(nextLines) }
                                     },
                                     onOpenGraph = { graphExpr ->
-                                        keyboardController?.hide()
-                                        activeOverlay = AppOverlay.Graph(expression = graphExpr)
+                                        pushOverlay(AppOverlay.Graph(expression = graphExpr))
                                     },
-                                    onInsertResult = { valTxt ->
-                                        keyboardController?.hide()
-                                        insertCounter += 1L
-                                        pendingInsert = insertCounter to valTxt
-                                        activeOverlay = null
-                                        if (pagerState.currentPage != 0) animateToTab(0)
-                                    },
+                                    onInsertResult = ::insertToCalculatorAndClose,
                                     onClose = closeTopOverlay
                                 )
                             }
@@ -719,19 +636,13 @@ fun MathFlowApp(
                                 onClose = closeTopOverlay
                             )
                             AppOverlay.Bitwise -> BitwiseCalculatorScreen(
-                                onInsertResult = { valTxt ->
-                                    keyboardController?.hide()
-                                    insertCounter += 1L
-                                    pendingInsert = insertCounter to valTxt
-                                    activeOverlay = null
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                },
+                                onInsertResult = ::insertToCalculatorAndClose,
                                 onClose = closeTopOverlay
                             )
                             AppOverlay.Geometry2D -> InteractiveGeometry2DScreen(
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onOpenSteps = { expr, res, steps ->
-                                    activeOverlay = AppOverlay.SolutionSteps(expr, res, steps)
+                                    pushOverlay(AppOverlay.SolutionSteps(expr, res, steps))
                                 },
                                 onClose = closeTopOverlay
                             )
@@ -740,12 +651,10 @@ fun MathFlowApp(
                                 decimalSeparator = settings.decimalSeparatorChar,
                                 onClose = closeTopOverlay,
                                 onOpenGraph = { graphExpr ->
-                                    keyboardController?.hide()
-                                    activeOverlay = AppOverlay.Graph(expression = graphExpr)
+                                    pushOverlay(AppOverlay.Graph(expression = graphExpr))
                                 },
                                 onOpenSteps = { exprText, resText, stepsList ->
-                                    keyboardController?.hide()
-                                    activeOverlay = AppOverlay.SolutionSteps(exprText, resText, stepsList)
+                                    pushOverlay(AppOverlay.SolutionSteps(exprText, resText, stepsList))
                                 }
                             )
                             is AppOverlay.SolutionSteps -> SolutionStepsScreen(

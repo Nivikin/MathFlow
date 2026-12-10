@@ -29,8 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import com.mathflow.app.R
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.theme.currentLiquidPalette
 
 object MathFlowChromeTokens {
     val CardRadius: Dp = 22.dp
@@ -107,19 +106,14 @@ fun LiquidHeaderActionPill(
     height: Dp = MathFlowChromeTokens.HeaderActionHeight
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.76f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val palette = currentLiquidPalette()
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = if (emphasized) colorScheme.primaryContainer else glassSurface,
+        color = if (emphasized) colorScheme.primaryContainer else palette.actionSurface,
         contentColor = if (emphasized) colorScheme.onPrimaryContainer else colorScheme.onSurface,
-        border = if (emphasized) null else BorderStroke(1.dp, glassBorder),
+        border = if (emphasized) null else BorderStroke(1.dp, palette.cardBorder),
         modifier = modifier.defaultMinSize(minHeight = height)
     ) {
         Box(
@@ -147,18 +141,12 @@ fun LiquidPanelCard(
     cornerRadius: Dp = MathFlowChromeTokens.CardRadius,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val palette = currentLiquidPalette()
 
     Surface(
         shape = RoundedCornerShape(cornerRadius),
-        color = glassSurface,
-        border = BorderStroke(1.dp, glassBorder),
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, palette.cardBorder),
         modifier = modifier
     ) {
         content()

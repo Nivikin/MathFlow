@@ -215,8 +215,9 @@ class ComerOcrEngine(
 
         val features = encoderOutputs["encoder_features"] ?: return null
         val encoderMask = encoderOutputs["encoder_mask"] ?: return null
-        val ids = runCatching { decode(features, encoderMask, beamWidth) }.getOrNull() ?: return null
-        val latex = vocab.decodeTokenIds(ids).trim()
+        val rankedIdLists = runCatching { decodeRanked(features, encoderMask, beamWidth) }.getOrNull() ?: return null
+        val primaryIds = rankedIdLists.firstOrNull() ?: return null
+        val latex = vocab.decodeTokenIds(primaryIds).trim()
         if (latex.isBlank()) return null
 
         val latexResult = LatexMathParser.parse(latex)
@@ -238,28 +239,40 @@ class ComerOcrEngine(
                 }
             }
         }
+        val primaryExpr = parsed.cleanedExpression.ifBlank { latexResult.mathFlow }
+        val alternatives = rankedIdLists.drop(1).mapNotNull { altIds ->
+            val altLatex = vocab.decodeTokenIds(altIds).trim()
+            if (altLatex.isBlank() || altLatex == latex) return@mapNotNull null
+            val altParsed = LatexMathParser.parse(altLatex)
+            val expr = altParsed.mathFlow.trim()
+            if (expr.isBlank() || expr == primaryExpr) return@mapNotNull null
+            val validated = ScannedExpressionParser.parseAndValidate(expr)
+            if (validated.isValid) validated.cleanedExpression.ifBlank { expr } else null
+        }.distinct().take(2)
+
         return OcrResult(
             rawText = latex,
-            reconstructedExpression = parsed.cleanedExpression.ifBlank { latexResult.mathFlow },
+            reconstructedExpression = primaryExpr,
             boxes = emptyList(),
             parsed = parsed,
-            latex = latex
+            latex = latex,
+            alternativeExpressions = alternatives
         )
     }
 
-    private fun decode(
+    private fun decodeRanked(
         features: ComerTensor,
         encoderMask: ComerTensor,
         beamWidth: Int
-    ): List<Int> {
+    ): List<List<Int>> {
         val encoderInputs = mapOf(
             "encoder_features" to features,
             "encoder_mask" to encoderMask
         )
         return if (beamWidth <= 1) {
-            greedyDecode(encoderInputs)
+            listOf(greedyDecode(encoderInputs))
         } else {
-            beamDecode(encoderInputs, beamWidth)
+            beamDecodeRanked(encoderInputs, beamWidth)
         }
     }
 
@@ -287,7 +300,7 @@ class ComerOcrEngine(
         return ids.drop(1)
     }
 
-    private fun beamDecode(encoderInputs: Map<String, ComerTensor>, beamWidth: Int): List<Int> {
+    private fun beamDecodeRanked(encoderInputs: Map<String, ComerTensor>, beamWidth: Int): List<List<Int>> {
         data class Beam(val ids: List<Int>, val logProb: Double, val finished: Boolean)
 
         var beams = listOf(Beam(listOf(vocab.sosId), 0.0, false))
@@ -325,8 +338,10 @@ class ComerOcrEngine(
         }
         val completed = beams.filter { it.finished }
         val pool = completed.ifEmpty { beams }
-        val best = pool.maxByOrNull { it.logProb / it.ids.size.coerceAtLeast(1) } ?: return emptyList()
-        return best.ids.drop(1)
+        return pool
+            .sortedByDescending { it.logProb / it.ids.size.coerceAtLeast(1) }
+            .map { it.ids.drop(1) }
+            .filter { it.isNotEmpty() }
     }
 
     private fun lastLogits(encoderInputs: Map<String, ComerTensor>, ids: List<Int>): DoubleArray {

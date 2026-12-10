@@ -78,7 +78,11 @@ import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.ui.components.FullMotionDurationScale
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
+import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.components.MathFlowTopBar
+import com.mathflow.app.ui.export.MathCardExporter
 import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
@@ -160,37 +164,42 @@ fun SolutionStepsScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Text(
-                    text = "Ход решения",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                if (copiedFlag) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.primaryContainer,
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Text(
-                            text = "Скопировано",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+            MathFlowTopBar(
+                title = "Ход решения",
+                onBack = onClose,
+                actions = {
+                    if (copiedFlag) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "Скопировано",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
+                    LiquidHeaderActionPill(
+                        text = "PNG",
+                        onClick = {
+                            val cardLines = buildList {
+                                add("Задача: ${MathDisplayFormatter.format(expression, decimalSeparator)}")
+                                steps.forEachIndexed { idx, s ->
+                                    add("${idx + 1}. ${s.title}: ${MathDisplayFormatter.format(s.formula, decimalSeparator)}")
+                                }
+                            }
+                            MathCardExporter.shareResultCard(
+                                context = context,
+                                title = "Ход решения",
+                                lines = cardLines,
+                                highlightFooter = "Ответ: ${MathDisplayFormatter.format(result, decimalSeparator)}"
+                            )
+                        }
+                    )
                 }
-            }
+            )
 
             if (steps.size >= 2) {
                 LiquidSegmentedSlider(
@@ -205,9 +214,9 @@ fun SolutionStepsScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    height = 34.dp,
-                    cornerRadius = 15.dp,
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    height = MathFlowChromeTokens.SegmentedHeight,
+                    cornerRadius = MathFlowChromeTokens.SegmentedCornerRadius,
                     fontSize = 11.5.sp
                 )
             }

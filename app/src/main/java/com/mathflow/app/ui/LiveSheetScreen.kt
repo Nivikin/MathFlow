@@ -28,9 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,13 +52,18 @@ import com.mathflow.app.engine.LiveSheetLineInput
 import com.mathflow.app.engine.LiveSheetPreset
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.UserVariable
+import com.mathflow.app.ui.components.CopyFeedbackBanner
 import com.mathflow.app.ui.components.LiquidHeaderActionPill
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.MathFlowTopBar
+import com.mathflow.app.ui.components.rememberCopyController
+import com.mathflow.app.ui.export.MathCardExporter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val SIMPLE_ASSIGN_NUMBER = Regex("""^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*$""")
 
@@ -77,6 +82,7 @@ fun LiveSheetScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val copyController = rememberCopyController("MathFlow Лист")
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
 
     var nextId by remember { mutableLongStateOf(100L) }
@@ -92,7 +98,6 @@ fun LiveSheetScreen(
         mutableStateOf(LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { it.lines == seed })
     }
     var focusedLineId by remember { mutableLongStateOf(lines.lastOrNull()?.id ?: 1L) }
-    var copiedNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(initialSavedLines) {
         if (!initializedFromSaved && !initialSavedLines.isNullOrEmpty()) {
@@ -108,24 +113,17 @@ fun LiveSheetScreen(
         onSaveLines(lines.map { it.text })
     }
 
-    LaunchedEffect(copiedNonce) {
-        if (copiedNonce > 0) {
-            delay(1300L)
-            copiedNonce = 0
+    fun copyText(text: String) = copyController.copy(text)
+
+    val evaluated by produceState(
+        initialValue = remember {
+            LiveSheetEngine.evaluateSheet(lines, angle, precision, decimalSeparator, userVariables)
+        },
+        lines, angle, precision, decimalSeparator, userVariables
+    ) {
+        value = withContext(Dispatchers.Default) {
+            LiveSheetEngine.evaluateSheet(lines, angle, precision, decimalSeparator, userVariables)
         }
-    }
-
-    fun copyText(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow Лист", clean))
-        copiedNonce += 1
-    }
-
-    val evaluated = remember(lines, angle, precision, decimalSeparator, userVariables) {
-        LiveSheetEngine.evaluateSheet(lines, angle, precision, decimalSeparator, userVariables)
     }
 
     val lastValidResult = remember(evaluated) {
@@ -143,11 +141,31 @@ fun LiveSheetScreen(
                             LiquidHeaderActionPill(
                                 text = "В калькулятор",
                                 emphasized = true,
-                                onClick = { onInsertResult(lastValidResult.replace('−', '-')) }
+                                onClick = {
+                                    val scalar = evaluated.lastOrNull { !it.isError && it.numericValue != null }
+                                        ?.numericValue
+                                        ?.let { NumericExpressionEngine.formatApproximation(it, precision) }
+                                        ?: lastValidResult.replace('−', '-')
+                                    onInsertResult(scalar)
+                                }
                             )
                         }
                         LiquidHeaderActionPill(
-                            text = "Копировать",
+                            text = "PNG",
+                            onClick = {
+                                val cardLines = evaluated
+                                    .filter { it.text.isNotBlank() }
+                                    .map { r -> if (r.displayResult.isBlank() || r.isError) r.text else "${r.text}  =  ${r.displayResult}" }
+                                MathCardExporter.shareResultCard(
+                                    context = context,
+                                    title = activePreset?.title ?: "Живой лист",
+                                    lines = cardLines,
+                                    highlightFooter = lastValidResult?.let { "Итого: $it" }
+                                )
+                            }
+                        )
+                        LiquidHeaderActionPill(
+                            text = "Копир.",
                             onClick = { copyText(LiveSheetEngine.exportPlainText(evaluated)) }
                         )
                     }
@@ -381,20 +399,10 @@ fun LiveSheetScreen(
                 }
             }
 
-            if (copiedNonce > 0) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.inverseSurface,
-                    contentColor = colorScheme.inverseOnSurface,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
-                ) {
-                    Text(
-                        text = "Скопировано",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
+            CopyFeedbackBanner(
+                controller = copyController,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+            )
         }
     }
 }

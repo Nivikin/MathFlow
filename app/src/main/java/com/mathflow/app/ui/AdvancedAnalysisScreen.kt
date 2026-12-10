@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,15 +68,18 @@ import com.mathflow.app.engine.OdeMethod
 import com.mathflow.app.engine.OdePoint
 import com.mathflow.app.engine.OdeSolver
 import com.mathflow.app.engine.SolutionStep
+import com.mathflow.app.ui.components.CopyFeedbackBanner
 import com.mathflow.app.ui.components.DirectionalSlideSwitch
 import com.mathflow.app.ui.components.LiquidHeaderActionPill
 import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
+import com.mathflow.app.ui.components.rememberCopyController
+import com.mathflow.app.ui.theme.currentLiquidPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private enum class AnalysisToolTab(val label: String) {
@@ -92,34 +96,17 @@ fun AdvancedAnalysisScreen(
     onOpenGraph: (String) -> Unit,
     onOpenSteps: (expression: String, result: String, steps: List<SolutionStep>) -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val palette = currentLiquidPalette()
+    val glassSurface = palette.cardSurface
+    val glassBorder = palette.cardBorder
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+    val copyController = rememberCopyController("MathFlow Анализ")
 
     var selectedTab by remember { mutableStateOf(AnalysisToolTab.PARTIAL_GRAD) }
-    var copiedNonce by remember { mutableIntStateOf(0) }
-    LaunchedEffect(copiedNonce) {
-        if (copiedNonce > 0) {
-            delay(1400L)
-            copiedNonce = 0
-        }
-    }
 
-    fun copyText(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow Анализ", clean))
-        copiedNonce += 1
-    }
+    fun copyText(text: String) = copyController.copy(text)
 
     // Tab 1: Partial derivative & Gradient
     var partialExpr by remember { mutableStateOf("x^2*y + sin(y*z)") }
@@ -349,13 +336,25 @@ fun AdvancedAnalysisScreen(
                         }
 
                         AnalysisToolTab.ODE -> {
-                            val odeResult = remember(odeExpr, odeX0, odeY0, odeX1, odeStep, odeMethod, angle) {
-                                runCatching {
+                            val odeResult by produceState(
+                                initialValue = runCatching {
                                     val x0Val = parseLocalizedDouble(odeX0) ?: error("Некорректное x₀")
                                     val y0Val = parseLocalizedDouble(odeY0) ?: error("Некорректное y₀")
                                     val x1Val = parseLocalizedDouble(odeX1) ?: error("Некорректное x₁")
                                     val hVal = parseLocalizedDouble(odeStep) ?: error("Некорректный шаг h")
                                     OdeSolver.solve(odeExpr, y0Val, x0Val, x1Val, hVal, odeMethod, angle)
+                                },
+                                odeExpr, odeX0, odeY0, odeX1, odeStep, odeMethod, angle
+                            ) {
+                                delay(40L)
+                                value = withContext(Dispatchers.Default) {
+                                    runCatching {
+                                        val x0Val = parseLocalizedDouble(odeX0) ?: error("Некорректное x₀")
+                                        val y0Val = parseLocalizedDouble(odeY0) ?: error("Некорректное y₀")
+                                        val x1Val = parseLocalizedDouble(odeX1) ?: error("Некорректное x₁")
+                                        val hVal = parseLocalizedDouble(odeStep) ?: error("Некорректный шаг h")
+                                        OdeSolver.solve(odeExpr, y0Val, x0Val, x1Val, hVal, odeMethod, angle)
+                                    }
                                 }
                             }
                             LazyColumn(
@@ -530,10 +529,19 @@ fun AdvancedAnalysisScreen(
                         }
 
                         AnalysisToolTab.TAYLOR -> {
-                            val taylorResult = remember(taylorExpr, taylorCenter, taylorOrder) {
-                                runCatching {
+                            val taylorResult by produceState(
+                                initialValue = runCatching {
                                     val cVal = parseLocalizedDouble(taylorCenter) ?: error("Некорректная точка разложения x₀")
                                     CalculusEngine.taylorSeries(taylorExpr, "x", cVal, taylorOrder)
+                                },
+                                taylorExpr, taylorCenter, taylorOrder
+                            ) {
+                                delay(40L)
+                                value = withContext(Dispatchers.Default) {
+                                    runCatching {
+                                        val cVal = parseLocalizedDouble(taylorCenter) ?: error("Некорректная точка разложения x₀")
+                                        CalculusEngine.taylorSeries(taylorExpr, "x", cVal, taylorOrder)
+                                    }
                                 }
                             }
                             LazyColumn(
@@ -649,20 +657,10 @@ fun AdvancedAnalysisScreen(
                 }
             }
 
-            if (copiedNonce > 0) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.inverseSurface,
-                    contentColor = colorScheme.inverseOnSurface,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
-                ) {
-                    Text(
-                        text = "Скопировано",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
+            CopyFeedbackBanner(
+                controller = copyController,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+            )
         }
     }
 }

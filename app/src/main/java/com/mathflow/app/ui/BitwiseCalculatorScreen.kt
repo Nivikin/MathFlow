@@ -45,12 +45,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.ui.components.CopyFeedbackBanner
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
-import kotlinx.coroutines.delay
+import com.mathflow.app.ui.components.rememberCopyController
 
 private enum class BitWidthMode(val label: String, val bits: Int) {
     B8("8 бит", 8),
@@ -63,22 +64,14 @@ fun BitwiseCalculatorScreen(
     onInsertResult: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val copyController = rememberCopyController("MathFlow Bitwise")
 
     var widthMode by remember { mutableStateOf(BitWidthMode.B16) }
     var rawBits by remember { mutableLongStateOf(0x00A5L) }
     var operandBText by remember { mutableStateOf("255") }
     var signedView by remember { mutableStateOf(false) }
-    var copiedNonce by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(copiedNonce) {
-        if (copiedNonce > 0) {
-            delay(1200L)
-            copiedNonce = 0
-        }
-    }
 
     val mask = (1L shl widthMode.bits) - 1L
     val masked = rawBits and mask
@@ -93,12 +86,7 @@ fun BitwiseCalculatorScreen(
     val binStr = masked.toString(2).padStart(widthMode.bits, '0')
         .chunked(4).joinToString(" ")
 
-    fun copyText(text: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow Bitwise", text))
-        copiedNonce += 1
-    }
+    fun copyText(text: String) = copyController.copy(text)
 
     fun parseOperandB(): Long {
         val t = operandBText.trim()
@@ -301,20 +289,10 @@ fun BitwiseCalculatorScreen(
                 }
             }
 
-            if (copiedNonce > 0) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.inverseSurface,
-                    contentColor = colorScheme.inverseOnSurface,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
-                ) {
-                    Text(
-                        text = "Скопировано",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
+            CopyFeedbackBanner(
+                controller = copyController,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+            )
         }
     }
 }

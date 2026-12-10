@@ -8,6 +8,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 data class GrayImage(
     val width: Int,
@@ -426,6 +427,39 @@ object ImagePreprocessor {
             }
         }
         return GrayImage(outW, outH, out)
+    }
+
+    /**
+     * Оценка резкости кадра по дисперсии 4-связного лапласиана (0 аллокаций, O(W*H)).
+     * Высокие значения (>= 32) означают чёткий фокус на формуле, низкие (< 18) — смаз или расфокус.
+     */
+    fun estimateSharpness(img: GrayImage): Float {
+        val w = img.width
+        val h = img.height
+        if (w < 6 || h < 6) return 0f
+        val step = max(1, min(w, h) / 64)
+        var sum = 0.0
+        var sumSq = 0.0
+        var count = 0
+        var y = 1
+        while (y < h - 1) {
+            val row = y * w
+            var x = 1
+            while (x < w - 1) {
+                val center = img.pixels[row + x]
+                val lap = (img.pixels[row + x - 1] + img.pixels[row + x + 1] +
+                    img.pixels[row - w + x] + img.pixels[row + w + x] - (center shl 2)).toDouble()
+                sum += lap
+                sumSq += lap * lap
+                count++
+                x += step
+            }
+            y += step
+        }
+        if (count < 8) return 0f
+        val mean = sum / count
+        val variance = (sumSq / count) - mean * mean
+        return sqrt(variance.coerceAtLeast(0.0)).toFloat()
     }
 
     /** Полный пайплайн подготовки фото формулы к офлайн-OCR. */
