@@ -19,20 +19,33 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.painterResource
+import com.mathflow.app.R
+import com.mathflow.app.engine.UnitCategory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +73,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mathflow.app.data.AppSettings
+import com.mathflow.app.data.LiveSheetRepository
 import com.mathflow.app.data.CalculationDatabase
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.CalculationRecord
@@ -261,6 +275,12 @@ fun MathFlowApp(
     val onSetAngleMode: (String) -> Unit = remember(settingsRepository, scope) {
         { value -> scope.launch { settingsRepository.setAngleMode(value) } }
     }
+    val onSetNumberFormatMode: (String) -> Unit = remember(settingsRepository, scope) {
+        { value -> scope.launch { settingsRepository.setNumberFormatMode(value) } }
+    }
+    val onSetMemoryValue: (String) -> Unit = remember(settingsRepository, scope) {
+        { value -> scope.launch { settingsRepository.setMemoryValue(value) } }
+    }
     val onSaveCalculation: (CalculationRecord) -> Unit = remember(appContext, scope) {
         { record ->
             scope.launch(Dispatchers.IO) {
@@ -368,12 +388,13 @@ fun MathFlowApp(
             LocalReduceMotion provides reduceMotion,
             LocalLiquidPalette provides liquidPalette
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
+                val useCompactRail = maxHeight < 480.dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -388,14 +409,55 @@ fun MathFlowApp(
                             }
                         }
                 ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = if (allowPagerPreload) 2 else 0,
-                        userScrollEnabled = activeOverlay == null && !calculatorScrubbing && !calculatorHistoryLock,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(bottom = 68.dp)
-                    ) { pageIndex ->
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (useCompactRail && activeOverlay == null) {
+                            NavigationRail(
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .fillMaxHeight(),
+                                containerColor = colorScheme.surface
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    listOf(
+                                        Triple(0, R.drawable.ic_calculate, "Кальк."),
+                                        Triple(1, R.drawable.ic_tools, "Студия"),
+                                        Triple(2, R.drawable.ic_history, "История")
+                                    ).forEach { (idx, iconRes, label) ->
+                                        NavigationRailItem(
+                                            selected = pagerState.currentPage == idx,
+                                            onClick = { animateToTab(idx) },
+                                            icon = {
+                                                Icon(
+                                                    painter = painterResource(iconRes),
+                                                    contentDescription = label,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = if (allowPagerPreload) 2 else 0,
+                            userScrollEnabled = activeOverlay == null && !calculatorScrubbing && !calculatorHistoryLock,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(bottom = if (useCompactRail) 0.dp else 68.dp)
+                        ) { pageIndex ->
                     when (pageIndex) {
                         MainTabPage.CALCULATOR.ordinal -> CalculatorScreen(
                             historyCount = history.size,
@@ -421,6 +483,8 @@ fun MathFlowApp(
                             },
                             onOpenVariables = openVariablesOverlay,
                             onSetAngleMode = onSetAngleMode,
+                            onSetNumberFormatMode = onSetNumberFormatMode,
+                            onSetMemoryValue = onSetMemoryValue,
                             onSaveCalculation = onSaveCalculation,
                             onScrubbingChanged = { calculatorScrubbing = it },
                             onHistoryGestureLockChanged = { calculatorHistoryLock = it },
@@ -472,7 +536,7 @@ fun MathFlowApp(
                                     calculationType = entry.calculationType,
                                     encodedDocument = entry.encodedDocument
                                 )
-                                if (entry.angleMode == "DEG" || entry.angleMode == "RAD") {
+                                if (entry.angleMode == "DEG" || entry.angleMode == "RAD" || entry.angleMode == "GRAD") {
                                     scope.launch { settingsRepository.setAngleMode(entry.angleMode) }
                                 }
                                 animateToTab(0)
@@ -482,19 +546,20 @@ fun MathFlowApp(
                             onDelete = { id -> scope.launch { repository?.delete(id) } },
                             onToggleFavorite = { id, favorite -> scope.launch { repository?.setFavorite(id, favorite) } }
                         )
+                        }
+                        }
                     }
-                }
 
-                if (activeOverlay == null) {
-                    LiquidGlassNavBar(
-                        navigator = pagerNavigator,
-                        isDark = isDark,
-                        isAmoled = isAmoled,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    )
-                }
+                    if (!useCompactRail && activeOverlay == null) {
+                        LiquidGlassNavBar(
+                            navigator = pagerNavigator,
+                            isDark = isDark,
+                            isAmoled = isAmoled,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 // Top-level root overlays: One UI horizontal slide + live Predictive Back (FullMotionDurationScale, 0 recompositions)
@@ -552,6 +617,12 @@ fun MathFlowApp(
                             AppOverlay.Converter -> ConverterScreen(
                                 precision = settings.precision,
                                 decimalSeparator = settings.decimalSeparatorChar,
+                                initialCategory = UnitCategory.entries.firstOrNull {
+                                    it.name == settings.lastConverterCategory
+                                } ?: UnitCategory.LENGTH,
+                                onCategoryChanged = { cat ->
+                                    scope.launch { settingsRepository.setLastConverterCategory(cat.name) }
+                                },
                                 onClose = closeTopOverlay,
                                 onInsertResult = ::insertToCalculatorAndClose
                             )
@@ -614,12 +685,39 @@ fun MathFlowApp(
                             )
                             AppOverlay.LiveSheet -> {
                                 val savedSheetLines by settingsRepository.liveSheetLines.collectAsStateWithLifecycle(initialValue = null)
+                                val liveSheetRepo = remember(appContext) {
+                                    LiveSheetRepository(CalculationDatabase.getInstance(appContext).liveSheetDao())
+                                }
+                                val roomSheets by liveSheetRepo.sheets.collectAsStateWithLifecycle(initialValue = emptyList())
+                                val roomTemplates by liveSheetRepo.templates.collectAsStateWithLifecycle(initialValue = emptyList())
+                                LaunchedEffect(liveSheetRepo, savedSheetLines) {
+                                    withContext(Dispatchers.IO) {
+                                        liveSheetRepo.ensureInitializedFromLegacy(savedSheetLines)
+                                    }
+                                }
                                 LiveSheetScreen(
                                     angleMode = settings.angleMode,
                                     precision = settings.precision,
                                     decimalSeparator = settings.decimalSeparatorChar,
                                     userVariables = userVariables,
+                                    sheets = roomSheets,
+                                    userTemplates = roomTemplates,
                                     initialSavedLines = savedSheetLines,
+                                    onCreateSheet = { title, initLines ->
+                                        scope.launch(Dispatchers.IO) { liveSheetRepo.createSheet(title, initLines) }
+                                    },
+                                    onUpdateSheetLines = { sheetId, nextLines ->
+                                        scope.launch(Dispatchers.IO) { liveSheetRepo.updateLines(sheetId, nextLines) }
+                                    },
+                                    onRenameSheet = { sheetId, nextTitle ->
+                                        scope.launch(Dispatchers.IO) { liveSheetRepo.renameSheet(sheetId, nextTitle) }
+                                    },
+                                    onDeleteSheet = { sheetId ->
+                                        scope.launch(Dispatchers.IO) { liveSheetRepo.deleteSheet(sheetId) }
+                                    },
+                                    onSaveAsTemplate = { title, tplLines ->
+                                        scope.launch(Dispatchers.IO) { liveSheetRepo.saveAsTemplate(title, tplLines) }
+                                    },
                                     onSaveLines = { nextLines ->
                                         scope.launch { settingsRepository.setLiveSheetLines(nextLines) }
                                     },

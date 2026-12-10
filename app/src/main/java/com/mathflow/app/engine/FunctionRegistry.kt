@@ -22,7 +22,8 @@ data class ConstantSpec(
     val tokenType: ExpressionTokenType = ExpressionTokenType.CONSTANT,
     val showOnKeyboard: Boolean = false,
     val keyboardLabel: String = name,
-    val insertionTemplate: String = name
+    val insertionTemplate: String = name,
+    val caseSensitive: Boolean = false
 )
 
 object FunctionRegistry {
@@ -66,6 +67,12 @@ object FunctionRegistry {
         FunctionSpec("ceil", setOf(1)), FunctionSpec("round", setOf(1)),
         FunctionSpec("sign", setOf(1), aliases = setOf("sgn"), keyboardLabel = "sgn"),
         FunctionSpec("fact", setOf(1), aliases = setOf("factorial"), keyboardLabel = "n!"),
+        FunctionSpec("gamma", setOf(1), aliases = setOf("Γ"), keyboardLabel = "Γ(x)"),
+        FunctionSpec("normpdf", setOf(1, 3), aliases = setOf("normPdf"), keyboardLabel = "normPdf"),
+        FunctionSpec("normcdf", setOf(1, 3), aliases = setOf("normCdf"), keyboardLabel = "normCdf"),
+        FunctionSpec("invnorm", setOf(1, 3), aliases = setOf("invNorm"), keyboardLabel = "invNorm"),
+        FunctionSpec("binompdf", setOf(3), aliases = setOf("binomPdf"), keyboardLabel = "binomPdf"),
+        FunctionSpec("poissonpdf", setOf(2), aliases = setOf("poissonPdf"), keyboardLabel = "poissonPdf"),
         FunctionSpec("ncr", setOf(2), aliases = setOf("comb", "choose"), keyboardLabel = "nCr"),
         FunctionSpec("npr", setOf(2), aliases = setOf("perm"), keyboardLabel = "nPr"),
         FunctionSpec("gcd", setOf(2), aliases = setOf("hcf", "нод"), variadic = true, keyboardLabel = "НОД"),
@@ -101,6 +108,7 @@ object FunctionRegistry {
         FunctionSpec("inv", setOf(1), showOnKeyboard = true, keyboardLabel = "A⁻¹"),
         FunctionSpec("trans", setOf(1), aliases = setOf("transpose"), showOnKeyboard = true, keyboardLabel = "Aᵀ"),
         FunctionSpec("rank", setOf(1), showOnKeyboard = true, keyboardLabel = "rank"),
+        FunctionSpec("rref", setOf(1), showOnKeyboard = true, keyboardLabel = "rref"),
         FunctionSpec("trace", setOf(1), aliases = setOf("tr"), showOnKeyboard = true, keyboardLabel = "trace"),
         FunctionSpec("vec", setOf(2, 3), showOnKeyboard = true, keyboardLabel = "vec"),
         FunctionSpec("norm", setOf(1), showOnKeyboard = true, keyboardLabel = "|v|"),
@@ -112,7 +120,7 @@ object FunctionRegistry {
     val constants: List<ConstantSpec> = listOf(
         ConstantSpec("pi", aliases = setOf("π"), showOnKeyboard = true, keyboardLabel = "π", insertionTemplate = "π"),
         ConstantSpec("e", showOnKeyboard = true),
-        ConstantSpec("i", showOnKeyboard = true),
+        ConstantSpec("i", showOnKeyboard = true, caseSensitive = true),
         ConstantSpec("∞", aliases = setOf("inf"), showOnKeyboard = true, keyboardLabel = "∞", insertionTemplate = "∞"),
         ConstantSpec("Ans", aliases = setOf("ans"))
     )
@@ -125,11 +133,23 @@ object FunctionRegistry {
             }
         }
     }
+    private val exactConstantLookup by lazy(LazyThreadSafetyMode.NONE) {
+        buildMap {
+            constants.forEach { spec ->
+                if (spec.caseSensitive) {
+                    put(spec.name, spec)
+                    spec.aliases.forEach { put(it, spec) }
+                }
+            }
+        }
+    }
     private val constantLookup by lazy(LazyThreadSafetyMode.NONE) {
         buildMap {
             constants.forEach { spec ->
-                put(spec.name.lowercase(), spec)
-                spec.aliases.forEach { put(it.lowercase(), spec) }
+                if (!spec.caseSensitive) {
+                    put(spec.name.lowercase(), spec)
+                    spec.aliases.forEach { put(it.lowercase(), spec) }
+                }
             }
         }
     }
@@ -143,9 +163,12 @@ object FunctionRegistry {
     }
 
     fun function(name: String): FunctionSpec? = functionLookup[name.lowercase()]
-    fun constant(name: String): ConstantSpec? = constantLookup[name.lowercase()]
+    fun constant(name: String): ConstantSpec? = exactConstantLookup[name] ?: constantLookup[name.lowercase()]
     fun canonicalFunctionName(name: String): String? = function(name)?.name
-    fun canonicalConstantName(name: String): String? = constant(name)?.name?.lowercase()
+    fun canonicalConstantName(name: String): String? {
+        val spec = constant(name) ?: return null
+        return if (spec.caseSensitive) spec.name else spec.name.lowercase()
+    }
     fun isFunction(name: String): Boolean = function(name) != null
     fun isConstant(name: String): Boolean = constant(name) != null
     fun isKnownIdentifier(name: String): Boolean = isFunction(name) || isConstant(name)

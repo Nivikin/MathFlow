@@ -229,6 +229,7 @@ object EquationSolver {
         val singleVar = preferredHint ?: variables.singleOrNull()
         if (singleVar != null && variables == setOf(singleVar)) {
             solveTranscendentalEquation(source, equation.left, equation.right, singleVar, angleMode)?.let { return it }
+            solveNumericalEquation(source, equation.left, equation.right, singleVar, angleMode)?.let { return it }
         }
 
         // Fallback error via standard Polynomial.fromAst
@@ -248,7 +249,7 @@ object EquationSolver {
                 return pickMultivariableTarget(diff, variables, variable) != null
             }
             if (variable == null) return false
-            return diff.degree <= 2 || isBiquadratic(diff, variable)
+            return diff.degree <= 3 || isBiquadratic(diff, variable) || diff.degree <= 8
         }
         if (runCatching { toRationalForm(parsed.left) }.isSuccess && runCatching { toRationalForm(parsed.right) }.isSuccess) {
             val leftR = toRationalForm(parsed.left)
@@ -259,9 +260,12 @@ object EquationSolver {
                 return pickMultivariableTarget(combinedNum, variables, variable) != null
             }
             if (variable == null) return false
-            return combinedNum.degree <= 2 || isBiquadratic(combinedNum, variable)
+            return combinedNum.degree <= 3 || isBiquadratic(combinedNum, variable) || combinedNum.degree <= 8
         }
-        return if (variable != null && variables.size <= 1) canAnalyzeTranscendental(parsed.left, parsed.right, variable) else false
+        return if (variable != null && variables.size == 1) {
+            canAnalyzeTranscendental(parsed.left, parsed.right, variable) ||
+                canEvaluateNumericallyForVariable(parsed.left, parsed.right, variable)
+        } else false
     }
 
     fun solvePolynomials(
@@ -295,10 +299,19 @@ object EquationSolver {
             )
         )
         if (variable == null) throw IllegalStateException("Переменная не определена")
+        if (polynomial.degree == 3) {
+            return solveCubic(source, polynomial, variable)
+        }
         if (polynomial.degree == 4 && isBiquadratic(polynomial, variable)) {
             return solveBiquadratic(source, polynomial, variable)
         }
-        if (polynomial.degree > 2) throw UnsupportedOperation("Поддерживаются линейные, квадратные и биквадратные уравнения")
+        if (polynomial.degree > 2) {
+            val parsedEq = runCatching { EquationParser.parse(source) }.getOrNull()
+            if (parsedEq != null) {
+                solveNumericalEquation(source, parsedEq.left, parsedEq.right, variable, AngleMode.RAD)?.let { return it }
+            }
+            throw UnsupportedOperation("Поддерживаются линейные, квадратные, кубические, биквадратные и численные уравнения")
+        }
 
         val factored = Factorizer.factorPolynomialResult(polynomial).takeIf { it.factoredSuccessfully }?.factored
         val normalFormula = "${formatPrettyPolynomial(polynomial)} = 0"
@@ -401,6 +414,396 @@ object EquationSolver {
         if (polynomial.degree != 4) return false
         return polynomial.coefficient(variable, 3) == Rational.ZERO &&
             polynomial.coefficient(variable, 1) == Rational.ZERO
+    }
+
+    /** Analytical cubic solver: Rational Root deflation + Cardano / Viète depressed cubic. */
+    private fun solveCubic(source: String, polynomial: Polynomial, variable: String): EquationSolveResult {
+        val a = polynomial.coefficient(variable, 3)
+        val b = polynomial.coefficient(variable, 2)
+        val c = polynomial.coefficient(variable, 1)
+        val d = polynomial.coefficient(variable, 0)
+        val normalFormula = "${formatPrettyPolynomial(polynomial)} = 0"
+        val steps = mutableListOf(SolutionStep("Нормальная форма", normalFormula))
+
+        // 1. Try exact rational root via Rational Root Theorem (for clean integer-scaled coefficients)
+        val rationalRoot = findRationalCubicRoot(a, b, c, d)
+        if (rationalRoot != null) {
+            // Synthetic division by (x - r): a x^2 + (b + a*r) x + (c + b*r + a*r^2)
+            val qA = a
+            val qB = b + a * rationalRoot
+            val qC = c + qB * rationalRoot
+            val shift = if (rationalRoot.numerator.signum() < 0) "($variable + ${fmtRat(rationalRoot.abs())})" else "($variable − ${fmtRat(rationalRoot)})"
+            val xPoly = Polynomial.variable(variable)
+            val quadPoly = Polynomial.constant(qA) * xPoly * xPoly + Polynomial.constant(qB) * xPoly + Polynomial.constant(qC)
+            steps += SolutionStep("Рациональный корень", "$variable₁ = ${fmtRat(rationalRoot)}, разложение: $shift·(${formatPrettyPolynomial(quadPoly)}) = 0")
+            val disc = qB * qB - Rational.of(4) * qA * qC
+            val denom = Rational.of(2) * qA
+            val collected = mutableListOf<EquationRoot>(EquationRoot.Exact(rationalRoot))
+            if (disc.numerator.signum() >= 0) {
+                val exactSqrt = Factorizer.exactSquareRoot(disc)
+                if (exactSqrt != null) {
+                    val r2 = (-qB - exactSqrt) / denom
+                    val r3 = (-qB + exactSqrt) / denom
+                    collected += EquationRoot.Exact(r2)
+                    collected += EquationRoot.Exact(r3)
+                } else {
+                    val radRaw = RadicalMath.simplifySquareRootOfRational(disc, allowImaginary = false)
+                    val radCoeff = (radRaw.coefficient / denom).abs()
+                    val normRad = radRaw.copy(coefficient = radCoeff)
+                    val ratPart = -qB / denom
+                    val pD = ratPart.toDoubleChecked()
+                    val delta = normRad.toDoubleApprox()
+                    collected += EquationRoot.Approximate(pD - delta, RadicalMath.formatShiftedRadical(ratPart, -radCoeff, normRad.radicand, false))
+                    collected += EquationRoot.Approximate(pD + delta, RadicalMath.formatShiftedRadical(ratPart, radCoeff, normRad.radicand, false))
+                }
+                val merged = mergeCubicRoots(collected)
+                val summary = EquationSolveResult.formatRootList(variable, merged)
+                steps += SolutionStep("Корни кубического уравнения", summary)
+                return EquationSolveResult(
+                    original = source,
+                    variable = variable,
+                    normalizedPolynomial = polynomial,
+                    solutions = EquationSolutionSet.Roots(variable, merged, disc),
+                    steps = steps
+                )
+            } else {
+                val ratPart = -qB / denom
+                val sqrtNeg = RadicalMath.simplifySquareRootOfRational(disc, allowImaginary = true)
+                val normRad = sqrtNeg.copy(coefficient = (sqrtNeg.coefficient / denom).abs())
+                val complexPair = RadicalMath.formatConjugateQuadratic(ratPart, normRad)
+                steps += SolutionStep("Квадратный множитель (D < 0)", "Комплексные корни: $variable = $complexPair")
+                steps += SolutionStep("Вещественный корень", "$variable = ${fmtRat(rationalRoot)}")
+                return EquationSolveResult(
+                    original = source,
+                    variable = variable,
+                    normalizedPolynomial = polynomial,
+                    solutions = EquationSolutionSet.Roots(
+                        variable = variable,
+                        roots = listOf(EquationRoot.Exact(rationalRoot)),
+                        discriminant = disc,
+                        formattedSummary = "$variable₁ = ${fmtRat(rationalRoot)} (комплексные: $complexPair)"
+                    ),
+                    steps = steps
+                )
+            }
+        }
+
+        // 2. General Cardano / Viète formula via depressed cubic t^3 + p*t + q = 0
+        val aD = a.toDoubleChecked()
+        val bD = b.toDoubleChecked()
+        val cD = c.toDoubleChecked()
+        val dD = d.toDoubleChecked()
+        val shiftD = bD / (3.0 * aD)
+        val p = (3.0 * aD * cD - bD * bD) / (3.0 * aD * aD)
+        val q = (2.0 * bD * bD * bD - 9.0 * aD * bD * cD + 27.0 * aD * aD * dD) / (27.0 * aD * aD * aD)
+        val delta = (q * 0.5) * (q * 0.5) + (p / 3.0) * (p / 3.0) * (p / 3.0)
+        steps += SolutionStep(
+            "Приведённая форма Кардано",
+            "t³ + (${NumericExpressionEngine.formatApproximation(p, 6)})t + (${NumericExpressionEngine.formatApproximation(q, 6)}) = 0,  Δ = ${NumericExpressionEngine.formatApproximation(delta, 6)}"
+        )
+
+        fun refineCubic(x0: Double): Double {
+            var x = x0
+            repeat(6) {
+                val fx = ((aD * x + bD) * x + cD) * x + dD
+                val dfx = (3.0 * aD * x + 2.0 * bD) * x + cD
+                if (abs(dfx) < 1e-14) return x
+                val next = x - fx / dfx
+                if (!next.isFinite()) return x
+                x = next
+            }
+            return if (abs(x) < 1e-11) 0.0 else x
+        }
+
+        val realRootsDouble = when {
+            delta > 1e-12 -> {
+                val s = sqrt(delta)
+                val u = kotlin.math.cbrt(-q * 0.5 + s)
+                val v = kotlin.math.cbrt(-q * 0.5 - s)
+                listOf(refineCubic(u + v - shiftD))
+            }
+            delta < -1e-12 -> {
+                val r = 2.0 * sqrt(-p / 3.0)
+                val cosArg = ((-q * 0.5) / sqrt(-(p / 3.0) * (p / 3.0) * (p / 3.0))).coerceIn(-1.0, 1.0)
+                val phi = kotlin.math.acos(cosArg)
+                listOf(
+                    refineCubic(r * kotlin.math.cos(phi / 3.0) - shiftD),
+                    refineCubic(r * kotlin.math.cos((phi + 2.0 * kotlin.math.PI) / 3.0) - shiftD),
+                    refineCubic(r * kotlin.math.cos((phi + 4.0 * kotlin.math.PI) / 3.0) - shiftD)
+                ).sorted()
+            }
+            else -> {
+                val u = kotlin.math.cbrt(-q * 0.5)
+                listOf(refineCubic(2.0 * u - shiftD), refineCubic(-u - shiftD)).sorted()
+            }
+        }
+
+        val deduped = mutableListOf<Double>()
+        for (rv in realRootsDouble) {
+            if (deduped.none { abs(it - rv) < 1e-6 }) deduped += rv
+        }
+        val roots = deduped.map { rv ->
+            val approxTxt = NumericExpressionEngine.formatApproximation(rv, 6).replace('-', '−')
+            EquationRoot.Approximate(rv, approxTxt)
+        }
+        val summary = if (roots.size == 1) {
+            "$variable ≈ ${NumericExpressionEngine.formatApproximation(deduped.single(), 6).replace('-', '−')}"
+        } else {
+            deduped.mapIndexed { idx, rv ->
+                val sub = when (idx + 1) { 1 -> "₁"; 2 -> "₂"; 3 -> "₃"; else -> "${idx + 1}" }
+                "$variable$sub ≈ ${NumericExpressionEngine.formatApproximation(rv, 6).replace('-', '−')}"
+            }.joinToString(", ")
+        }
+        steps += SolutionStep("Вещественные корни", summary)
+        return EquationSolveResult(
+            original = source,
+            variable = variable,
+            normalizedPolynomial = polynomial,
+            solutions = EquationSolutionSet.Roots(variable, roots, formattedSummary = summary),
+            steps = steps
+        )
+    }
+
+    private fun findRationalCubicRoot(a: Rational, b: Rational, c: Rational, d: Rational): Rational? {
+        if (d == Rational.ZERO) return Rational.ZERO
+        // Clear denominators
+        val commonDen = lcmBig(lcmBig(a.denominator, b.denominator), lcmBig(c.denominator, d.denominator))
+        if (commonDen.bitLength() > 30) return null
+        val aI = (a.numerator * (commonDen / a.denominator)).abs()
+        val dI = (d.numerator * (commonDen / d.denominator)).abs()
+        if (aI.bitLength() > 18 || dI.bitLength() > 18) return null
+        val aLong = aI.toLong()
+        val dLong = dI.toLong()
+        val pDivs = smallDivisors(dLong)
+        val qDivs = smallDivisors(aLong)
+        val tested = HashSet<Rational>()
+        for (p in pDivs) {
+            for (q in qDivs) {
+                for (sign in intArrayOf(1, -1)) {
+                    val cand = Rational.of(BigInteger.valueOf(sign * p), BigInteger.valueOf(q))
+                    if (!tested.add(cand)) continue
+                    val value = ((a * cand + b) * cand + c) * cand + d
+                    if (value == Rational.ZERO) return cand
+                }
+            }
+        }
+        return null
+    }
+
+    private fun smallDivisors(n: Long): List<Long> {
+        val out = mutableListOf<Long>()
+        val limit = kotlin.math.sqrt(n.toDouble()).toLong().coerceAtMost(100_000L)
+        var i = 1L
+        while (i <= limit && out.size < 48) {
+            if (n % i == 0L) {
+                out += i
+                if (i != n / i) out += n / i
+            }
+            i++
+        }
+        return out
+    }
+
+    private fun lcmBig(a: BigInteger, b: BigInteger): BigInteger {
+        if (a == BigInteger.ZERO || b == BigInteger.ZERO) return BigInteger.ONE
+        return a.divide(a.gcd(b)).multiply(b).abs()
+    }
+
+    private fun mergeCubicRoots(roots: List<EquationRoot>): List<EquationRoot> {
+        val sorted = roots.sortedBy {
+            when (it) {
+                is EquationRoot.Exact -> it.value.toDoubleChecked()
+                is EquationRoot.Approximate -> it.value
+            }
+        }
+        val merged = mutableListOf<EquationRoot>()
+        for (r in sorted) {
+            val prev = merged.lastOrNull()
+            if (prev is EquationRoot.Exact && r is EquationRoot.Exact && prev.value == r.value) {
+                merged[merged.lastIndex] = prev.copy(multiplicity = prev.multiplicity + r.multiplicity)
+            } else {
+                merged += r
+            }
+        }
+        return merged
+    }
+
+    private fun canEvaluateNumericallyForVariable(left: ExpressionNode, right: ExpressionNode, variable: String): Boolean {
+        val probes = doubleArrayOf(0.0, 0.5, 1.0, -1.0, 2.0, -2.0, 0.25, 3.0)
+        return probes.any { x ->
+            val l = GraphEngine.evalImplicitFast(left, x, Double.NaN, AngleMode.RAD, variable to x)
+            val r = GraphEngine.evalImplicitFast(right, x, Double.NaN, AngleMode.RAD, variable to x)
+            l.isFinite() && r.isFinite()
+        }
+    }
+
+    /**
+     * Hybrid numerical solver for arbitrary single-variable equations f(x) = g(x):
+     * Multi-start scanning across [-10000; 10000] + Brent's method on sign changes + Newton refinement.
+     */
+    private fun solveNumericalEquation(
+        source: String,
+        left: ExpressionNode,
+        right: ExpressionNode,
+        variable: String,
+        angleMode: AngleMode
+    ): EquationSolveResult? {
+        val budget = CalculationBudgetScope.currentOrNull()
+        fun f(x: Double): Double {
+            val l = GraphEngine.evalImplicitFast(left, x, Double.NaN, angleMode, variable to x)
+            val r = GraphEngine.evalImplicitFast(right, x, Double.NaN, angleMode, variable to x)
+            return if (l.isFinite() && r.isFinite()) l - r else Double.NaN
+        }
+
+        // Build multi-scale scan grid: dense near 0, wider further out
+        val grid = ArrayList<Double>(560)
+        for (i in -200..200) grid += i * 0.1            // [-20, 20] step 0.1
+        for (i in -200..-21) grid += i * 1.0           // [-200, -21]
+        for (i in 21..200) grid += i * 1.0             // [21, 200]
+        val outer = doubleArrayOf(300.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0)
+        for (v in outer) { grid += -v; grid += v }
+        grid.sort()
+
+        val found = mutableListOf<Double>()
+        fun addIfValid(candidate: Double) {
+            if (!candidate.isFinite()) return
+            val refined = newtonRefine(::f, candidate)
+            val res = f(refined)
+            if (!res.isFinite() || abs(res) > 1e-6) return
+            val clean = if (abs(refined) < 1e-10) 0.0 else refined
+            if (found.none { abs(it - clean) < 1e-4 }) {
+                found += clean
+            }
+        }
+
+        var prevX = grid[0]
+        var prevF = f(prevX)
+        if (prevF.isFinite() && abs(prevF) < 1e-9) addIfValid(prevX)
+
+        for (i in 1 until grid.size) {
+            budget?.check()
+            val curX = grid[i]
+            val curF = f(curX)
+            if (curF.isFinite()) {
+                if (abs(curF) < 1e-9) {
+                    addIfValid(curX)
+                } else if (prevF.isFinite() && prevF * curF < 0.0) {
+                    // Reject vertical asymptote jumps where |f| explodes on both sides
+                    val brent = brentRoot(::f, prevX, curX, prevF, curF)
+                    if (brent != null) addIfValid(brent)
+                } else if (prevF.isFinite() && i + 1 < grid.size) {
+                    val nextF = f(grid[i + 1])
+                    if (nextF.isFinite() && abs(curF) < 0.05 &&
+                        abs(curF) <= abs(prevF) && abs(curF) <= abs(nextF)
+                    ) {
+                        // Touching root candidate (even multiplicity, e.g. (x-1)^2 = 0)
+                        addIfValid(curX)
+                    }
+                }
+            }
+            prevX = curX
+            prevF = curF
+            if (found.size >= 8) break
+        }
+
+        if (found.isEmpty()) return null
+        found.sort()
+        val roots = found.map { r ->
+            val fmt = NumericExpressionEngine.formatApproximation(r, 7).replace('-', '−')
+            EquationRoot.Approximate(r, fmt)
+        }
+        val summary = if (roots.size == 1) {
+            "$variable ≈ ${NumericExpressionEngine.formatApproximation(found.single(), 7).replace('-', '−')}"
+        } else {
+            found.mapIndexed { idx, r ->
+                val sub = when (idx + 1) { 1 -> "₁"; 2 -> "₂"; 3 -> "₃"; 4 -> "₄"; else -> "${idx + 1}" }
+                "$variable$sub ≈ ${NumericExpressionEngine.formatApproximation(r, 7).replace('-', '−')}"
+            }.joinToString(", ")
+        }
+        val maxResidual = found.maxOf { abs(f(it)) }
+        val resText = NumericExpressionEngine.formatApproximation(maxResidual, 3)
+        val steps = listOf(
+            SolutionStep("Уравнение", source),
+            SolutionStep("Численный метод (Брент + Ньютон)", "Сканирование области и уточнение корней f($variable) = 0"),
+            SolutionStep("Найденные корни", summary, "Макс. невязка |f($variable)| ≈ $resText")
+        )
+        return EquationSolveResult(
+            original = source,
+            variable = variable,
+            normalizedPolynomial = null,
+            solutions = EquationSolutionSet.Roots(variable, roots, formattedSummary = summary),
+            steps = steps
+        )
+    }
+
+    private fun brentRoot(f: (Double) -> Double, a0: Double, b0: Double, fa0: Double, fb0: Double): Double? {
+        var a = a0
+        var b = b0
+        var fa = fa0
+        var fb = fb0
+        if (fa * fb > 0.0) return null
+        var c = a
+        var fc = fa
+        var d = b - a
+        var e = d
+        val tol = 1e-12
+        repeat(60) {
+            if (fb * fc > 0.0) {
+                c = a; fc = fa; d = b - a; e = d
+            }
+            if (abs(fc) < abs(fb)) {
+                a = b; b = c; c = a
+                fa = fb; fb = fc; fc = fa
+            }
+            val xm = 0.5 * (c - b)
+            val mTol = 2.0 * 1e-15 * abs(b) + 0.5 * tol
+            if (abs(xm) <= mTol || fb == 0.0) return b
+            if (abs(e) >= mTol && abs(fa) > abs(fb)) {
+                val s = fb / fa
+                var p: Double
+                var q: Double
+                if (a == c) {
+                    p = 2.0 * xm * s
+                    q = 1.0 - s
+                } else {
+                    val qRatio = fa / fc
+                    val rRatio = fb / fc
+                    p = s * (2.0 * xm * qRatio * (qRatio - rRatio) - (b - a) * (rRatio - 1.0))
+                    q = (qRatio - 1.0) * (rRatio - 1.0) * (s - 1.0)
+                }
+                if (p > 0.0) q = -q else p = -p
+                if (2.0 * p < kotlin.math.min(3.0 * xm * q - abs(mTol * q), abs(e * q))) {
+                    e = d; d = p / q
+                } else {
+                    d = xm; e = d
+                }
+            } else {
+                d = xm; e = d
+            }
+            a = b; fa = fb
+            b += if (abs(d) > mTol) d else if (xm > 0.0) mTol else -mTol
+            fb = f(b)
+            if (!fb.isFinite()) return null
+        }
+        return b
+    }
+
+    private fun newtonRefine(f: (Double) -> Double, x0: Double): Double {
+        var x = x0
+        repeat(8) {
+            val fx = f(x)
+            if (!fx.isFinite() || abs(fx) < 1e-13) return x
+            val h = (abs(x) * 1e-6).coerceAtLeast(1e-7)
+            val fp = f(x + h)
+            val fm = f(x - h)
+            if (!fp.isFinite() || !fm.isFinite()) return x
+            val dfx = (fp - fm) / (2.0 * h)
+            if (abs(dfx) < 1e-14) return x
+            val step = fx / dfx
+            if (!step.isFinite() || abs(step) > 2.0) return x
+            x -= step
+        }
+        return x
     }
 
     private fun orderedVariables(variables: Set<String>): List<String> =

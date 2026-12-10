@@ -215,9 +215,22 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 SegmentedPillRow(
-                    options = listOf("DEG" to "Градусы (DEG)", "RAD" to "Радианы (RAD)"),
+                    options = listOf("DEG" to "DEG", "RAD" to "RAD", "GRAD" to "GRAD"),
                     selectedValue = settings.angleMode,
                     onSelect = { value -> scope.launch { settingsRepository.setAngleMode(value) } }
+                )
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Формат чисел",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                SegmentedPillRow(
+                    options = listOf("NORM" to "NORM", "FIX" to "FIX", "SCI" to "SCI", "ENG" to "ENG"),
+                    selectedValue = settings.numberFormatMode,
+                    onSelect = { value -> scope.launch { settingsRepository.setNumberFormatMode(value) } }
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -245,6 +258,37 @@ fun SettingsScreen(
                     selectedValue = settings.decimalSeparator,
                     onSelect = { value -> scope.launch { settingsRepository.setDecimalSeparator(value) } }
                 )
+
+                Spacer(Modifier.height(10.dp))
+                SettingsSwitchRow(
+                    title = "Разделители разрядов",
+                    subtitle = "Группировка длинных чисел (123 456)",
+                    checked = settings.groupingEnabled,
+                    enabled = true,
+                    onCheckedChange = { enabled ->
+                        scope.launch { settingsRepository.setGroupingEnabled(enabled) }
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingsSwitchRow(
+                    title = "Повтор операции по «=»",
+                    subtitle = "2 + 3 = 5, повторное «=» → 8 → 11",
+                    checked = settings.repeatEqualsEnabled,
+                    enabled = true,
+                    onCheckedChange = { enabled ->
+                        scope.launch { settingsRepository.setRepeatEqualsEnabled(enabled) }
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingsSwitchRow(
+                    title = "Приоритет неявного умножения",
+                    subtitle = if (settings.implicitMultHigherPrecedence) "6 ÷ 2(1+2) = 1 (как в учебниках)" else "6 ÷ 2(1+2) = 9 (слева направо)",
+                    checked = settings.implicitMultHigherPrecedence,
+                    enabled = true,
+                    onCheckedChange = { enabled ->
+                        scope.launch { settingsRepository.setImplicitMultHigherPrecedence(enabled) }
+                    }
+                )
             }
 
             // Section 3: Keyboard & Ergonomics
@@ -256,6 +300,16 @@ fun SettingsScreen(
                     enabled = true,
                     onCheckedChange = { enabled ->
                         scope.launch { settingsRepository.setHapticsEnabled(enabled) }
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingsSwitchRow(
+                    title = "Звук нажатия клавиш",
+                    subtitle = "Тихий системный клик при вводе",
+                    checked = settings.soundEnabled,
+                    enabled = true,
+                    onCheckedChange = { enabled ->
+                        scope.launch { settingsRepository.setSoundEnabled(enabled) }
                     }
                 )
                 Spacer(Modifier.height(8.dp))

@@ -22,7 +22,9 @@ data class LiveSheetLineResult(
     val assignedVariable: String?,
     val displayResult: String,
     val numericValue: Double?,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val inlineGraphExpression: String? = null,
+    val inlineGraphParams: Map<String, Double> = emptyMap()
 )
 
 object LiveSheetEngine {
@@ -34,7 +36,7 @@ object LiveSheetEngine {
         ),
         LiveSheetPreset(
             title = "Закон Ома",
-            lines = listOf("U = 220", "R = 44", "I1 = U / R", "P = U * I1")
+            lines = listOf("U = 220", "R = 44", "I = U / R", "P = U * I")
         ),
         LiveSheetPreset(
             title = "Смета + НДС",
@@ -51,6 +53,8 @@ object LiveSheetEngine {
     )
 
     private val RAW_ASSIGNMENT_REGEX = Regex("""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)(.*)$""")
+    private val FUNCTION_OF_X_REGEX = Regex("""^\s*([A-Za-z][A-Za-z0-9_]*)\s*\(\s*x\s*\)\s*=(?!=)(.*)$""", RegexOption.IGNORE_CASE)
+    private val FREE_X_TOKEN_REGEX = Regex("""(?<![A-Za-z0-9_])x(?![A-Za-z0-9_])""", RegexOption.IGNORE_CASE)
 
     /**
      * Inline SI/currency unit factors for Soulver-style sheet lines like
@@ -125,9 +129,45 @@ object LiveSheetEngine {
                 continue
             }
 
-            val assignment = UserVariableManager.parseAssignmentCandidate(raw)
+            // Detect inline function-of-x definitions like `f(x) = a*sin(x)` or `y = a*x^2 + b`
+            val fnOfX = FUNCTION_OF_X_REGEX.matchEntire(raw)
+            if (fnOfX != null) {
+                val fnName = fnOfX.groupValues[1]
+                val rhsRaw = fnOfX.groupValues[2].trim()
+                val inlinePlot = tryBuildInlineGraph(rhsRaw, env, dimEnv)
+                if (inlinePlot != null) {
+                    results += LiveSheetLineResult(
+                        id = line.id,
+                        text = line.text,
+                        assignedVariable = null,
+                        displayResult = "$fnName(x)",
+                        numericValue = null,
+                        inlineGraphExpression = inlinePlot.first,
+                        inlineGraphParams = inlinePlot.second
+                    )
+                    continue
+                }
+            }
+
+            val assignment = UserVariableManager.parseAssignmentCandidate(raw, allowUppercaseI = true)
             if (assignment != null) {
                 val (varName, rhs) = assignment
+                // If RHS contains free `x` (and `x` is NOT defined upstream and LHS is not `x`), render inline graph!
+                if (!varName.equals("x", ignoreCase = true) && !env.keys.any { it.equals("x", ignoreCase = true) }) {
+                    val inlinePlot = tryBuildInlineGraph(rhs, env, dimEnv)
+                    if (inlinePlot != null) {
+                        results += LiveSheetLineResult(
+                            id = line.id,
+                            text = line.text,
+                            assignedVariable = null,
+                            displayResult = "$varName(x)",
+                            numericValue = null,
+                            inlineGraphExpression = inlinePlot.first,
+                            inlineGraphParams = inlinePlot.second
+                        )
+                        continue
+                    }
+                }
                 when (val dimEval = DimensionalEngine.evaluate(rhs, dimEnv)) {
                     is DimensionalEvalResult.Success -> {
                         val qty = dimEval.quantity
@@ -165,7 +205,8 @@ object LiveSheetEngine {
                     existingVariables = env,
                     angleMode = angleMode,
                     precision = precision,
-                    lastAnswer = lastNumeric
+                    lastAnswer = lastNumeric,
+                    allowUppercaseI = true
                 )
                 when (eval) {
                     is UserVariableEvaluation.Valid -> {
@@ -207,8 +248,8 @@ object LiveSheetEngine {
                     val rhs = rawAssign.groupValues[2].trim()
                     val reason = when {
                         rhs.isEmpty() -> "Введите выражение после «=»"
-                        badName.equals("i", ignoreCase = true) ->
-                            "«$badName» — мнимая единица; выберите другое имя (напр. I1)"
+                        badName == "i" ->
+                            "«i» — мнимая единица; для переменной используйте заглавную «I»"
                         FunctionRegistry.isFunction(badName.lowercase()) ->
                             "«$badName» — встроенная функция; выберите другое имя"
                         else ->
@@ -223,6 +264,22 @@ object LiveSheetEngine {
                         isError = true
                     )
                     continue
+                }
+                // Bare free-x expression (e.g. `a * sin(x) + b`) when `x` is not a scalar variable above
+                if (!env.keys.any { it.equals("x", ignoreCase = true) }) {
+                    val inlinePlot = tryBuildInlineGraph(raw, env, dimEnv)
+                    if (inlinePlot != null) {
+                        results += LiveSheetLineResult(
+                            id = line.id,
+                            text = line.text,
+                            assignedVariable = null,
+                            displayResult = "f(x)",
+                            numericValue = null,
+                            inlineGraphExpression = inlinePlot.first,
+                            inlineGraphParams = inlinePlot.second
+                        )
+                        continue
+                    }
                 }
                 when (val dimEval = DimensionalEngine.evaluate(raw, dimEnv)) {
                     is DimensionalEvalResult.Success -> {
@@ -289,6 +346,27 @@ object LiveSheetEngine {
             if (row.displayResult.isBlank() || row.isError) row.text
             else "${row.text}  →  ${row.displayResult}"
         }
+
+    private fun tryBuildInlineGraph(
+        rawExpr: String,
+        env: Map<String, UserVariable>,
+        dimEnv: Map<String, DimensionalQuantity>
+    ): Pair<String, Map<String, Double>>? {
+        val trimmed = rawExpr.trim()
+        if (trimmed.isEmpty() || !FREE_X_TOKEN_REGEX.containsMatchIn(trimmed)) return null
+        val normalized = SmartPasteNormalizer.normalize(normalizeInlineUnits(trimmed, env.keys))
+        val spec = runCatching { GraphEngine.compile(normalized) }.getOrNull() ?: return null
+        if (spec !is CompiledGraphSpec.SingleFunction) return null
+        val params = LinkedHashMap<String, Double>()
+        for ((k, v) in env) {
+            if (k.equals("x", ignoreCase = true)) continue
+            val d = dimEnv[k]?.siValue ?: parseExactDouble(v.displayValue)
+            if (d != null && d.isFinite()) {
+                params[k.lowercase()] = d
+            }
+        }
+        return normalized to params
+    }
 
     private fun parseExactDouble(text: String): Double? {
         val clean = text.trim().replace('−', '-').replace(',', '.')

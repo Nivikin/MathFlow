@@ -1,8 +1,7 @@
 package com.mathflow.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +37,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -45,7 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.data.LiveSheetEntity
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.CompiledGraphSpec
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.LiveSheetEngine
 import com.mathflow.app.engine.LiveSheetLineInput
@@ -59,6 +69,8 @@ import com.mathflow.app.ui.components.LiquidScrollableTabRibbon
 import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.components.rememberCopyController
 import com.mathflow.app.ui.export.MathCardExporter
+import com.mathflow.app.ui.export.MathPdfExporter
+import com.mathflow.app.ui.export.PdfSection
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +85,14 @@ fun LiveSheetScreen(
     precision: Int,
     decimalSeparator: Char,
     userVariables: Map<String, UserVariable>,
+    sheets: List<LiveSheetEntity> = emptyList(),
+    userTemplates: List<LiveSheetEntity> = emptyList(),
     initialSavedLines: List<String>? = null,
+    onCreateSheet: (title: String, lines: List<String>) -> Unit = { _, _ -> },
+    onUpdateSheetLines: (sheetId: Long, lines: List<String>) -> Unit = { _, _ -> },
+    onRenameSheet: (sheetId: Long, newTitle: String) -> Unit = { _, _ -> },
+    onDeleteSheet: (sheetId: Long) -> Unit = {},
+    onSaveAsTemplate: (title: String, lines: List<String>) -> Unit = { _, _ -> },
     onSaveLines: (List<String>) -> Unit = {},
     onOpenGraph: (String) -> Unit = {},
     onInsertResult: (String) -> Unit = {},
@@ -83,34 +102,73 @@ fun LiveSheetScreen(
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val copyController = rememberCopyController("MathFlow Лист")
-    val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+    val angle = AngleMode.fromCode(angleMode)
 
     var nextId by remember { mutableLongStateOf(100L) }
-    var initializedFromSaved by remember { mutableStateOf(false) }
+    var activeSheetId by remember { mutableLongStateOf(sheets.firstOrNull()?.id ?: -1L) }
+    var loadedSheetId by remember { mutableLongStateOf(-1L) }
+    var initializedFromLegacy by remember { mutableStateOf(false) }
+
     var lines by remember {
         mutableStateOf(
-            (initialSavedLines?.takeIf { it.isNotEmpty() } ?: LiveSheetEngine.BUILT_IN_PRESETS.first().lines)
+            (sheets.firstOrNull()?.decodeLines()
+                ?: initialSavedLines?.takeIf { it.isNotEmpty() }
+                ?: LiveSheetEngine.BUILT_IN_PRESETS.first().lines)
                 .mapIndexed { idx, txt -> LiveSheetLineInput(idx + 1L, txt) }
         )
     }
-    var activePreset by remember {
-        val seed = initialSavedLines?.takeIf { it.isNotEmpty() } ?: LiveSheetEngine.BUILT_IN_PRESETS.first().lines
-        mutableStateOf(LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { it.lines == seed })
-    }
     var focusedLineId by remember { mutableLongStateOf(lines.lastOrNull()?.id ?: 1L) }
+    var renameDialogOpen by remember { mutableStateOf(false) }
+    var templateDialogOpen by remember { mutableStateOf(false) }
+    var dialogTitleInput by remember { mutableStateOf("") }
 
-    LaunchedEffect(initialSavedLines) {
-        if (!initializedFromSaved && !initialSavedLines.isNullOrEmpty()) {
-            initializedFromSaved = true
-            lines = initialSavedLines.mapIndexed { idx, txt -> LiveSheetLineInput(idx + 1L, txt) }
-            activePreset = LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { it.lines == initialSavedLines }
+    // Synchronize active sheet selection from Room list
+    LaunchedEffect(sheets) {
+        if (sheets.isEmpty()) return@LaunchedEffect
+        val existing = sheets.firstOrNull { it.id == activeSheetId }
+        val target = existing ?: sheets.first()
+        activeSheetId = target.id
+        if (loadedSheetId != target.id) {
+            loadedSheetId = target.id
+            val decoded = target.decodeLines().ifEmpty { listOf("") }
+            lines = decoded.map { txt -> LiveSheetLineInput(nextId++, txt) }
             focusedLineId = lines.lastOrNull()?.id ?: 1L
         }
     }
 
-    LaunchedEffect(lines) {
+    LaunchedEffect(initialSavedLines, sheets.isEmpty()) {
+        if (sheets.isEmpty() && !initializedFromLegacy && !initialSavedLines.isNullOrEmpty()) {
+            initializedFromLegacy = true
+            lines = initialSavedLines.map { txt -> LiveSheetLineInput(nextId++, txt) }
+            focusedLineId = lines.lastOrNull()?.id ?: 1L
+        }
+    }
+
+    val activeSheet = remember(sheets, activeSheetId) {
+        sheets.firstOrNull { it.id == activeSheetId }
+    }
+    val activeTitle = activeSheet?.title ?: "Живой лист"
+
+    // Debounced persistence into Room (active sheet) or legacy fallback
+    LaunchedEffect(lines, activeSheetId) {
         delay(350L)
-        onSaveLines(lines.map { it.text })
+        val rawList = lines.map { it.text }
+        if (activeSheetId > 0L && sheets.any { it.id == activeSheetId }) {
+            onUpdateSheetLines(activeSheetId, rawList)
+        } else {
+            onSaveLines(rawList)
+        }
+    }
+
+    val allPresets = remember(userTemplates) {
+        val custom = userTemplates.map { tpl ->
+            LiveSheetPreset(title = "★ ${tpl.title}", lines = tpl.decodeLines())
+        }
+        LiveSheetEngine.BUILT_IN_PRESETS + custom
+    }
+    var activePreset by remember(allPresets, lines) {
+        val currentRaw = lines.map { it.text }
+        mutableStateOf(allPresets.firstOrNull { it.lines == currentRaw })
     }
 
     fun copyText(text: String) = copyController.copy(text)
@@ -127,7 +185,7 @@ fun LiveSheetScreen(
     }
 
     val lastValidResult = remember(evaluated) {
-        evaluated.lastOrNull { !it.isError && it.displayResult.isNotBlank() }?.displayResult
+        evaluated.lastOrNull { !it.isError && it.displayResult.isNotBlank() && it.inlineGraphExpression == null }?.displayResult
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
@@ -139,7 +197,7 @@ fun LiveSheetScreen(
                     actions = {
                         if (lastValidResult != null) {
                             LiquidHeaderActionPill(
-                                text = "В калькулятор",
+                                text = "В кальк.",
                                 emphasized = true,
                                 onClick = {
                                     val scalar = evaluated.lastOrNull { !it.isError && it.numericValue != null }
@@ -151,6 +209,27 @@ fun LiveSheetScreen(
                             )
                         }
                         LiquidHeaderActionPill(
+                            text = "PDF",
+                            onClick = {
+                                val sections = evaluated.mapIndexedNotNull { idx, row ->
+                                    if (row.text.isBlank()) null
+                                    else PdfSection(
+                                        heading = "Строка ${idx + 1}",
+                                        body = if (row.displayResult.isBlank() || row.isError) row.text else "${row.text}  =  ${row.displayResult}",
+                                        detail = if (row.isError) "Ошибка: ${row.displayResult}" else null
+                                    )
+                                }
+                                MathPdfExporter.shareVectorPdf(
+                                    context = context,
+                                    fileName = "mathflow_sheet.pdf",
+                                    title = activeTitle,
+                                    subtitle = "Живой лист MathFlow · Углы: $angleMode",
+                                    sections = sections,
+                                    footer = lastValidResult?.let { "Итоговый результат: $it" }
+                                )
+                            }
+                        )
+                        LiquidHeaderActionPill(
                             text = "PNG",
                             onClick = {
                                 val cardLines = evaluated
@@ -158,7 +237,7 @@ fun LiveSheetScreen(
                                     .map { r -> if (r.displayResult.isBlank() || r.isError) r.text else "${r.text}  =  ${r.displayResult}" }
                                 MathCardExporter.shareResultCard(
                                     context = context,
-                                    title = activePreset?.title ?: "Живой лист",
+                                    title = activeTitle,
                                     lines = cardLines,
                                     highlightFooter = lastValidResult?.let { "Итого: $it" }
                                 )
@@ -171,9 +250,83 @@ fun LiveSheetScreen(
                     }
                 )
 
-                // Unified Liquid Glass scrollable preset ribbon (matches 3D-геометрия)
+                // Multi-sheet selector bar (Room-backed sheets + create / rename / save template)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    sheets.forEach { sheet ->
+                        val selected = sheet.id == activeSheetId
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (selected) {
+                                    dialogTitleInput = sheet.title
+                                    renameDialogOpen = true
+                                } else {
+                                    activeSheetId = sheet.id
+                                    loadedSheetId = sheet.id
+                                    val decoded = sheet.decodeLines().ifEmpty { listOf("") }
+                                    lines = decoded.map { txt -> LiveSheetLineInput(nextId++, txt) }
+                                    focusedLineId = lines.lastOrNull()?.id ?: 1L
+                                }
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
+                        ) {
+                            Text(
+                                text = if (selected) "${sheet.title} ✎" else sheet.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val num = sheets.size + 1
+                            onCreateSheet("Лист $num", listOf("a = 10", "f(x) = a * sin(x)"))
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = colorScheme.secondaryContainer,
+                        contentColor = colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = "+ Лист",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            dialogTitleInput = activeTitle
+                            templateDialogOpen = true
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        contentColor = colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = "★ В шаблон",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // Built-in presets + user-saved templates ribbon
                 LiquidScrollableTabRibbon(
-                    options = LiveSheetEngine.BUILT_IN_PRESETS,
+                    options = allPresets,
                     selected = activePreset,
                     label = { it.title },
                     onSelect = { preset: LiveSheetPreset ->
@@ -198,7 +351,7 @@ fun LiveSheetScreen(
                         .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(" = ", " + ", " - ", " * ", " / ", "^", "hypot(", "sqrt(", "%", "; ", "(", ")", "π", "e").forEach { tok ->
+                    listOf(" = ", " + ", " - ", " * ", " / ", "^", "f(x) = ", "sin(x)", "hypot(", "sqrt(", "%", "; ", "(", ")", "π", "e").forEach { tok ->
                         Surface(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -250,24 +403,16 @@ fun LiveSheetScreen(
                                             focusedLineId = row.id
                                             val next = lines.map { if (it.id == row.id) it.copy(text = updated) else it }
                                             lines = next
-                                            activePreset = LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { preset ->
-                                                preset.lines.size == next.size &&
-                                                    preset.lines.zip(next).all { (p, l) -> p == l.text }
-                                            }
                                         },
                                         singleLine = true,
-                                        placeholder = { Text("Например: x = 10 или a + b") },
+                                        placeholder = { Text("Напр.: I = U / R или f(x) = a*sin(x)") },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (lines.size > 1) {
                                         IconButton(
                                             onClick = {
-                                                val next = lines.filterNot { it.id == row.id }
-                                                lines = next
-                                                activePreset = LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { preset ->
-                                                    preset.lines == next.map { it.text }
-                                                }
+                                                lines = lines.filterNot { it.id == row.id }
                                             },
                                             modifier = Modifier.size(44.dp)
                                         ) {
@@ -281,7 +426,6 @@ fun LiveSheetScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    // Live drag-scrub bar for numeric variable lines (`a = 12`)
                                     if (assignMatch != null) {
                                         val varName = assignMatch.groupValues[1]
                                         val baseVal = assignMatch.groupValues[2].replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -337,22 +481,15 @@ fun LiveSheetScreen(
                                         Box(modifier = Modifier.size(1.dp))
                                     }
 
-                                    val graphCandidate = remember(row.text) {
-                                        val clean = row.text.trim()
-                                        if ('x' !in clean.lowercase()) null
-                                        else if (runCatching { GraphEngine.compile(clean) != null }.getOrDefault(false)) clean
-                                        else null
-                                    }
-
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (graphCandidate != null) {
+                                        if (row.inlineGraphExpression != null) {
                                             LiquidHeaderActionPill(
-                                                text = "График →",
+                                                text = "Открыть 2D →",
                                                 height = 30.dp,
-                                                onClick = { onOpenGraph(graphCandidate) }
+                                                onClick = { onOpenGraph(row.inlineGraphExpression) }
                                             )
                                         }
                                         if (row.displayResult.isNotBlank()) {
@@ -363,7 +500,7 @@ fun LiveSheetScreen(
                                                 contentColor = if (row.isError) colorScheme.onErrorContainer else colorScheme.primary
                                             ) {
                                                 Text(
-                                                    text = if (row.isError) row.displayResult else "= ${row.displayResult}",
+                                                    text = if (row.isError || row.inlineGraphExpression != null) row.displayResult else "= ${row.displayResult}",
                                                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 2,
@@ -373,6 +510,16 @@ fun LiveSheetScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                // Live inline interactive mini-graph card for expressions with free `x`!
+                                if (row.inlineGraphExpression != null) {
+                                    InlineLiveSheetMiniGraph(
+                                        expression = row.inlineGraphExpression,
+                                        params = row.inlineGraphParams,
+                                        angleMode = angle,
+                                        decimalSeparator = decimalSeparator
+                                    )
                                 }
                             }
                         }
@@ -384,7 +531,6 @@ fun LiveSheetScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val id = nextId++
                                 lines = lines + LiveSheetLineInput(id, "")
-                                activePreset = null
                                 focusedLineId = id
                             },
                             shape = RoundedCornerShape(18.dp),
@@ -403,6 +549,219 @@ fun LiveSheetScreen(
                 controller = copyController,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
             )
+        }
+    }
+
+    if (renameDialogOpen && activeSheet != null) {
+        AlertDialog(
+            onDismissRequest = { renameDialogOpen = false },
+            title = { Text("Настройки листа") },
+            text = {
+                OutlinedTextField(
+                    value = dialogTitleInput,
+                    onValueChange = { dialogTitleInput = it.take(48) },
+                    label = { Text("Название листа") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onRenameSheet(activeSheet.id, dialogTitleInput)
+                    renameDialogOpen = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (sheets.size > 1) {
+                        TextButton(onClick = {
+                            onDeleteSheet(activeSheet.id)
+                            renameDialogOpen = false
+                        }) {
+                            Text("Удалить", color = colorScheme.error)
+                        }
+                    }
+                    OutlinedButton(onClick = { renameDialogOpen = false }) { Text("Отмена") }
+                }
+            }
+        )
+    }
+
+    if (templateDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { templateDialogOpen = false },
+            title = { Text("Сохранить как шаблон") },
+            text = {
+                OutlinedTextField(
+                    value = dialogTitleInput,
+                    onValueChange = { dialogTitleInput = it.take(48) },
+                    label = { Text("Имя шаблона") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSaveAsTemplate(dialogTitleInput, lines.map { it.text })
+                    templateDialogOpen = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { templateDialogOpen = false }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InlineLiveSheetMiniGraph(
+    expression: String,
+    params: Map<String, Double>,
+    angleMode: AngleMode,
+    decimalSeparator: Char
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val spec = remember(expression) { GraphEngine.compile(expression) as? CompiledGraphSpec.SingleFunction }
+        ?: return
+    val xMin = -6.0
+    val xMax = 6.0
+    val samples = remember(spec, params, angleMode) {
+        val count = 120
+        val xs = DoubleArray(count + 1)
+        val ys = DoubleArray(count + 1)
+        var minY = Double.POSITIVE_INFINITY
+        var maxY = Double.NEGATIVE_INFINITY
+        for (i in 0..count) {
+            val x = xMin + (xMax - xMin) * i / count
+            val y = GraphEngine.evalSpecY(spec, x, angleMode, params)
+            xs[i] = x
+            ys[i] = y
+            if (y.isFinite() && abs(y) < 1e5) {
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+        if (!minY.isFinite() || !maxY.isFinite()) {
+            minY = -4.0; maxY = 4.0
+        } else if (abs(maxY - minY) < 1e-4) {
+            minY -= 2.0; maxY += 2.0
+        } else {
+            val pad = (maxY - minY) * 0.14
+            minY -= pad; maxY += pad
+        }
+        Triple(xs, ys, minY to maxY)
+    }
+    var traceX by remember(expression) { mutableStateOf<Double?>(null) }
+    val traceY = remember(traceX, spec, params, angleMode) {
+        traceX?.let { GraphEngine.evalSpecY(spec, it, angleMode, params) }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "x ∈ [−6; 6]",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = colorScheme.onSurfaceVariant
+                )
+                val tx = traceX
+                val ty = traceY
+                if (tx != null && ty != null && ty.isFinite()) {
+                    Text(
+                        text = GraphEngine.formatCoord(tx, ty, decimalSeparator),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colorScheme.primary
+                    )
+                } else if (params.isNotEmpty()) {
+                    val paramHint = params.entries.take(3).joinToString(" · ") { (k, v) ->
+                        "$k=${GraphEngine.formatAxisNumber(v, decimalSeparator)}"
+                    }
+                    Text(
+                        text = paramHint,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            val axisColor = colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            val curveColor = colorScheme.primary
+            val dotColor = colorScheme.tertiary
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(116.dp)
+                    .pointerInput(expression, params, angleMode) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = { traceX = null },
+                            onDragCancel = { traceX = null },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                traceX = xMin + (xMax - xMin) * frac
+                            }
+                        )
+                    }
+            ) {
+                val (xs, ys, yBounds) = samples
+                val (yMin, yMax) = yBounds
+                fun toScreenX(x: Double): Float = ((x - xMin) / (xMax - xMin) * size.width).toFloat()
+                fun toScreenY(y: Double): Float = (size.height - (y - yMin) / (yMax - yMin) * size.height).toFloat()
+
+                if (0.0 in yMin..yMax) {
+                    val y0 = toScreenY(0.0)
+                    drawLine(axisColor, Offset(0f, y0), Offset(size.width, y0), strokeWidth = 1.dp.toPx())
+                }
+                if (0.0 in xMin..xMax) {
+                    val x0 = toScreenX(0.0)
+                    drawLine(axisColor, Offset(x0, 0f), Offset(x0, size.height), strokeWidth = 1.dp.toPx())
+                }
+
+                val path = Path()
+                var penDown = false
+                for (i in xs.indices) {
+                    val y = ys[i]
+                    if (!y.isFinite() || abs(y) > 1e5 || (penDown && i > 0 && GraphEngine.shouldBreakCurve(ys[i - 1], y, yMin, yMax))) {
+                        penDown = false
+                        continue
+                    }
+                    val sx = toScreenX(xs[i])
+                    val sy = toScreenY(y).coerceIn(-size.height, size.height * 2f)
+                    if (!penDown) {
+                        path.moveTo(sx, sy)
+                        penDown = true
+                    } else {
+                        path.lineTo(sx, sy)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = curveColor,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+
+                val tx = traceX
+                val ty = traceY
+                if (tx != null && ty != null && ty.isFinite()) {
+                    val sx = toScreenX(tx)
+                    val sy = toScreenY(ty).coerceIn(0f, size.height)
+                    drawLine(dotColor.copy(alpha = 0.45f), Offset(sx, 0f), Offset(sx, size.height), strokeWidth = 1.dp.toPx())
+                    drawCircle(color = dotColor, radius = 4.5.dp.toPx(), center = Offset(sx, sy))
+                }
+            }
         }
     }
 }

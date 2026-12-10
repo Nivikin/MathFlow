@@ -305,6 +305,11 @@ object NumericStepGenerator {
                     val (title, expl) = when (node.operator) {
                         PostfixOperator.FACTORIAL -> "Вычисление факториала" to "${renderAst(node.operand)}! = ${renderAst(leaf)}"
                         PostfixOperator.PERCENT -> "Перевод процентов в долю" to "${renderAst(node.operand)}% = ${renderAst(node.operand)} / 100 = ${renderAst(leaf)}"
+                        PostfixOperator.DEGREE -> if (angleMode == AngleMode.RAD) {
+                            "Перевод градусов в радианы" to "${renderAst(node.operand)}° = ${renderAst(leaf)}"
+                        } else {
+                            "Угол в градусах" to "${renderAst(node.operand)}° = ${renderAst(leaf)}°"
+                        }
                     }
                     StepReduction(leaf, title, expl)
                 }
@@ -439,7 +444,11 @@ object NumericStepGenerator {
         }
         is PostfixExpression -> {
             val inner = if (node.operand is BinaryExpression) "(${renderAst(node.operand)})" else renderAst(node.operand)
-            inner + if (node.operator == PostfixOperator.FACTORIAL) "!" else "%"
+            inner + when (node.operator) {
+                PostfixOperator.FACTORIAL -> "!"
+                PostfixOperator.PERCENT -> "%"
+                PostfixOperator.DEGREE -> "°"
+            }
         }
         is FunctionCall -> "${node.name}(${node.arguments.joinToString("; ", transform = ::renderAst)})"
         is BinaryExpression -> {

@@ -226,7 +226,7 @@ object GraphEngine {
         params: Map<String, Double> = emptyMap()
     ): Double = evalImplicitFast(node, Double.NaN, Double.NaN, angleMode, variable.lowercase() to value, params)
 
-    private fun paramThetaMax(angleMode: AngleMode): Double = if (angleMode == AngleMode.DEG) 360.0 else 2.0 * PI
+    private fun paramThetaMax(angleMode: AngleMode): Double = angleMode.fullTurn()
 
     private fun findPolarKeyPoints(
         spec: CompiledGraphSpec.PolarCurve,
@@ -248,7 +248,7 @@ object GraphEngine {
         val thetaMax = paramThetaMax(angleMode)
         val r0 = evalWithParameter(spec.rExpression, 0.0, spec.polarVariable, angleMode, params)
         if (r0.isFinite() && abs(r0) > 1e-12) addPoint(r0, 0.0, GraphKeyPointKind.ROOT)
-        val thetaQuarter = if (angleMode == AngleMode.DEG) 90.0 else PI / 2.0
+        val thetaQuarter = angleMode.fullTurn() * 0.25
         val rq = evalWithParameter(spec.rExpression, thetaQuarter, spec.polarVariable, angleMode, params)
         if (rq.isFinite() && abs(rq) > 1e-12) addPoint(0.0, rq, GraphKeyPointKind.Y_INTERCEPT)
         val samples = 720
@@ -415,7 +415,8 @@ object GraphEngine {
             val v = evalImplicitFast(node.operand, x, y, angleMode, param, params)
             when (node.operator) {
                 PostfixOperator.PERCENT -> v / 100.0
-                PostfixOperator.FACTORIAL -> Double.NaN
+                PostfixOperator.DEGREE -> v * angleMode.degreeToCurrentFactor()
+                PostfixOperator.FACTORIAL -> SpecialMathFunctions.gammaSafe(v + 1.0)
             }
         }
         is FunctionCall -> {
@@ -426,8 +427,8 @@ object GraphEngine {
 
     internal fun evalFuncFast(name: String, args: DoubleArray, angleMode: AngleMode): Double {
         val a0 = args[0]
-        fun toRad(v: Double) = if (angleMode == AngleMode.DEG) v * PI / 180.0 else v
-        fun fromRad(v: Double) = if (angleMode == AngleMode.DEG) v * 180.0 / PI else v
+        fun toRad(v: Double) = angleMode.toRadians(v)
+        fun fromRad(v: Double) = angleMode.fromRadians(v)
         return when (name) {
             "sin" -> sin(toRad(a0))
             "cos" -> cos(toRad(a0))
@@ -518,6 +519,22 @@ object GraphEngine {
             "min" -> args.min()
             "max" -> args.max()
             "pow" -> if (args.size == 2) args[0].pow(args[1]) else Double.NaN
+            "gamma" -> SpecialMathFunctions.gammaSafe(a0)
+            "normpdf" -> when (args.size) {
+                1 -> runCatching { SpecialMathFunctions.normPdf(a0) }.getOrElse { Double.NaN }
+                3 -> runCatching { SpecialMathFunctions.normPdf(args[0], args[1], args[2]) }.getOrElse { Double.NaN }
+                else -> Double.NaN
+            }
+            "normcdf" -> when (args.size) {
+                1 -> runCatching { SpecialMathFunctions.normCdf(a0) }.getOrElse { Double.NaN }
+                3 -> runCatching { SpecialMathFunctions.normCdf(args[0], args[1], args[2]) }.getOrElse { Double.NaN }
+                else -> Double.NaN
+            }
+            "invnorm" -> when (args.size) {
+                1 -> runCatching { SpecialMathFunctions.invNorm(a0) }.getOrElse { Double.NaN }
+                3 -> runCatching { SpecialMathFunctions.invNorm(args[0], args[1], args[2]) }.getOrElse { Double.NaN }
+                else -> Double.NaN
+            }
             else -> Double.NaN
         }
     }
@@ -859,6 +876,41 @@ object GraphEngine {
         is CompiledGraphSpec.MultiFunction -> evalFast(spec.functions.first(), x, angleMode, params)
         is CompiledGraphSpec.PolarCurve -> Double.NaN
         is CompiledGraphSpec.ParametricCurve -> Double.NaN
+    }
+
+    data class GraphTableRow(val x: Double, val y: Double, val dy: Double)
+
+    fun buildValueTableRange(
+        spec: CompiledGraphSpec,
+        start: Double,
+        end: Double,
+        step: Double,
+        angleMode: AngleMode = AngleMode.DEG,
+        params: Map<String, Double> = emptyMap(),
+        maxRows: Int = 200
+    ): List<GraphTableRow> {
+        val safeStep = abs(step).coerceAtLeast(1e-4)
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        val out = ArrayList<GraphTableRow>()
+        val h = (safeStep * 1e-4).coerceIn(1e-7, 1e-3)
+        var i = 0
+        while (i < maxRows) {
+            val xRaw = lo + i * safeStep
+            if (xRaw > hi + safeStep * 1e-6) break
+            val x = if (abs(xRaw) < 1e-11) 0.0 else xRaw
+            val y = evalSpecY(spec, x, angleMode, params)
+            val dy = if (y.isFinite()) {
+                val yPlus = evalSpecY(spec, x + h, angleMode, params)
+                val yMinus = evalSpecY(spec, x - h, angleMode, params)
+                if (yPlus.isFinite() && yMinus.isFinite()) (yPlus - yMinus) / (2.0 * h) else Double.NaN
+            } else {
+                Double.NaN
+            }
+            out += GraphTableRow(x, y, dy)
+            i++
+        }
+        return out
     }
 
     fun buildValueTable(

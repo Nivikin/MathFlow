@@ -25,17 +25,17 @@ data class LinearSystemSolveResult(
 }
 
 object LinearSystemSolver {
-    private val PREFERRED_ORDER = mapOf("x" to 0, "y" to 1, "z" to 2)
+    private val PREFERRED_ORDER = mapOf("x" to 0, "y" to 1, "z" to 2, "w" to 3, "u" to 4, "v" to 5)
 
     fun canValidate(lines: List<String>): Boolean = runCatching {
-        if (lines.size !in 2..3) return false
+        if (lines.size !in 2..6) return false
         val polys = lines.map { line ->
             val eq = EquationParser.parse(line)
             Polynomial.fromAst(eq.left) - Polynomial.fromAst(eq.right)
         }
         if (polys.any { it.degree > 1 }) return false
         val vars = polys.flatMapTo(linkedSetOf()) { it.variables }
-        vars.size in 1..3
+        vars.size in 1..6
     }.getOrDefault(false)
 
     fun solve(source: String): LinearSystemSolveResult {
@@ -44,8 +44,8 @@ object LinearSystemSolver {
     }
 
     fun solveEquations(lines: List<String>): LinearSystemSolveResult {
-        if (lines.size !in 2..3) {
-            throw UnsupportedOperation("Поддерживаются системы из 2 или 3 уравнений")
+        if (lines.size !in 2..6) {
+            throw UnsupportedOperation("Поддерживаются системы от 2 до 6 уравнений")
         }
         val polys = lines.map { line ->
             val eq = EquationParser.parse(line)
@@ -55,8 +55,8 @@ object LinearSystemSolver {
             throw UnsupportedOperation("Поддерживаются только системы линейных уравнений (1-й степени)")
         }
         val allVars = polys.flatMapTo(linkedSetOf()) { it.variables }
-        if (allVars.isEmpty() || allVars.size > 3) {
-            throw UnsupportedOperation("Система должна содержать от 1 до 3 переменных")
+        if (allVars.isEmpty() || allVars.size > 6) {
+            throw UnsupportedOperation("Система должна содержать от 1 до 6 переменных")
         }
         val variables = allVars.sortedWith(compareBy({ PREFERRED_ORDER[it] ?: 100 }, { it }))
         val m = polys.size

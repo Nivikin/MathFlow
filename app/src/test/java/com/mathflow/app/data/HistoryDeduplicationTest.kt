@@ -17,6 +17,7 @@ class HistoryDeduplicationTest {
         val repository = CalculationRepository(dao)
 
         val vm = CalculatorViewModel()
+        vm.updateEnvironment(AppSettings(repeatEqualsEnabled = false), null)
         vm.mutate { it.insertText("94630×7−4×−4−0") }
 
         vm.performCalculate { record ->
@@ -58,6 +59,21 @@ class HistoryDeduplicationTest {
             calculationType = dao.items.single().calculationType
         )
         assertEquals(1, dao.items.size)
+    }
+
+    @Test
+    fun repeatEqualsChainsLastBinaryOperation() = runBlocking {
+        val vm = CalculatorViewModel()
+        vm.updateEnvironment(AppSettings(repeatEqualsEnabled = true), null)
+        vm.mutate { it.insertText("2+3") }
+        vm.performCalculate {}
+        assertEquals("5", vm.confirmedResult)
+
+        vm.performCalculate {}
+        assertEquals("8", vm.confirmedResult)
+
+        vm.performCalculate {}
+        assertEquals("11", vm.confirmedResult)
     }
 
     @Test

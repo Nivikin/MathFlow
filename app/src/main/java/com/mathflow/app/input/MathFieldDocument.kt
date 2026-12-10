@@ -566,7 +566,7 @@ data class MathFieldDocument(
         val parentSeq = sequenceAt(parentPath) ?: return this
         val items = realChildren(parentSeq)
         val sys = items.getOrNull(nodeIndex) as? MathSystem ?: return this
-        if (sys.rows.size >= 3) return this
+        if (sys.rows.size >= 6) return this
         val newIndex = sys.rows.size
         val updatedRows = sys.rows + MathSequence(listOf(MathPlaceholder("уравнение ${newIndex + 1}")))
         val updatedItems = items.toMutableList().apply { set(nodeIndex, sys.copy(rows = updatedRows)) }
@@ -584,7 +584,7 @@ data class MathFieldDocument(
         val parentSeq = sequenceAt(parentPath) ?: return this
         val items = realChildren(parentSeq)
         val sys = items.getOrNull(sysRef.nodeIndex) as? MathSystem ?: return this
-        if (sys.rows.size >= 3) return this
+        if (sys.rows.size >= 6) return this
         val newIndex = (sysRef.argumentIndex + 1).coerceIn(0, sys.rows.size)
         val updatedRows = sys.rows.toMutableList().apply {
             add(newIndex, MathSequence(listOf(MathPlaceholder("уравнение ${sys.rows.size + 1}"))))
@@ -651,7 +651,7 @@ data class MathFieldDocument(
         val parentSeq = sequenceAt(parentPath) ?: return this
         val items = realChildren(parentSeq)
         val mat = items.getOrNull(nodeIndex) as? MathMatrix ?: return this
-        if (mat.rows >= 4) return this
+        if (mat.rows >= 6) return this
         val newCells = mat.cells + List(mat.cols) { MathSequence(listOf(MathPlaceholder())) }
         val updatedItems = items.toMutableList().apply { set(nodeIndex, mat.copy(rows = mat.rows + 1, cells = newCells)) }
         val updatedRoot = updateSequence(root, parentPath, 0, MathSequence(updatedItems))
@@ -685,7 +685,7 @@ data class MathFieldDocument(
         val parentSeq = sequenceAt(parentPath) ?: return this
         val items = realChildren(parentSeq)
         val mat = items.getOrNull(nodeIndex) as? MathMatrix ?: return this
-        if (mat.cols >= 4) return this
+        if (mat.cols >= 6) return this
         val curCell = cursor.path.getOrNull(parentPath.size)?.takeIf { it.nodeIndex == nodeIndex && it.slot == MathFieldSlot.CELL }?.argumentIndex ?: 0
         val curRow = (curCell / mat.cols).coerceIn(0, mat.rows - 1)
         val newCols = mat.cols + 1
@@ -1670,6 +1670,144 @@ object MathFieldSerializer {
     fun serialize(document: MathFieldDocument, showPlaceholders: Boolean = false): String =
         render(document.root, showPlaceholders)
 
+    /**
+     * Maps every child node `(slotPath, nodeIndex)` in [document] to its exact character [SourceRange]
+     * in [serialize], enabling precise error highlighting in [com.mathflow.app.ui.MathFieldView].
+     */
+    fun computeNodeRanges(document: MathFieldDocument): Map<Pair<List<MathSlotRef>, Int>, com.mathflow.app.engine.SourceRange> {
+        val out = LinkedHashMap<Pair<List<MathSlotRef>, Int>, com.mathflow.app.engine.SourceRange>()
+        val sb = StringBuilder()
+        renderTrackedSequence(document.root, emptyList(), sb, out)
+        return out
+    }
+
+    /**
+     * Returns the set of leaf/minimal `(slotPath, nodeIndex)` keys whose serialized span overlaps [errorRange].
+     */
+    fun matchingErrorNodes(
+        document: MathFieldDocument,
+        errorRange: com.mathflow.app.engine.SourceRange?
+    ): Set<Pair<List<MathSlotRef>, Int>> {
+        if (errorRange == null) return emptySet()
+        val ranges = computeNodeRanges(document)
+        if (ranges.isEmpty()) return emptySet()
+        val start = errorRange.start
+        val end = errorRange.endExclusive
+        val matching = LinkedHashSet<Pair<List<MathSlotRef>, Int>>()
+        for ((key, span) in ranges) {
+            val overlaps = if (start == end) {
+                start in span.start..span.endExclusive && span.endExclusive > span.start
+            } else {
+                span.start < end && span.endExclusive > start
+            }
+            if (overlaps) matching += key
+        }
+        if (matching.isEmpty()) {
+            // Fallback to the closest non-empty node near the error index (e.g. EOF)
+            val fallback = ranges.entries
+                .filter { it.value.endExclusive > it.value.start }
+                .minByOrNull { (_, span) ->
+                    minOf(kotlin.math.abs(span.start - start), kotlin.math.abs(span.endExclusive - start))
+                }
+            if (fallback != null) matching += fallback.key
+        }
+        // Prefer leaf nodes over ancestor containers when both match so underlines stay surgical
+        val matchedPaths = matching.map { it.first }.toSet()
+        val refined = matching.filterTo(LinkedHashSet()) { (path, idx) ->
+            val hasMatchedChild = matchedPaths.any { childPath ->
+                childPath.size > path.size &&
+                    childPath.subList(0, path.size) == path &&
+                    childPath[path.size].nodeIndex == idx
+            }
+            !hasMatchedChild
+        }
+        return refined.ifEmpty { matching }
+    }
+
+    private fun renderTrackedSequence(
+        seq: MathSequence,
+        path: List<MathSlotRef>,
+        sb: StringBuilder,
+        out: MutableMap<Pair<List<MathSlotRef>, Int>, com.mathflow.app.engine.SourceRange>
+    ) {
+        seq.children.forEachIndexed { idx, child ->
+            val start = sb.length
+            renderTrackedNode(child, path, idx, sb, out)
+            val end = sb.length
+            out[path to idx] = com.mathflow.app.engine.SourceRange(start, end)
+        }
+    }
+
+    private fun renderTrackedNode(
+        node: MathFieldNode,
+        path: List<MathSlotRef>,
+        nodeIndex: Int,
+        sb: StringBuilder,
+        out: MutableMap<Pair<List<MathSlotRef>, Int>, com.mathflow.app.engine.SourceRange>
+    ) {
+        when (node) {
+            is MathSequence -> renderTrackedSequence(node, path, sb, out)
+            is MathNumber -> sb.append(node.text)
+            is MathVariable -> sb.append(node.name)
+            is MathOperator -> sb.append(node.symbol)
+            is MathPlaceholder -> Unit
+            is MathGroup -> {
+                sb.append('(')
+                renderTrackedSequence(node.body, path + MathSlotRef(nodeIndex, MathFieldSlot.BODY), sb, out)
+                sb.append(')')
+            }
+            is MathFraction -> {
+                sb.append('(')
+                renderTrackedSequence(node.numerator, path + MathSlotRef(nodeIndex, MathFieldSlot.NUMERATOR), sb, out)
+                sb.append(")/(")
+                renderTrackedSequence(node.denominator, path + MathSlotRef(nodeIndex, MathFieldSlot.DENOMINATOR), sb, out)
+                sb.append(')')
+            }
+            is MathSuperscript -> {
+                val needsBaseParens = node.base.children.count { it !is MathPlaceholder } > 1 &&
+                    !node.base.children.all { it is MathNumber }
+                if (needsBaseParens) sb.append('(')
+                renderTrackedSequence(node.base, path + MathSlotRef(nodeIndex, MathFieldSlot.BASE), sb, out)
+                if (needsBaseParens) sb.append(')')
+                sb.append("^(")
+                renderTrackedSequence(node.exponent, path + MathSlotRef(nodeIndex, MathFieldSlot.EXPONENT), sb, out)
+                sb.append(')')
+            }
+            is MathRoot -> {
+                if (node.index == null) {
+                    sb.append("sqrt(")
+                    renderTrackedSequence(node.radicand, path + MathSlotRef(nodeIndex, MathFieldSlot.RADICAND), sb, out)
+                    sb.append(')')
+                } else if (render(node.index, false) == "3") {
+                    sb.append("cbrt(")
+                    renderTrackedSequence(node.radicand, path + MathSlotRef(nodeIndex, MathFieldSlot.RADICAND), sb, out)
+                    sb.append(')')
+                } else {
+                    sb.append("root(")
+                    renderTrackedSequence(node.index, path + MathSlotRef(nodeIndex, MathFieldSlot.INDEX), sb, out)
+                    sb.append(';')
+                    renderTrackedSequence(node.radicand, path + MathSlotRef(nodeIndex, MathFieldSlot.RADICAND), sb, out)
+                    sb.append(')')
+                }
+            }
+            is MathFunctionCall -> {
+                sb.append(node.name).append('(')
+                node.arguments.forEachIndexed { argIdx, argSeq ->
+                    if (argIdx > 0) sb.append(';')
+                    renderTrackedSequence(argSeq, path + MathSlotRef(nodeIndex, MathFieldSlot.ARGUMENT, argIdx), sb, out)
+                }
+                sb.append(')')
+            }
+            is MathSystem -> {
+                node.rows.forEachIndexed { rIdx, rowSeq ->
+                    if (rIdx > 0) sb.append('\n')
+                    renderTrackedSequence(rowSeq, path + MathSlotRef(nodeIndex, MathFieldSlot.ROW, rIdx), sb, out)
+                }
+            }
+            else -> sb.append(render(node, false))
+        }
+    }
+
     private fun convert(node: ExpressionNode): MathSequence = when (node) {
         is NumberLiteral -> MathSequence(node.lexeme.map { MathNumber(it.toString()) })
         is Constant -> MathSequence(listOf(MathVariable(if (node.name == "ans") "Ans" else node.name)))
@@ -1771,7 +1909,11 @@ object MathFieldSerializer {
         }
         is PostfixExpression -> MathSequence(
             convert(node.operand).children + MathOperator(
-                if (node.operator == PostfixOperator.PERCENT) "%" else "!"
+                when (node.operator) {
+                    PostfixOperator.PERCENT -> "%"
+                    PostfixOperator.FACTORIAL -> "!"
+                    PostfixOperator.DEGREE -> "°"
+                }
             )
         )
     }
@@ -1821,7 +1963,11 @@ object MathFieldSerializer {
         }
         is PostfixExpression -> MathSequence(
             convertForDisplay(node.operand).children + MathOperator(
-                if (node.operator == PostfixOperator.PERCENT) "%" else "!"
+                when (node.operator) {
+                    PostfixOperator.PERCENT -> "%"
+                    PostfixOperator.FACTORIAL -> "!"
+                    PostfixOperator.DEGREE -> "°"
+                }
             )
         )
     }

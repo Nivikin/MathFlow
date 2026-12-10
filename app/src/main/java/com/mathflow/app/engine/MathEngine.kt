@@ -15,7 +15,9 @@ data class NumericRequest(
     val angleMode: AngleMode = AngleMode.DEG,
     val precision: Int = 10,
     val lastAnswer: String? = null,
-    val variables: Map<String, UserVariable> = emptyMap()
+    val variables: Map<String, UserVariable> = emptyMap(),
+    val numberFormatMode: NumberFormatMode = NumberFormatMode.NORM,
+    val implicitMultHigherPrecedence: Boolean = false
 )
 
 data class SymbolicRequest(val expression: String)
@@ -38,7 +40,60 @@ data class LimitRequest(
     val direction: LimitDirection = LimitDirection.BOTH
 )
 
-enum class AngleMode { DEG, RAD }
+enum class AngleMode {
+    DEG, RAD, GRAD;
+
+    fun toRadians(value: Double): Double = when (this) {
+        DEG -> value * kotlin.math.PI / 180.0
+        RAD -> value
+        GRAD -> value * kotlin.math.PI / 200.0
+    }
+
+    fun fromRadians(radians: Double): Double = when (this) {
+        DEG -> radians * 180.0 / kotlin.math.PI
+        RAD -> radians
+        GRAD -> radians * 200.0 / kotlin.math.PI
+    }
+
+    fun degreeToCurrentFactor(): Double = when (this) {
+        DEG -> 1.0
+        RAD -> kotlin.math.PI / 180.0
+        GRAD -> 10.0 / 9.0
+    }
+
+    fun fullTurn(): Double = when (this) {
+        DEG -> 360.0
+        RAD -> 2.0 * kotlin.math.PI
+        GRAD -> 400.0
+    }
+
+    fun unitSuffix(): String = when (this) {
+        DEG -> "°"
+        RAD -> " рад"
+        GRAD -> " grad"
+    }
+
+    companion object {
+        fun fromCode(code: String?): AngleMode = when (code?.uppercase()) {
+            "RAD" -> RAD
+            "GRAD" -> GRAD
+            else -> DEG
+        }
+    }
+}
+
+enum class NumberFormatMode {
+    NORM, FIX, SCI, ENG;
+
+    companion object {
+        fun fromCode(code: String?): NumberFormatMode = when (code?.uppercase()) {
+            "FIX" -> FIX
+            "SCI" -> SCI
+            "ENG" -> ENG
+            else -> NORM
+        }
+    }
+}
 enum class LimitDirection { LEFT, RIGHT, BOTH }
 
 enum class EngineCapability {

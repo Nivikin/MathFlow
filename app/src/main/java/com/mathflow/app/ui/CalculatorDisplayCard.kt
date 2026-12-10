@@ -64,6 +64,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -72,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.engine.SourceRange
+import com.mathflow.app.export.MathLatexExporter
 import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathSlotRef
 import com.mathflow.app.ui.components.LocalHapticsEnabled
@@ -95,6 +99,7 @@ fun CalculatorDisplayCard(
     onChipClick: (AlternativeChip) -> Unit,
     onLongPressCopy: (String) -> Unit,
     resultIsError: Boolean,
+    errorRange: SourceRange? = null,
     isIncomplete: Boolean,
     hasResult: Boolean,
     showDecimalPrimary: Boolean,
@@ -109,10 +114,22 @@ fun CalculatorDisplayCard(
     onSwipeBackspace: (() -> Unit)? = null,
     variableCount: Int = 0,
     onOpenVariables: () -> Unit = {},
+    angleMode: String = "DEG",
+    numberFormatMode: String = "NORM",
+    isComplexResult: Boolean = false,
+    memoryValue: String = "",
+    onCycleAngleMode: () -> Unit = {},
+    onCycleNumberFormatMode: () -> Unit = {},
+    onInsertImaginary: () -> Unit = {},
+    onMemoryAdd: () -> Unit = {},
+    onMemorySubtract: () -> Unit = {},
+    onMemoryRecall: () -> Unit = {},
+    onMemoryClear: () -> Unit = {},
     scrubCallbacks: NumberScrubCallbacks? = null,
     historyDrawerOpen: Boolean = false,
     onToggleHistoryDrawer: (Boolean) -> Unit = {},
     onPullingHistoryChanged: (Boolean) -> Unit = {},
+    onFormulaPositioned: ((LayoutCoordinates) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onSystemAction: (SystemRowAction) -> Unit = {}
 ) {
@@ -130,10 +147,16 @@ fun CalculatorDisplayCard(
     val chipsEnterAnim = remember { Animatable(1f) }
     var copyFeedbackNonce by remember { mutableIntStateOf(0) }
     var showInlineCopiedStatus by remember { mutableStateOf(false) }
+    var memoryBarExpanded by remember { mutableStateOf(false) }
 
     val triggerQuietCopy: (String) -> Unit = remember(onLongPressCopy) {
         { raw ->
-            val clean = raw.trim().removePrefix("≈").removeSuffix("…").trim()
+            val clean = com.mathflow.app.engine.MathDisplayFormatter
+                .stripGroupingSpaces(raw)
+                .trim()
+                .removePrefix("≈")
+                .removeSuffix("…")
+                .trim()
             if (clean.isNotBlank()) {
                 onLongPressCopy(clean)
                 copyFeedbackNonce += 1
@@ -316,59 +339,104 @@ fun CalculatorDisplayCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(24.dp),
+                        .heightIn(min = 34.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                if (algebraMode) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        contentColor = colorScheme.onPrimaryContainer
-                    ) {
-                        Text(
-                            text = "Алгебра",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                if (variableCount > 0) {
-                    Surface(
-                        onClick = onOpenVariables,
-                        shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        contentColor = colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(start = if (algebraMode) 6.dp else 0.dp)
-                    ) {
-                        Text(
-                            text = "Перем. · $variableCount",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = showInlineCopiedStatus,
-                    enter = fadeIn(tween(120)),
-                    exit = fadeOut(tween(180))
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    DisplayModeBadge(
+                        text = angleMode,
+                        active = angleMode != "DEG",
+                        onClick = onCycleAngleMode
+                    )
+                    DisplayModeBadge(
+                        text = numberFormatMode,
+                        active = numberFormatMode != "NORM",
+                        onClick = onCycleNumberFormatMode
+                    )
+                    DisplayModeBadge(
+                        text = "CPLX",
+                        active = isComplexResult,
+                        onClick = onInsertImaginary
+                    )
+                    DisplayModeBadge(
+                        text = if (memoryValue.isNotBlank()) "M•" else "M",
+                        active = memoryValue.isNotBlank() || memoryBarExpanded,
+                        onClick = { memoryBarExpanded = !memoryBarExpanded }
+                    )
+                    if (algebraMode) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            contentColor = colorScheme.onPrimaryContainer
+                        ) {
+                            Text(
+                                text = "Алг.",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (variableCount > 0) {
+                        Surface(
+                            onClick = onOpenVariables,
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            contentColor = colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = "x·$variableCount",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = showInlineCopiedStatus,
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(180))
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colorScheme.primary.copy(alpha = 0.14f),
+                            contentColor = colorScheme.primary
+                        ) {
+                            Text(
+                                text = "Скопировано",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+                if (serializedExpression.isNotBlank()) {
                     Surface(
+                        onClick = {
+                            val latex = MathLatexExporter.toLatex(document)
+                            if (latex.isNotBlank()) triggerQuietCopy(latex)
+                        },
                         shape = RoundedCornerShape(999.dp),
-                        color = colorScheme.primary.copy(alpha = 0.14f),
-                        contentColor = colorScheme.primary,
-                        modifier = Modifier.padding(start = if (algebraMode || variableCount > 0) 6.dp else 0.dp)
+                        color = colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        contentColor = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 4.dp)
                     ) {
                         Text(
-                            text = "Скопировано",
+                            text = "LaTeX",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                         )
                     }
                 }
-                Spacer(Modifier.weight(1f))
                 if (onSmartPaste != null) {
                     Surface(
                         onClick = onSmartPaste,
@@ -405,6 +473,49 @@ fun CalculatorDisplayCard(
                     }
                 }
             }
+            }
+
+            AnimatedVisibility(visible = memoryBarExpanded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        "M+" to onMemoryAdd,
+                        "M−" to onMemorySubtract,
+                        "MR" to onMemoryRecall,
+                        "MC" to onMemoryClear
+                    ).forEach { (lbl, act) ->
+                        val enabled = if (lbl == "MR" || lbl == "MC") memoryValue.isNotBlank() else true
+                        Surface(
+                            onClick = act,
+                            enabled = enabled,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (enabled) colorScheme.secondaryContainer.copy(alpha = 0.78f) else colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            contentColor = if (enabled) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (memoryValue.isNotBlank()) {
+                        Text(
+                            text = "M = ${memoryValue.replace('-', '−')}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
+                            color = colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+                }
             }
 
             // Formula + answer + chips centered vertically by default, cleanly scrollable for tall 2D structures.
@@ -444,13 +555,13 @@ fun CalculatorDisplayCard(
                             }
                         }
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = if (compact) Alignment.TopStart else Alignment.Center
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(exprVerticalScroll, enabled = scrubCallbacks?.isScrubbing != true),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 7.dp, Alignment.CenterVertically)
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 7.dp, if (compact) Alignment.Top else Alignment.CenterVertically)
                 ) {
                     MathFieldView(
                         document = document,
@@ -458,9 +569,16 @@ fun CalculatorDisplayCard(
                         compact = compact,
                         onMoveCursor = onMoveCursor,
                         fadeColor = surfaceColor,
+                        errorRange = if (resultIsError) errorRange else null,
                         scrubCallbacks = scrubCallbacks,
                         onSystemAction = onSystemAction,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (onFormulaPositioned != null) {
+                                    Modifier.onGloballyPositioned(onFormulaPositioned)
+                                } else Modifier
+                            )
                     )
 
                     AnimatedVisibility(
@@ -507,7 +625,7 @@ fun CalculatorDisplayCard(
                                         Text(
                                             text = resultText,
                                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
                                             fontWeight = FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -660,22 +778,57 @@ private fun MiniHistoryActionButton(
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(width = 44.dp, height = 36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .combinedClickable(
+                enabled = enabled,
+                onClickLabel = description,
+                onClick = onClick
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = colorScheme.onSurface.copy(alpha = if (enabled) 0.14f else 0.05f),
+            contentColor = colorScheme.onSurface.copy(alpha = if (enabled) 0.92f else 0.35f),
+            modifier = Modifier.size(width = 36.dp, height = 30.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisplayModeBadge(
+    text: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
-        color = colorScheme.onSurface.copy(alpha = if (enabled) 0.14f else 0.05f),
-        contentColor = colorScheme.onSurface.copy(alpha = if (enabled) 0.92f else 0.35f),
-        modifier = Modifier
-            .size(width = 28.dp, height = 24.dp)
-            .semantics { contentDescription = description }
+        shape = RoundedCornerShape(999.dp),
+        color = if (active) colorScheme.primaryContainer.copy(alpha = 0.85f) else colorScheme.surfaceVariant.copy(alpha = 0.58f),
+        contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        )
     }
 }

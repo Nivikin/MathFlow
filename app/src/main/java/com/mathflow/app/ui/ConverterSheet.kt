@@ -84,6 +84,8 @@ private enum class ConverterSlot { TOP, BOTTOM }
 fun ConverterScreen(
     precision: Int,
     decimalSeparator: Char,
+    initialCategory: UnitCategory = UnitCategory.LENGTH,
+    onCategoryChanged: (UnitCategory) -> Unit = {},
     onClose: () -> Unit,
     onInsertResult: (String) -> Unit
 ) {
@@ -97,7 +99,10 @@ fun ConverterScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val filteredCategories = remember(searchQuery) { UnitConverter.filterCategories(searchQuery) }
-    var category by remember { mutableStateOf(UnitCategory.COOKING) }
+    var category by remember { mutableStateOf(initialCategory) }
+    LaunchedEffect(category) {
+        onCategoryChanged(category)
+    }
     val units = remember(category) { UnitConverter.unitsFor(category) }
 
     var fromUnit by remember(category) { mutableStateOf(UnitConverter.defaultPairFor(category).first) }

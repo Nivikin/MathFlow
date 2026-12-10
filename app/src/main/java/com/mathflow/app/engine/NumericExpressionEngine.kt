@@ -34,8 +34,12 @@ sealed interface NumericValue {
 }
 
 object NumericExpressionEngine {
-    fun parse(source: String, knownVariables: Set<String> = emptySet()): ExpressionNode =
-        ExpressionParser(source, knownVariables).parse()
+    fun parse(
+        source: String,
+        knownVariables: Set<String> = emptySet(),
+        implicitMultHigherPrecedence: Boolean = false
+    ): ExpressionNode =
+        ExpressionParser(source, knownVariables, implicitMultHigherPrecedence).parse()
 
     fun evaluateValue(
         source: String,
@@ -62,9 +66,12 @@ object NumericExpressionEngine {
         if (assignment != null) {
             val (lhs, rhs) = assignment
             val scopedVars = request.variables.filterKeys { !it.equals(lhs, ignoreCase = true) }
-            evaluateTree(parse(rhs, scopedVars.keys), request.copy(expression = rhs, variables = scopedVars))
+            evaluateTree(
+                parse(rhs, scopedVars.keys, request.implicitMultHigherPrecedence),
+                request.copy(expression = rhs, variables = scopedVars)
+            )
         } else {
-            evaluateTree(parse(request.expression, request.variables.keys), request)
+            evaluateTree(parse(request.expression, request.variables.keys, request.implicitMultHigherPrecedence), request)
         }
     } catch (error: MathEngineError) {
         MathResult.Failure(error.message ?: "Ошибка вычисления", error.sourceRange?.start, error.sourceRange)
@@ -97,7 +104,11 @@ object NumericExpressionEngine {
         } else {
             val exactTrig = ExactTrigMath.tryEvaluateTree(effectiveTree, request.angleMode, request.lastAnswer, budget)
             if (exactTrig != null) {
-                val formatted = formatApproximation(exactTrig.doubleValue, request.precision)
+                val formatted = if (request.numberFormatMode == NumberFormatMode.NORM) {
+                    formatApproximation(exactTrig.doubleValue, request.precision)
+                } else {
+                    MathDisplayFormatter.formatNumberByMode(exactTrig.doubleValue, request.numberFormatMode, request.precision, '.')
+                }
                 val steps = NumericStepGenerator.generateSteps(
                     tree = effectiveTree,
                     angleMode = request.angleMode,
@@ -110,26 +121,50 @@ object NumericExpressionEngine {
                     value = exactTrig.doubleValue,
                     formatted = formatted,
                     precision = request.precision,
-                    exactDisplay = exactTrig.display,
-                    isExactDecimal = exactTrig.isExactDecimal,
+                    exactDisplay = if (request.numberFormatMode == NumberFormatMode.NORM) exactTrig.display else null,
+                    isExactDecimal = exactTrig.isExactDecimal && request.numberFormatMode == NumberFormatMode.NORM,
                     steps = steps
                 )
             } else {
                 when (val value = Evaluator(request.angleMode, ansVal, budget).evaluate(effectiveTree)) {
                     is NumericValue.Exact -> {
-                        val display = value.value.toString()
-                        val steps = NumericStepGenerator.generateSteps(
-                            tree = effectiveTree,
-                            angleMode = request.angleMode,
-                            ansValue = ansVal,
-                            precision = request.precision,
-                            finalDisplay = display,
-                            budget = budget
-                        )
-                        MathResult.ExactScalar(display, steps = steps)
+                        val dMode = if (request.numberFormatMode != NumberFormatMode.NORM) {
+                            runCatching { value.value.toDoubleChecked() }.getOrNull()?.takeIf { it.isFinite() }
+                        } else null
+                        if (dMode != null) {
+                            val formatted = MathDisplayFormatter.formatNumberByMode(dMode, request.numberFormatMode, request.precision, '.')
+                            MathResult.ApproximateScalar(
+                                value = dMode,
+                                formatted = formatted,
+                                precision = request.precision,
+                                steps = NumericStepGenerator.generateSteps(
+                                    tree = effectiveTree,
+                                    angleMode = request.angleMode,
+                                    ansValue = ansVal,
+                                    precision = request.precision,
+                                    finalDisplay = formatted,
+                                    budget = budget
+                                )
+                            )
+                        } else {
+                            val display = value.value.toString()
+                            val steps = NumericStepGenerator.generateSteps(
+                                tree = effectiveTree,
+                                angleMode = request.angleMode,
+                                ansValue = ansVal,
+                                precision = request.precision,
+                                finalDisplay = display,
+                                budget = budget
+                            )
+                            MathResult.ExactScalar(display, steps = steps)
+                        }
                     }
                     is NumericValue.Approximate -> {
-                        val formatted = formatApproximation(value.value, request.precision)
+                        val formatted = if (request.numberFormatMode == NumberFormatMode.NORM) {
+                            formatApproximation(value.value, request.precision)
+                        } else {
+                            MathDisplayFormatter.formatNumberByMode(value.value, request.numberFormatMode, request.precision, '.')
+                        }
                         val steps = NumericStepGenerator.generateSteps(
                             tree = effectiveTree,
                             angleMode = request.angleMode,
@@ -158,13 +193,14 @@ object NumericExpressionEngine {
         if (node is GroupExpression) unwrapGroup(node.expression) else node
 
     fun parseAnsValue(lastAnswer: String?): NumericValue? {
-        val trimmed = lastAnswer?.trim()
+        val raw = lastAnswer?.trim()
             ?.removePrefix("≈")
             ?.removeSuffix("…")
             ?.trim()
             ?.replace('−', '-')
             ?.takeIf { it.isNotEmpty() }
             ?: return null
+        val trimmed = normalizeScientificNotation(raw)
         val parts = trimmed.split('/')
         if (parts.size == 2) {
             val rational = runCatching {
@@ -181,6 +217,23 @@ object NumericExpressionEngine {
             NumericValue.Approximate(it)
         }
     }
+
+    private fun normalizeScientificNotation(text: String): String {
+        val match = SCIENTIFIC_DISPLAY_REGEX.matchEntire(text) ?: return text
+        val mantissa = match.groupValues[1].replace(',', '.').replace('−', '-')
+        val expDigits = match.groupValues[2].map { ch ->
+            when (ch) {
+                '⁻', '−' -> '-'
+                '⁺' -> '+'
+                '⁰' -> '0'; '¹' -> '1'; '²' -> '2'; '³' -> '3'; '⁴' -> '4'
+                '⁵' -> '5'; '⁶' -> '6'; '⁷' -> '7'; '⁸' -> '8'; '⁹' -> '9'
+                else -> ch
+            }
+        }.joinToString("")
+        return "${mantissa}e$expDigits"
+    }
+
+    private val SCIENTIFIC_DISPLAY_REGEX = Regex("""^([−\-]?\d+(?:[.,]\d+)?)\s*[×*·]\s*10([⁻⁺−\-+⁰¹²³⁴⁵⁶⁷⁸⁹0-9]+)$""")
 
     private fun parsePeriodicLiteral(text: String): Rational? {
         val match = Regex("^(-?)(\\d+)[.,](\\d*)\\((\\d+)\\)$").matchEntire(text) ?: return null
@@ -199,16 +252,20 @@ object NumericExpressionEngine {
     }
 
     fun formatApproximation(value: Double, precision: Int): String {
-        if (!value.isFinite()) return "∞"
-        if (abs(value) < 0.5 * 10.0.pow(-precision.coerceAtLeast(1)) || value == 0.0) return "0"
-        if (abs(value) >= 1e15) {
-            val formatted = String.format(Locale.ROOT, "%.${precision.coerceIn(2, 10)}g", value)
-            return formatted.replace('E', 'e')
+        if (!value.isFinite()) return if (value < 0.0) "−∞" else "∞"
+        if (value == 0.0) return "0"
+        val absVal = abs(value)
+        if (absVal < 1e-4 || absVal >= 1e12) {
+            return MathDisplayFormatter.formatScientific(value, precision, '.')
         }
-        return BigDecimal.valueOf(value)
+        val plain = BigDecimal.valueOf(value)
             .setScale(precision, RoundingMode.HALF_UP)
             .stripTrailingZeros()
             .toPlainString()
+        if (plain == "0" || plain == "-0") {
+            return MathDisplayFormatter.formatScientific(value, precision, '.')
+        }
+        return plain
     }
 
     private class Evaluator(
@@ -307,6 +364,11 @@ object NumericExpressionEngine {
                     multiply(value, divide(base, NumericValue.Exact(Rational.of(100)), node.sourceRange), node.sourceRange)
                 }
                 PostfixOperator.FACTORIAL -> factorial(value, node.sourceRange)
+                PostfixOperator.DEGREE -> when (angleMode) {
+                    AngleMode.DEG -> value
+                    AngleMode.RAD -> multiply(value, NumericValue.Approximate(PI / 180.0), node.sourceRange)
+                    AngleMode.GRAD -> multiply(value, NumericValue.Exact(Rational.of(java.math.BigInteger.valueOf(10L), java.math.BigInteger.valueOf(9L))), node.sourceRange)
+                }
             }
         }
 
@@ -325,11 +387,15 @@ object NumericExpressionEngine {
                 if (args.size != 2) throw DomainError("Функция ${node.name} принимает два аргумента", node.sourceRange)
                 return args[0] to args[1]
             }
-            fun radians(value: Double) = if (angleMode == AngleMode.DEG) value * PI / 180.0 else value
-            fun angle(value: Double) = if (angleMode == AngleMode.DEG) value * 180.0 / PI else value
+            fun radians(value: Double) = angleMode.toRadians(value)
+            fun angle(value: Double) = angleMode.fromRadians(value)
             fun fmtArg(raw: Double): String {
                 val num = formatApproximation(raw, 4).replace('-', '−')
-                return if (angleMode == AngleMode.DEG) "${num}°" else num
+                return when (angleMode) {
+                    AngleMode.DEG -> "${num}°"
+                    AngleMode.GRAD -> "$num grad"
+                    AngleMode.RAD -> num
+                }
             }
 
             return when (node.name) {
@@ -470,6 +536,68 @@ object NumericExpressionEngine {
                     )
                 }
                 "fact" -> factorial(one(), node.sourceRange)
+                "gamma" -> approximate(SpecialMathFunctions.gamma(asDouble(one(), node.sourceRange), node.sourceRange), node.sourceRange)
+                "normpdf" -> when (args.size) {
+                    1 -> approximate(SpecialMathFunctions.normPdf(asDouble(args[0], node.sourceRange), range = node.sourceRange), node.sourceRange)
+                    3 -> approximate(
+                        SpecialMathFunctions.normPdf(
+                            asDouble(args[0], node.sourceRange),
+                            asDouble(args[1], node.sourceRange),
+                            asDouble(args[2], node.sourceRange),
+                            node.sourceRange
+                        ),
+                        node.sourceRange
+                    )
+                    else -> throw DomainError("normPdf принимает 1 или 3 аргумента: normPdf(x) или normPdf(x; μ; σ)", node.sourceRange)
+                }
+                "normcdf" -> when (args.size) {
+                    1 -> approximate(SpecialMathFunctions.normCdf(asDouble(args[0], node.sourceRange), range = node.sourceRange), node.sourceRange)
+                    3 -> approximate(
+                        SpecialMathFunctions.normCdf(
+                            asDouble(args[0], node.sourceRange),
+                            asDouble(args[1], node.sourceRange),
+                            asDouble(args[2], node.sourceRange),
+                            node.sourceRange
+                        ),
+                        node.sourceRange
+                    )
+                    else -> throw DomainError("normCdf принимает 1 или 3 аргумента: normCdf(x) или normCdf(x; μ; σ)", node.sourceRange)
+                }
+                "invnorm" -> when (args.size) {
+                    1 -> approximate(SpecialMathFunctions.invNorm(asDouble(args[0], node.sourceRange), range = node.sourceRange), node.sourceRange)
+                    3 -> approximate(
+                        SpecialMathFunctions.invNorm(
+                            asDouble(args[0], node.sourceRange),
+                            asDouble(args[1], node.sourceRange),
+                            asDouble(args[2], node.sourceRange),
+                            node.sourceRange
+                        ),
+                        node.sourceRange
+                    )
+                    else -> throw DomainError("invNorm принимает 1 или 3 аргумента: invNorm(p) или invNorm(p; μ; σ)", node.sourceRange)
+                }
+                "binompdf" -> {
+                    if (args.size != 3) throw DomainError("binomPdf принимает 3 аргумента: binomPdf(k; n; p)", node.sourceRange)
+                    approximate(
+                        SpecialMathFunctions.binomPdf(
+                            asDouble(args[0], node.sourceRange),
+                            asDouble(args[1], node.sourceRange),
+                            asDouble(args[2], node.sourceRange),
+                            node.sourceRange
+                        ),
+                        node.sourceRange
+                    )
+                }
+                "poissonpdf" -> two().let { (kVal, lamVal) ->
+                    approximate(
+                        SpecialMathFunctions.poissonPdf(
+                            asDouble(kVal, node.sourceRange),
+                            asDouble(lamVal, node.sourceRange),
+                            node.sourceRange
+                        ),
+                        node.sourceRange
+                    )
+                }
                 "ncr" -> two().let { (nVal, kVal) ->
                     val n = requireSmallInt(nVal, "nCr", node.sourceRange)
                     val k = requireSmallInt(kVal, "nCr", node.sourceRange)
@@ -722,13 +850,21 @@ object NumericExpressionEngine {
 
         private fun factorial(value: NumericValue, range: SourceRange): NumericValue {
             budget.check()
-            val integer = when (value) {
+            val exactInt = when (value) {
                 is NumericValue.Exact -> if (value.value.isInteger()) value.value.numerator else null
-                is NumericValue.Approximate -> if (value.value.isFinite() && value.value % 1.0 == 0.0 && value.value <= Rational.MAX_POWER) value.value.toLong().toBigInteger() else null
-            } ?: throw DomainError("Факториал определён только для целых неотрицательных чисел", range)
-            if (integer.signum() < 0) throw DomainError("Факториал определён только для целых неотрицательных чисел", range)
-            if (integer.bitLength() > 16) throw ExpressionTooComplex("Слишком большое число: аргумент факториала слишком велик", range)
-            val n = integer.toInt()
+                is NumericValue.Approximate -> if (value.value.isFinite() && value.value % 1.0 == 0.0 && abs(value.value) <= Rational.MAX_POWER) value.value.toLong().toBigInteger() else null
+            }
+            if (exactInt == null) {
+                // Fractional factorial via Gamma function: x! = Γ(x + 1)
+                val x = asDouble(value, range)
+                if (SpecialMathFunctions.isNonPositiveInteger(x + 1.0)) {
+                    throw DomainError("Факториал не определён для целых отрицательных чисел", range)
+                }
+                return approximate(SpecialMathFunctions.gamma(x + 1.0, range), range)
+            }
+            if (exactInt.signum() < 0) throw DomainError("Факториал не определён для целых отрицательных чисел", range)
+            if (exactInt.bitLength() > 16) throw ExpressionTooComplex("Слишком большое число: аргумент факториала слишком велик", range)
+            val n = exactInt.toInt()
             if (n > 1200) throw NumericOverflow("Слишком большое число: $n! превышает 10 000 бит", range)
             var result = Rational.ONE
             var i = 2

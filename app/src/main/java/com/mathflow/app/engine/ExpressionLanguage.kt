@@ -14,10 +14,15 @@ class NumericOverflow(message: String, override val sourceRange: SourceRange? = 
 
 enum class TokenKind {
     NUMBER, IDENTIFIER, PLUS, MINUS, MULTIPLY, DIVIDE, POWER, ANGLE,
-    LEFT_PAREN, RIGHT_PAREN, LEFT_BRACKET, RIGHT_BRACKET, ARGUMENT_SEPARATOR, PERCENT, FACTORIAL, SQUARE_ROOT, EOF
+    LEFT_PAREN, RIGHT_PAREN, LEFT_BRACKET, RIGHT_BRACKET, ARGUMENT_SEPARATOR, PERCENT, FACTORIAL, DEGREE, SQUARE_ROOT, EOF
 }
 
-data class Token(val kind: TokenKind, val text: String, val sourceRange: SourceRange)
+data class Token(
+    val kind: TokenKind,
+    val text: String,
+    val sourceRange: SourceRange,
+    val isImplicit: Boolean = false
+)
 
 object ExpressionTokenizer {
     const val MAX_SOURCE_LENGTH = 512
@@ -58,10 +63,11 @@ object ExpressionTokenizer {
                     val start = index++
                     raw += Token(TokenKind.IDENTIFIER, "∞", SourceRange(start, index))
                 }
-                c.isLetter() || c == 'π' || c == 'ε' || c == 'μ' -> {
+                c.isLetter() || c in "ππεμħασλΦΩ" -> {
                     val start = index++
-                    while (index < source.length && (source[index].isLetter() || source[index] == 'π' || source[index] == '_' || source[index] == '₀')) index++
+                    while (index < source.length && (source[index].isLetter() || source[index] in "ππεμħασλΦΩ_" || source[index] in '₀'..'₉')) index++
                     val alphanumericEnd = matchingAlphanumericFunctionEnd(source, start, index)
+                        ?: matchingPhysicalConstantEnd(source, start, index)
                         ?: matchingKnownVariableEnd(source, start, index, knownVariables)
                     if (alphanumericEnd != null) index = alphanumericEnd
                     raw += Token(TokenKind.IDENTIFIER, source.substring(start, index), SourceRange(start, index))
@@ -83,6 +89,7 @@ object ExpressionTokenizer {
                         ';' -> TokenKind.ARGUMENT_SEPARATOR
                         '%' -> TokenKind.PERCENT
                         '!' -> TokenKind.FACTORIAL
+                        '°' -> TokenKind.DEGREE
                         '√' -> TokenKind.SQUARE_ROOT
                         else -> syntax("Недопустимый символ: $c", start, start + 1)
                     }
@@ -101,14 +108,14 @@ object ExpressionTokenizer {
                 previous.kind != TokenKind.ANGLE &&
                 previous.kind != TokenKind.LEFT_PAREN && previous.kind != TokenKind.LEFT_BRACKET && previous.kind != TokenKind.ARGUMENT_SEPARATOR &&
                 current.kind != TokenKind.ANGLE) {
-                val previousEndsValue = previous.kind in setOf(TokenKind.NUMBER, TokenKind.RIGHT_PAREN, TokenKind.RIGHT_BRACKET, TokenKind.FACTORIAL, TokenKind.PERCENT) ||
+                val previousEndsValue = previous.kind in setOf(TokenKind.NUMBER, TokenKind.RIGHT_PAREN, TokenKind.RIGHT_BRACKET, TokenKind.FACTORIAL, TokenKind.PERCENT, TokenKind.DEGREE) ||
                     (previous.kind == TokenKind.IDENTIFIER && !FunctionRegistry.isFunction(previous.text))
                 val currentStartsValue = current.kind in setOf(TokenKind.NUMBER, TokenKind.IDENTIFIER, TokenKind.LEFT_PAREN, TokenKind.LEFT_BRACKET, TokenKind.SQUARE_ROOT)
                 val isFunctionCall = previous.kind == TokenKind.IDENTIFIER && FunctionRegistry.isFunction(previous.text) && current.kind == TokenKind.LEFT_PAREN
                 val isIdentifierFollowedByNumber = previous.kind == TokenKind.IDENTIFIER && current.kind == TokenKind.NUMBER
                 if (previousEndsValue && currentStartsValue && !isFunctionCall && !isIdentifierFollowedByNumber) {
                     val at = current.sourceRange.start
-                    expanded += Token(TokenKind.MULTIPLY, "*", SourceRange(at, at))
+                    expanded += Token(TokenKind.MULTIPLY, "*", SourceRange(at, at), isImplicit = true)
                 }
             }
             expanded += current
@@ -128,6 +135,20 @@ object ExpressionTokenizer {
             if (end <= source.length &&
                 source.regionMatches(start, candidate, 0, candidate.length, ignoreCase = true) &&
                 (end == source.length || (!source[end].isLetterOrDigit() && source[end] != 'π'))
+            ) {
+                return end
+            }
+        }
+        return null
+    }
+
+    private fun matchingPhysicalConstantEnd(source: String, start: Int, letterEnd: Int): Int? {
+        if (letterEnd >= source.length || !isAsciiDigit(source[letterEnd])) return null
+        for (candidate in PhysicalConstants.alphanumericNames) {
+            val end = start + candidate.length
+            if (end <= source.length &&
+                source.regionMatches(start, candidate, 0, candidate.length, ignoreCase = true) &&
+                (end == source.length || (!source[end].isLetterOrDigit() && source[end] != 'π' && source[end] != '_'))
             ) {
                 return end
             }
@@ -170,12 +191,21 @@ data class GroupExpression(val expression: ExpressionNode, override val sourceRa
 
 enum class UnaryOperator { PLUS, MINUS, SQUARE_ROOT }
 enum class BinaryOperator { ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER }
-enum class PostfixOperator { PERCENT, FACTORIAL }
+enum class PostfixOperator { PERCENT, FACTORIAL, DEGREE }
 
-class ExpressionParser(private val source: String, private val tokens: List<Token> = ExpressionTokenizer.tokenize(source)) {
-    constructor(source: String, knownVariables: Set<String>) : this(
+class ExpressionParser(
+    private val source: String,
+    private val tokens: List<Token> = ExpressionTokenizer.tokenize(source),
+    private val implicitMultHigherPrecedence: Boolean = false
+) {
+    constructor(
+        source: String,
+        knownVariables: Set<String>,
+        implicitMultHigherPrecedence: Boolean = false
+    ) : this(
         source = source,
-        tokens = ExpressionTokenizer.tokenize(source, knownVariables)
+        tokens = ExpressionTokenizer.tokenize(source, knownVariables),
+        implicitMultHigherPrecedence = implicitMultHigherPrecedence
     )
     private var position = 0
     private var depth = 0
@@ -191,11 +221,16 @@ class ExpressionParser(private val source: String, private val tokens: List<Toke
         var left = prefix()
         while (true) {
             val token = peek()
-            if (token.kind == TokenKind.PERCENT || token.kind == TokenKind.FACTORIAL) {
+            if (token.kind == TokenKind.PERCENT || token.kind == TokenKind.FACTORIAL || token.kind == TokenKind.DEGREE) {
                 if (40 < minBindingPower) break
                 advance()
+                val op = when (token.kind) {
+                    TokenKind.PERCENT -> PostfixOperator.PERCENT
+                    TokenKind.FACTORIAL -> PostfixOperator.FACTORIAL
+                    else -> PostfixOperator.DEGREE
+                }
                 left = PostfixExpression(
-                    if (token.kind == TokenKind.PERCENT) PostfixOperator.PERCENT else PostfixOperator.FACTORIAL,
+                    op,
                     left,
                     SourceRange(left.sourceRange.start, token.sourceRange.endExclusive)
                 )
@@ -215,7 +250,11 @@ class ExpressionParser(private val source: String, private val tokens: List<Toke
             val (leftPower, rightPower, operator) = when (token.kind) {
                 TokenKind.PLUS -> Triple(10, 11, BinaryOperator.ADD)
                 TokenKind.MINUS -> Triple(10, 11, BinaryOperator.SUBTRACT)
-                TokenKind.MULTIPLY -> Triple(20, 21, BinaryOperator.MULTIPLY)
+                TokenKind.MULTIPLY -> if (token.isImplicit && implicitMultHigherPrecedence) {
+                    Triple(23, 24, BinaryOperator.MULTIPLY)
+                } else {
+                    Triple(20, 21, BinaryOperator.MULTIPLY)
+                }
                 TokenKind.DIVIDE -> Triple(20, 21, BinaryOperator.DIVIDE)
                 TokenKind.POWER -> Triple(30, 30, BinaryOperator.POWER)
                 else -> break
@@ -288,7 +327,7 @@ class ExpressionParser(private val source: String, private val tokens: List<Toke
             return FunctionCall(functionName, args, SourceRange(token.sourceRange.start, close.sourceRange.endExclusive))
         }
         val constantName = FunctionRegistry.canonicalConstantName(token.text)
-            ?: PhysicalConstants.preserveCaseIfNeeded(token.text)
+            ?: if (token.text == "I") "I" else PhysicalConstants.preserveCaseIfNeeded(token.text)
         return Constant(constantName, token.sourceRange)
     }
 

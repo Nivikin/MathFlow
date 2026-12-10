@@ -206,7 +206,8 @@ object LatexMathParser {
             var left = parseUnary()
             while (true) {
                 when {
-                    matchSym('*') || matchCommand("cdot") || matchCommand("times") -> {
+                    matchSym('*') || matchSym('·') || matchSym('⋅') || matchSym('∙') || matchSym('×') ||
+                        matchCommand("cdot") || matchCommand("times") || matchCommand("ast") || matchCommand("bullet") -> {
                         left = multiply(left, parseUnary())
                     }
                     matchSym('/') || matchCommand("div") -> {

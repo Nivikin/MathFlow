@@ -50,7 +50,11 @@ object SymbolicAlgebra {
         } else {
             "${expression.name}(${expression.arguments.joinToString(";", transform = ::render)})"
         }
-        is SymbolicExpression.Postfix -> renderWithParens(expression.operand) + if (expression.operator == PostfixOperator.PERCENT) "%" else "!"
+        is SymbolicExpression.Postfix -> renderWithParens(expression.operand) + when (expression.operator) {
+            PostfixOperator.PERCENT -> "%"
+            PostfixOperator.FACTORIAL -> "!"
+            PostfixOperator.DEGREE -> "°"
+        }
         is SymbolicExpression.Unary -> when (expression.operator) {
             UnaryOperator.PLUS -> "+${renderWithParens(expression.operand)}"
             UnaryOperator.MINUS -> "-${renderWithParens(expression.operand)}"

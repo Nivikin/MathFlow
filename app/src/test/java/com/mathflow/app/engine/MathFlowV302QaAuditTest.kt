@@ -66,7 +66,7 @@ class MathFlowV302QaAuditTest {
             listOf(
                 LiveSheetLineInput(1L, "U = 220"),
                 LiveSheetLineInput(2L, "R = 44"),
-                LiveSheetLineInput(3L, "I = U / R"),
+                LiveSheetLineInput(3L, "i = U / R"),
                 LiveSheetLineInput(4L, "sum = U + R"),
                 LiveSheetLineInput(5L, "pi = 3"),
                 LiveSheetLineInput(6L, "x = ")

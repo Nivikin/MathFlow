@@ -71,10 +71,12 @@ import com.mathflow.app.ui.components.LocalHapticsEnabled
 import com.mathflow.app.ui.theme.horizontalFadingEdge
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.mathflow.app.engine.SourceRange
 import com.mathflow.app.input.MathDerivative
 import com.mathflow.app.input.MathFieldCursor
 import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathFieldNode
+import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.input.MathFieldSlot
 import com.mathflow.app.input.MathFraction
 import com.mathflow.app.input.MathFunctionCall
@@ -108,6 +110,7 @@ data class NumberScrubCallbacks(
 )
 
 private val LocalNumberScrubCallbacks = compositionLocalOf<NumberScrubCallbacks?> { null }
+private val LocalErrorNodeKeys = compositionLocalOf<Set<Pair<List<MathSlotRef>, Int>>> { emptySet() }
 
 sealed interface SystemRowAction {
     data class AddRow(val path: List<MathSlotRef>, val nodeIndex: Int) : SystemRowAction
@@ -133,12 +136,28 @@ fun MathFieldView(
     textSize: TextUnit = if (compact) 22.sp else 25.sp,
     textColor: Color? = null,
     fadeColor: Color? = null,
+    errorRange: SourceRange? = null,
     scrubCallbacks: NumberScrubCallbacks? = null,
     onSystemAction: (SystemRowAction) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val isEmptyRoot = document.root.children.isEmpty()
     val scrubActive = scrubCallbacks?.isScrubbing == true
+    val adaptiveTextSize = if (readOnly) {
+        textSize
+    } else {
+        val len = serializedText.length
+        val base = textSize.value
+        when {
+            len > 28 -> (base - 7f).coerceAtLeast(18f).sp
+            len > 18 -> (base - 4f).coerceAtLeast(20f).sp
+            else -> textSize
+        }
+    }
+    val errorNodeKeys = remember(document, errorRange, readOnly) {
+        if (readOnly || errorRange == null) emptySet()
+        else MathFieldSerializer.matchingErrorNodes(document, errorRange)
+    }
     // Absorb horizontal overscroll/residual flings when scrolling a long formula so HorizontalPager never flips accidentally.
     val blockPagerHorizontalConflict = remember(scrollState) {
         object : NestedScrollConnection {
@@ -179,7 +198,10 @@ fun MathFieldView(
             .horizontalScroll(scrollState, enabled = !scrubActive)
     }
 
-    CompositionLocalProvider(LocalNumberScrubCallbacks provides if (readOnly) null else scrubCallbacks) {
+    CompositionLocalProvider(
+        LocalNumberScrubCallbacks provides if (readOnly) null else scrubCallbacks,
+        LocalErrorNodeKeys provides errorNodeKeys
+    ) {
         Box(modifier = rootModifier, contentAlignment = Alignment.CenterStart) {
             if (isEmptyRoot && !readOnly) {
                 Row(
@@ -192,7 +214,7 @@ fun MathFieldView(
                     Text(
                         text = "Введите выражение",
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 21.sp else 23.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                     )
                 }
             } else {
@@ -201,7 +223,7 @@ fun MathFieldView(
                     path = emptyList(),
                     cursor = if (readOnly) null else document.cursor,
                     cursorKey = if (readOnly) "" else "$serializedText@${document.cursor.path}:${document.cursor.offset}",
-                    fontSize = textSize,
+                    fontSize = adaptiveTextSize,
                     depth = 0,
                     readOnly = readOnly,
                     textColorOverride = textColor,
@@ -230,6 +252,10 @@ private fun MathSequenceRow(
     val children = sequence.children
     val onlyPlaceholder = children.singleOrNull() is MathPlaceholder
     val cursorHeight = (fontSize.value * 1.15f).dp
+    val parenHighlights = remember(children, isActiveSlot, cursor?.offset, readOnly) {
+        if (readOnly || !isActiveSlot) emptyMap()
+        else findFlatParenHighlights(children, cursor!!.offset)
+    }
 
     val rowModifier = if (readOnly) {
         Modifier
@@ -296,6 +322,7 @@ private fun MathSequenceRow(
                     depth = depth,
                     readOnly = readOnly,
                     textColorOverride = textColorOverride,
+                    parenHighlight = parenHighlights[index],
                     onMoveCursor = onMoveCursor,
                     onSystemAction = onSystemAction
                 )
@@ -508,16 +535,19 @@ private fun ScrubbableNumericSpan(
                 }
             }
         }
+        val errorKeys = LocalErrorNodeKeys.current
         Row(verticalAlignment = Alignment.CenterVertically) {
             for (i in spanStart until spanEndExclusive) {
                 val n = children[i]
+                val isErr = (path to i) in errorKeys
+                val errMod = if (isErr) errorHighlightModifier(colorScheme.error) else Modifier
                 when (n) {
-                    is MathNumber -> AtomText(n.text, fontSize, baseColor, Modifier, FontWeight.Normal, readOnly = true) {}
+                    is MathNumber -> AtomText(n.text, fontSize, if (isErr) colorScheme.error else baseColor, errMod, FontWeight.Normal, readOnly = true) {}
                     is MathOperator -> AtomText(
                         if (n.symbol == "-") "−" else n.symbol,
                         fontSize,
-                        colorScheme.primary,
-                        Modifier.padding(end = 1.dp),
+                        if (isErr) colorScheme.error else colorScheme.primary,
+                        errMod.padding(end = 1.dp),
                         FontWeight.Normal,
                         readOnly = true
                     ) {}
@@ -553,17 +583,21 @@ private fun MathNodeItem(
     depth: Int,
     readOnly: Boolean,
     textColorOverride: Color?,
+    parenHighlight: Boolean? = null,
     onMoveCursor: (List<MathSlotRef>, Int) -> Unit,
     onSystemAction: (SystemRowAction) -> Unit = {}
 ) {
     val nestedSize = nestedFontSize(fontSize, depth)
-    val baseColor = textColorOverride ?: MaterialTheme.colorScheme.onSurface
-    val primary = textColorOverride ?: MaterialTheme.colorScheme.primary
+    val colorScheme = MaterialTheme.colorScheme
+    val isErrorNode = !readOnly && (path to nodeIndex) in LocalErrorNodeKeys.current
+    val baseColor = if (isErrorNode) colorScheme.error else (textColorOverride ?: colorScheme.onSurface)
+    val primary = if (isErrorNode) colorScheme.error else (textColorOverride ?: colorScheme.primary)
+    val errorMod = if (isErrorNode) errorHighlightModifier(colorScheme.error) else Modifier
 
     when (node) {
         is MathSequence -> MathSequenceRow(node, path, cursor, cursorKey, fontSize, depth, readOnly, textColorOverride, onMoveCursor, onSystemAction)
-        is MathNumber -> AtomText(node.text, fontSize, baseColor, Modifier, FontWeight.Normal, readOnly) { onMoveCursor(path, nodeIndex + 1) }
-        is MathVariable -> AtomText(node.name, fontSize, primary, Modifier, FontWeight.Medium, readOnly) { onMoveCursor(path, nodeIndex + 1) }
+        is MathNumber -> AtomText(node.text, fontSize, baseColor, errorMod, FontWeight.Normal, readOnly) { onMoveCursor(path, nodeIndex + 1) }
+        is MathVariable -> AtomText(node.name, fontSize, primary, errorMod, FontWeight.Medium, readOnly) { onMoveCursor(path, nodeIndex + 1) }
         is MathOperator -> {
             val displaySymbol = when (node.symbol) {
                 "*" -> "×"
@@ -573,36 +607,80 @@ private fun MathNodeItem(
             }
             val isAccentOp = displaySymbol in setOf("+", "−", "×", "÷", "=", "<", ">", "≤", "≥", "∠")
             val horizontalPad = if (isAccentOp) 3.dp else 0.dp
+            val (opColor, opWeight, opBgMod) = when {
+                isErrorNode -> Triple(colorScheme.error, FontWeight.SemiBold, errorMod)
+                parenHighlight == true -> Triple(
+                    colorScheme.primary,
+                    FontWeight.SemiBold,
+                    Modifier
+                        .background(colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 1.dp)
+                )
+                parenHighlight == false -> Triple(
+                    colorScheme.error,
+                    FontWeight.SemiBold,
+                    Modifier
+                        .background(colorScheme.error.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 1.dp)
+                )
+                else -> Triple(
+                    if (isAccentOp) primary else baseColor,
+                    if (readOnly) FontWeight.SemiBold else FontWeight.Normal,
+                    Modifier
+                )
+            }
             AtomText(
                 text = displaySymbol,
                 fontSize = fontSize,
-                color = if (isAccentOp) primary else baseColor,
-                modifier = Modifier.padding(horizontal = horizontalPad),
-                fontWeight = if (readOnly) FontWeight.SemiBold else FontWeight.Normal,
+                color = opColor,
+                modifier = opBgMod.padding(horizontal = horizontalPad),
+                fontWeight = opWeight,
                 readOnly = readOnly
             ) { onMoveCursor(path, nodeIndex + 1) }
         }
         is MathGroup -> {
             val tall = remember(node.body) { containsTallNode(node.body) }
+            val bodyPath = path + MathSlotRef(nodeIndex, MathFieldSlot.BODY)
+            val isGroupHighlighted = !readOnly && cursor != null && (
+                (cursor.path == path && (cursor.offset == nodeIndex || cursor.offset == nodeIndex + 1)) ||
+                    cursor.path == bodyPath
+                )
+            val parenColor = when {
+                isErrorNode -> colorScheme.error
+                isGroupHighlighted -> colorScheme.primary
+                else -> baseColor.copy(alpha = 0.78f)
+            }
+            val parenHighlightMod = if (isGroupHighlighted && !isErrorNode) {
+                Modifier.background(colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+            } else Modifier
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = if (tall) Modifier.height(IntrinsicSize.Min) else Modifier
+                modifier = errorMod.then(if (tall) Modifier.height(IntrinsicSize.Min) else Modifier)
             ) {
                 if (tall) {
-                    ScalableParenthesis(
-                        isOpen = true,
-                        color = baseColor.copy(alpha = 0.78f),
-                        readOnly = readOnly,
-                        onClick = { onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.BODY), 0) }
-                    )
+                    Box(modifier = parenHighlightMod.fillMaxHeight()) {
+                        ScalableParenthesis(
+                            isOpen = true,
+                            color = parenColor,
+                            readOnly = readOnly,
+                            onClick = { onMoveCursor(bodyPath, 0) }
+                        )
+                    }
                 } else {
-                    AtomText("(", fontSize, baseColor.copy(alpha = 0.78f), Modifier, FontWeight.Normal, readOnly) {
-                        onMoveCursor(path + MathSlotRef(nodeIndex, MathFieldSlot.BODY), 0)
+                    AtomText(
+                        "(",
+                        fontSize,
+                        parenColor,
+                        parenHighlightMod,
+                        if (isGroupHighlighted) FontWeight.SemiBold else FontWeight.Normal,
+                        readOnly
+                    ) {
+                        onMoveCursor(bodyPath, 0)
                     }
                 }
                 MathSequenceRow(
                     sequence = node.body,
-                    path = path + MathSlotRef(nodeIndex, MathFieldSlot.BODY),
+                    path = bodyPath,
                     cursor = cursor,
                     cursorKey = cursorKey,
                     fontSize = fontSize,
@@ -612,14 +690,23 @@ private fun MathNodeItem(
                     onMoveCursor = onMoveCursor
                 )
                 if (tall) {
-                    ScalableParenthesis(
-                        isOpen = false,
-                        color = baseColor.copy(alpha = 0.78f),
-                        readOnly = readOnly,
-                        onClick = { onMoveCursor(path, nodeIndex + 1) }
-                    )
+                    Box(modifier = parenHighlightMod.fillMaxHeight()) {
+                        ScalableParenthesis(
+                            isOpen = false,
+                            color = parenColor,
+                            readOnly = readOnly,
+                            onClick = { onMoveCursor(path, nodeIndex + 1) }
+                        )
+                    }
                 } else {
-                    AtomText(")", fontSize, baseColor.copy(alpha = 0.78f), Modifier, FontWeight.Normal, readOnly) {
+                    AtomText(
+                        ")",
+                        fontSize,
+                        parenColor,
+                        parenHighlightMod,
+                        if (isGroupHighlighted) FontWeight.SemiBold else FontWeight.Normal,
+                        readOnly
+                    ) {
                         onMoveCursor(path, nodeIndex + 1)
                     }
                 }
@@ -1045,7 +1132,7 @@ private fun MathNodeItem(
                             }
                         }
                     }
-                    if (!readOnly && node.rows.size < 3) {
+                    if (!readOnly && node.rows.size < 6) {
                         AtomText(
                             text = "+ строка",
                             fontSize = 11.sp,
@@ -1444,7 +1531,7 @@ private fun MathNodeItem(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (node.rows < 4) {
+                        if (node.rows < 6) {
                             MatrixActionBadge("+стр", primary) {
                                 onSystemAction(SystemRowAction.MatrixAddRow(path, nodeIndex))
                             }
@@ -1454,7 +1541,7 @@ private fun MathNodeItem(
                                 onSystemAction(SystemRowAction.MatrixRemoveRow(path, nodeIndex))
                             }
                         }
-                        if (node.cols < 4) {
+                        if (node.cols < 6) {
                             MatrixActionBadge("+стлб", primary) {
                                 onSystemAction(SystemRowAction.MatrixAddCol(path, nodeIndex))
                             }
@@ -1712,4 +1799,67 @@ private fun nestedFontSize(parent: TextUnit, depth: Int): TextUnit {
         else -> 0.88f
     }
     return (parent.value * factor).coerceAtLeast(12f).sp
+}
+
+private fun errorHighlightModifier(errorColor: Color): Modifier = Modifier
+    .background(errorColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+    .drawBehind {
+        val y = size.height - 1.dp.toPx()
+        drawLine(
+            color = errorColor,
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+
+/**
+ * Finds matching (or unmatched) flat parenthesis tokens in [children] when the cursor sits
+ * immediately before or after `(` or `)`. Value `true` = matched pair, `false` = unmatched paren.
+ */
+internal fun findFlatParenHighlights(
+    children: List<MathFieldNode>,
+    cursorOffset: Int
+): Map<Int, Boolean> {
+    fun parenChar(idx: Int): Char? {
+        val op = children.getOrNull(idx) as? MathOperator ?: return null
+        return when (op.symbol) {
+            "(", "（" -> '('
+            ")", "）" -> ')'
+            else -> null
+        }
+    }
+
+    val anchorIdx = when {
+        parenChar(cursorOffset - 1) != null -> cursorOffset - 1
+        parenChar(cursorOffset) != null -> cursorOffset
+        else -> return emptyMap()
+    }
+    val ch = parenChar(anchorIdx) ?: return emptyMap()
+    if (ch == '(') {
+        var depth = 0
+        for (i in anchorIdx until children.size) {
+            when (parenChar(i)) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) return mapOf(anchorIdx to true, i to true)
+                }
+            }
+        }
+        return mapOf(anchorIdx to false)
+    } else {
+        var depth = 0
+        for (i in anchorIdx downTo 0) {
+            when (parenChar(i)) {
+                ')' -> depth++
+                '(' -> {
+                    depth--
+                    if (depth == 0) return mapOf(anchorIdx to true, i to true)
+                }
+            }
+        }
+        return mapOf(anchorIdx to false)
+    }
 }

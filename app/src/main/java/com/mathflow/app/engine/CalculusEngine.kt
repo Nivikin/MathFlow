@@ -1668,7 +1668,11 @@ object CalculusEngine {
         }
         is PostfixExpression -> {
             val v = evalForVar(node.operand, varName, x)
-            if (node.operator == PostfixOperator.PERCENT) v / 100.0 else Double.NaN
+            when (node.operator) {
+                PostfixOperator.PERCENT -> v / 100.0
+                PostfixOperator.DEGREE -> v * Math.PI / 180.0
+                PostfixOperator.FACTORIAL -> Double.NaN
+            }
         }
         is FunctionCall -> {
             val argArr = DoubleArray(node.arguments.size) { evalForVar(node.arguments[it], varName, x) }

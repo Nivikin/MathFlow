@@ -116,7 +116,8 @@ object ComerPreprocessor {
         )
 
         val pixels = FloatArray(canvasWidth * MODEL_HEIGHT)
-        val downsampleStep = if (scale < 0.65) (0.5 / scale).coerceAtMost(2.5) else 0.0
+        // Preserve tiny isotropic dots (\cdot) instead of smearing them horizontally into '-' strokes
+        val downsampleStep = if (scale < 0.60) (0.35 / scale).coerceAtMost(1.4) else 0.0
         for (y in 0 until contentHeight) {
             val sourceY = cropTop + (y / scale)
             val row = y * canvasWidth
@@ -130,11 +131,11 @@ object ComerPreprocessor {
                     val g4 = sampleBilinear(cleanWhiteBg, sourceX, sourceY + downsampleStep)
                     val darkest = min(min(g1, g2), min(g3, g4))
                     if (darkest < gray) {
-                        gray = ((gray + darkest * 2) / 3)
+                        gray = ((gray * 2 + darkest) / 3)
                     }
                 }
                 val rawInk = ((255 - gray).coerceIn(0, 255)) / 255.0f
-                pixels[row + x] = if (rawInk > 0.05f) min(1.0f, sqrt(rawInk)) else 0.0f
+                pixels[row + x] = if (rawInk > 0.06f) min(1.0f, sqrt(rawInk)) else 0.0f
             }
         }
 

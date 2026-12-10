@@ -2,12 +2,53 @@ package com.mathflow.app.engine
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.MathContext
 import java.math.RoundingMode
 
 /** Supplementary decimal formatting with exact periodic detection and honest approximation markers. */
 object RationalDisplay {
     private const val MAX_PERIOD_LENGTH = 6
     private const val MAX_PREPERIOD_LENGTH = 6
+    private const val LARGE_INT_SCI_THRESHOLD_DIGITS = 16
+    private const val LONG_EXACT_PRIMARY_THRESHOLD = 18
+
+    fun shouldPreferScientificPrimary(exact: String): Boolean {
+        val clean = exact.trim().removePrefix("-").removePrefix("−")
+        if (clean.length <= LONG_EXACT_PRIMARY_THRESHOLD) return false
+        val rational = parse(exact) ?: return false
+        if (rational.numerator == BigInteger.ZERO) return false
+        if (rational.isInteger()) {
+            return rational.numerator.abs().toString().length >= LARGE_INT_SCI_THRESHOLD_DIGITS
+        }
+        return rational.denominator.toString().length > 10 || rational.numerator.abs().toString().length > 12
+    }
+
+    fun toBigDecimalApprox(exact: String, sigFigs: Int = 14): BigDecimal? {
+        val rational = parse(exact) ?: return null
+        if (rational.numerator == BigInteger.ZERO) return BigDecimal.ZERO
+        return BigDecimal(rational.numerator).divide(
+            BigDecimal(rational.denominator),
+            MathContext(sigFigs.coerceIn(4, 24), RoundingMode.HALF_UP)
+        )
+    }
+
+    fun scientificFor(
+        exact: String,
+        decimalSeparator: Char = ',',
+        precision: Int = 8
+    ): String? {
+        val rational = parse(exact) ?: return null
+        if (rational.numerator == BigInteger.ZERO) return null
+        val capPrecision = precision.coerceIn(1, 10)
+        val sigFigs = (capPrecision + 1).coerceIn(2, 11)
+        val approxBd = BigDecimal(rational.numerator).divide(
+            BigDecimal(rational.denominator),
+            MathContext(sigFigs, RoundingMode.HALF_UP)
+        )
+        val formatted = MathDisplayFormatter.formatScientific(approxBd, capPrecision, decimalSeparator)
+        val isExact = isExactBigDecimalMatch(rational, approxBd)
+        return if (isExact) formatted else "≈ $formatted"
+    }
 
     fun decimalFor(
         exact: String,
@@ -15,7 +56,13 @@ object RationalDisplay {
         precision: Int = 6
     ): String? {
         val rational = parse(exact) ?: return null
-        if (rational.isInteger()) return null
+        if (rational.isInteger()) {
+            return if (rational.numerator.abs().toString().length >= LARGE_INT_SCI_THRESHOLD_DIGITS) {
+                scientificFor(exact, decimalSeparator, precision)
+            } else {
+                null
+            }
+        }
         val denominator = rational.denominator
         var rest = denominator
         var twos = 0
@@ -28,11 +75,14 @@ object RationalDisplay {
         val capPrecision = precision.coerceIn(1, 10)
         val preperiodLen = maxOf(twos, fives)
         if (rest == BigInteger.ONE && preperiodLen <= capPrecision) {
-            val value = BigDecimal(rational.numerator)
+            val bdVal = BigDecimal(rational.numerator)
                 .divide(BigDecimal(rational.denominator), preperiodLen, RoundingMode.UNNECESSARY)
                 .stripTrailingZeros()
-                .toPlainString()
-            return localizeNumber(value, decimalSeparator)
+            val absVal = bdVal.abs()
+            if (absVal > BigDecimal.ZERO && (absVal < BigDecimal("0.0001") || absVal >= BigDecimal("1000000000000"))) {
+                return MathDisplayFormatter.formatScientific(bdVal, capPrecision, decimalSeparator)
+            }
+            return localizeNumber(bdVal.toPlainString(), decimalSeparator)
         }
 
         if (rest != BigInteger.ONE && preperiodLen <= MAX_PREPERIOD_LENGTH) {
@@ -49,14 +99,38 @@ object RationalDisplay {
         precision: Int = 6
     ): String? {
         val rational = parse(exact) ?: return null
-        if (rational.isInteger()) return null
+        if (rational.isInteger()) {
+            return if (rational.numerator.abs().toString().length >= LARGE_INT_SCI_THRESHOLD_DIGITS) {
+                scientificFor(exact, decimalSeparator, precision)
+            } else {
+                null
+            }
+        }
         val capPrecision = precision.coerceIn(1, 10)
-        val value = BigDecimal(rational.numerator)
+        val scaled = BigDecimal(rational.numerator)
             .divide(BigDecimal(rational.denominator), capPrecision, RoundingMode.HALF_UP)
             .stripTrailingZeros()
-            .toPlainString()
-        val localized = localizeNumber(value, decimalSeparator)
+        if (rational.numerator != BigInteger.ZERO &&
+            (scaled.compareTo(BigDecimal.ZERO) == 0 || scaled.abs() < BigDecimal("0.0001") || scaled.abs() >= BigDecimal("1000000000000"))
+        ) {
+            return scientificFor(exact, decimalSeparator, capPrecision)
+        }
+        val localized = localizeNumber(scaled.toPlainString(), decimalSeparator)
         return "≈ $localized"
+    }
+
+    private fun isExactBigDecimalMatch(rational: Rational, bd: BigDecimal): Boolean {
+        val normalized = bd.stripTrailingZeros()
+        val unscaled = normalized.unscaledValue()
+        val scale = normalized.scale()
+        if (kotlin.math.abs(scale) > 3100) return false
+        return if (scale >= 0) {
+            val den = BigInteger.TEN.pow(scale)
+            rational.numerator.multiply(den) == unscaled.multiply(rational.denominator)
+        } else {
+            val num = unscaled.multiply(BigInteger.TEN.pow(-scale))
+            rational.numerator == num.multiply(rational.denominator)
+        }
     }
 
     /**

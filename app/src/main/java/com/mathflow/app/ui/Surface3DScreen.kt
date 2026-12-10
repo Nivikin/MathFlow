@@ -76,21 +76,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SurfaceDomainRange(val label: String, val bound: Double) {
+internal enum class SurfaceDomainRange(val label: String, val bound: Double) {
     R3("[−3; 3]", 3.0),
     R5("[−5; 5]", 5.0),
     R8("[−8; 8]", 8.0)
 }
 
-internal data class Surface3DPreset(val title: String, val formula: String)
+internal data class Surface3DPreset(
+    val title: String,
+    val formula: String,
+    val defaultDomain: SurfaceDomainRange = SurfaceDomainRange.R5
+)
 
 internal val SURFACE_3D_PRESETS: List<Surface3DPreset> = listOf(
-    Surface3DPreset("Волна", "sin(sqrt(x^2 + y^2))"),
-    Surface3DPreset("Седло", "(x^2 - y^2) / 5"),
-    Surface3DPreset("Холмы", "cos(x) * sin(y)"),
-    Surface3DPreset("Гаусс", "3 * exp(-(x^2 + y^2) / 6)"),
-    Surface3DPreset("Воронка", "ln(x^2 + y^2 + 0.4)"),
-    Surface3DPreset("Сфера +", "sqrt(16 - x^2 - y^2)")
+    Surface3DPreset("Волна", "sin(sqrt(x^2 + y^2))", SurfaceDomainRange.R5),
+    Surface3DPreset("Седло", "(x^2 - y^2) / 5", SurfaceDomainRange.R5),
+    Surface3DPreset("Холмы", "cos(x) * sin(y)", SurfaceDomainRange.R5),
+    Surface3DPreset("Гаусс", "3 * exp(-(x^2 + y^2) / 6)", SurfaceDomainRange.R5),
+    Surface3DPreset("Воронка", "ln(x^2 + y^2 + 0.4)", SurfaceDomainRange.R5),
+    Surface3DPreset("Сфера +", "sqrt(16 - x^2 - y^2)", SurfaceDomainRange.R5)
 )
 
 @Composable
@@ -180,7 +184,10 @@ fun Surface3DScreen(
                 options = SURFACE_3D_PRESETS,
                 selected = matchedPreset,
                 label = { it.title },
-                onSelect = { preset -> expr = preset.formula },
+                onSelect = { preset ->
+                    expr = preset.formula
+                    domain = preset.defaultDomain
+                },
                 horizontalPadding = 14.dp,
                 height = 36.dp,
                 fontSize = 12.sp,
@@ -283,7 +290,9 @@ fun Surface3DScreen(
                                         text = "$pName = $fmtP",
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         color = colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.width(72.dp)
                                     )
                                     Slider(
                                         value = curVal.coerceIn(-5f, 5f),
@@ -309,7 +318,9 @@ fun Surface3DScreen(
                                     text = "z₀ = $zSliceTxt",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     color = colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.width(84.dp)
                                 )
                                 Slider(
                                     value = sliceFrac,
@@ -449,16 +460,27 @@ fun Surface3DScreen(
                                 drawText(textMeasurer, "Y", Offset(yx.coerceIn(4f, (w - 16f).coerceAtLeast(4f)), yy.coerceIn(4f, (h - 16f).coerceAtLeast(4f))), axisLabelStyle)
                                 drawText(textMeasurer, "Z", Offset(zx.coerceIn(4f, (w - 16f).coerceAtLeast(4f)), zy.coerceIn(4f, (h - 16f).coerceAtLeast(4f))), axisLabelStyle)
 
-                                // Zero-allocation projection, Lambertian lighting & back-to-front depth sort
-                                val validQuads = Surface3DEngine.projectAndSort(
-                                    grid = grid,
-                                    yawDeg = yaw,
-                                    pitchDeg = pitch,
-                                    zoomScale = zoomScale,
-                                    viewportW = w,
-                                    viewportH = h,
-                                    scratch = renderScratch
-                                )
+                                // Zero-allocation projection, Lambertian lighting & back-to-front depth sort (cached when only z-slice moves)
+                                val projectionFresh = renderScratch.lastGridRef === grid &&
+                                    renderScratch.lastYaw == yaw &&
+                                    renderScratch.lastPitch == pitch &&
+                                    renderScratch.lastZoom == zoomScale &&
+                                    renderScratch.lastW == w &&
+                                    renderScratch.lastH == h
+                                val validQuads = if (projectionFresh) {
+                                    renderScratch.cachedQuadCount
+                                } else {
+                                    Surface3DEngine.projectAndSort(
+                                        grid = grid,
+                                        yawDeg = yaw,
+                                        pitchDeg = pitch,
+                                        zoomScale = zoomScale,
+                                        viewportW = w,
+                                        viewportH = h,
+                                        scratch = renderScratch
+                                    )
+                                }
+                                val validTris = renderScratch.cachedTriCount
 
                                 val n = grid.n
                                 val pxArr = renderScratch.px
@@ -467,46 +489,84 @@ fun Surface3DScreen(
                                 val quadPacked = renderScratch.quadPacked
                                 val quadShade = renderScratch.quadShade
                                 val quadOrder = renderScratch.quadOrder
+                                val quadDepth = renderScratch.quadDepth
 
-                                for (k in 0 until validQuads) {
-                                    val qi = quadOrder[k]
-                                    val packed = quadPacked[qi]
-                                    val j = packed ushr 8
-                                    val i = packed and 0xFF
-                                    val i00 = j * n + i
-                                    val i10 = i00 + 1
-                                    val i01 = i00 + n
-                                    val i11 = i01 + 1
+                                val triPx = renderScratch.triPx
+                                val triPy = renderScratch.triPy
+                                val triDepth = renderScratch.triDepth
+                                val triShade = renderScratch.triShade
+                                val triNormZ = renderScratch.triNormZ
+                                val triOrder = renderScratch.triOrder
 
-                                    scratchPath.reset()
-                                    scratchPath.moveTo(pxArr[i00], pyArr[i00])
-                                    scratchPath.lineTo(pxArr[i10], pyArr[i10])
-                                    scratchPath.lineTo(pxArr[i11], pyArr[i11])
-                                    scratchPath.lineTo(pxArr[i01], pyArr[i01])
-                                    scratchPath.close()
-
-                                    val t = (normZArr[i00] + normZArr[i10] + normZArr[i11] + normZArr[i01]) * 0.25f
+                                fun heatLitColor(t: Float, shade: Float): Color {
                                     val baseHeat = if (t < 0.5f) {
                                         lerp(lowColor, midColor, t * 2f)
                                     } else {
                                         lerp(midColor, highColor, (t - 0.5f) * 2f)
                                     }
-                                    val shade = quadShade[qi]
-                                    val litColor = Color(
+                                    return Color(
                                         red = (baseHeat.red * shade).coerceIn(0f, 1f),
                                         green = (baseHeat.green * shade).coerceIn(0f, 1f),
                                         blue = (baseHeat.blue * shade).coerceIn(0f, 1f),
                                         alpha = if (isDark) 0.80f else 0.84f
                                     )
+                                }
 
-                                    if (!wireframeOnly) {
-                                        drawPath(scratchPath, color = litColor, style = Fill)
+                                // Merge-walk sorted interior quads and smooth boundary rim triangles back-to-front
+                                var qIdx = 0
+                                var tIdx = 0
+                                while (qIdx < validQuads || tIdx < validTris) {
+                                    val drawQuad = when {
+                                        tIdx >= validTris -> true
+                                        qIdx >= validQuads -> false
+                                        else -> quadDepth[quadOrder[qIdx]] <= triDepth[triOrder[tIdx]]
                                     }
-                                    drawPath(
-                                        scratchPath,
-                                        color = if (wireframeOnly) litColor.copy(alpha = 0.95f) else meshLineColor,
-                                        style = quadStroke
-                                    )
+                                    if (drawQuad) {
+                                        val qi = quadOrder[qIdx++]
+                                        val packed = quadPacked[qi]
+                                        val j = packed ushr 8
+                                        val i = packed and 0xFF
+                                        val i00 = j * n + i
+                                        val i10 = i00 + 1
+                                        val i01 = i00 + n
+                                        val i11 = i01 + 1
+
+                                        scratchPath.reset()
+                                        scratchPath.moveTo(pxArr[i00], pyArr[i00])
+                                        scratchPath.lineTo(pxArr[i10], pyArr[i10])
+                                        scratchPath.lineTo(pxArr[i11], pyArr[i11])
+                                        scratchPath.lineTo(pxArr[i01], pyArr[i01])
+                                        scratchPath.close()
+
+                                        val tVal = (normZArr[i00] + normZArr[i10] + normZArr[i11] + normZArr[i01]) * 0.25f
+                                        val litColor = heatLitColor(tVal, quadShade[qi])
+                                        if (!wireframeOnly) {
+                                            drawPath(scratchPath, color = litColor, style = Fill)
+                                        }
+                                        drawPath(
+                                            scratchPath,
+                                            color = if (wireframeOnly) litColor.copy(alpha = 0.95f) else meshLineColor,
+                                            style = quadStroke
+                                        )
+                                    } else {
+                                        val ti = triOrder[tIdx++]
+                                        val pBase = ti * 3
+                                        scratchPath.reset()
+                                        scratchPath.moveTo(triPx[pBase], triPy[pBase])
+                                        scratchPath.lineTo(triPx[pBase + 1], triPy[pBase + 1])
+                                        scratchPath.lineTo(triPx[pBase + 2], triPy[pBase + 2])
+                                        scratchPath.close()
+
+                                        val litColor = heatLitColor(triNormZ[ti], triShade[ti])
+                                        if (!wireframeOnly) {
+                                            drawPath(scratchPath, color = litColor, style = Fill)
+                                        }
+                                        drawPath(
+                                            scratchPath,
+                                            color = if (wireframeOnly) litColor.copy(alpha = 0.95f) else meshLineColor,
+                                            style = quadStroke
+                                        )
+                                    }
                                 }
 
                                 // Smooth Marching Squares contour line at z = zSlice

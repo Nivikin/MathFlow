@@ -2,6 +2,7 @@ package com.mathflow.app.engine
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.MathContext
 import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.floor
@@ -36,7 +37,14 @@ object MathDisplayFormatter {
     private val decimalDotInNumber by lazy(LazyThreadSafetyMode.NONE) { Regex("(\\d)\\.(\\d)") }
     private val powerSpacesRegex by lazy(LazyThreadSafetyMode.NONE) { Regex("\\s*\\^\\s*") }
 
-    fun format(raw: String, decimalSeparator: Char = ','): String {
+    private val groupingCandidateRegex by lazy(LazyThreadSafetyMode.NONE) {
+        Regex("(?<![\\d.,₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])(\\d{5,})(?![\\d⁰¹²³⁴⁵⁶⁷⁸⁹])")
+    }
+
+    fun stripGroupingSpaces(text: String): String =
+        text.replace("\u202F", "").replace("\u00A0", "")
+
+    fun format(raw: String, decimalSeparator: Char = ',', groupingEnabled: Boolean = false): String {
         if (raw.isEmpty()) return raw
         var text = raw.trim()
         text = lnAbsRegex.replace(text, "ln|$1|")
@@ -55,10 +63,31 @@ object MathDisplayFormatter {
         if (decimalSeparator != '.') {
             text = decimalDotInNumber.replace(text, "$1$decimalSeparator$2")
         }
+        if (groupingEnabled) {
+            text = applyThousandsGrouping(text, decimalSeparator)
+        }
         return text
     }
 
-    private fun toSuperscript(exp: String): String = exp.map { ch ->
+    private fun applyThousandsGrouping(text: String, decimalSeparator: Char): String {
+        return groupingCandidateRegex.replace(text) { match ->
+            val start = match.range.first
+            // Skip fractional digits right after a decimal separator
+            if (start > 0 && (text[start - 1] == decimalSeparator || text[start - 1] == '.' || text[start - 1] == ',')) {
+                return@replace match.value
+            }
+            val digits = match.value
+            buildString(digits.length + digits.length / 3) {
+                val rem = digits.length % 3
+                for (i in digits.indices) {
+                    if (i > 0 && (i - rem) % 3 == 0) append('\u202F')
+                    append(digits[i])
+                }
+            }
+        }
+    }
+
+    internal fun toSuperscript(exp: String): String = exp.map { ch ->
         when (ch) {
             '-', '−' -> '⁻'
             '0' -> '⁰'; '1' -> '¹'; '2' -> '²'; '3' -> '³'; '4' -> '⁴'
@@ -67,20 +96,65 @@ object MathDisplayFormatter {
         }
     }.joinToString("")
 
+    fun formatScientific(
+        value: BigDecimal,
+        precision: Int = 8,
+        decimalSeparator: Char = '.'
+    ): String {
+        if (value.compareTo(BigDecimal.ZERO) == 0) return "0"
+        val sigFigs = (precision.coerceIn(1, 10) + 1).coerceIn(2, 11)
+        val rounded = value.round(MathContext(sigFigs, RoundingMode.HALF_UP)).stripTrailingZeros()
+        if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
+        val neg = rounded.signum() < 0
+        val absVal = rounded.abs()
+        val exp = absVal.precision() - absVal.scale() - 1
+        val mantissa = absVal.movePointLeft(exp).stripTrailingZeros().toPlainString()
+        val localizedMantissa = if (decimalSeparator != '.') mantissa.replace('.', decimalSeparator) else mantissa
+        val sign = if (neg) "−" else ""
+        if (exp == 0) return "$sign$localizedMantissa"
+        return "$sign$localizedMantissa × 10${toSuperscript(exp.toString())}"
+    }
+
+    fun formatScientific(
+        value: Double,
+        precision: Int = 8,
+        decimalSeparator: Char = '.'
+    ): String {
+        if (!value.isFinite()) return if (value < 0.0) "−∞" else "∞"
+        if (value == 0.0) return "0"
+        return formatScientific(BigDecimal.valueOf(value), precision, decimalSeparator)
+    }
+
     fun formatEngineeringSi(value: Double, decimalSeparator: Char = ',', precision: Int = 4): String? {
         if (!value.isFinite() || value == 0.0) return null
-        val a = abs(value)
-        if (a < 1000.0 && a >= 1e-2) return null
-        var exp3 = (floor(log10(a) / 3.0).toInt() * 3).coerceIn(-12, 12)
+        return formatEngineeringSi(BigDecimal.valueOf(value), decimalSeparator, precision)
+    }
+
+    fun formatEngineeringSi(value: BigDecimal, decimalSeparator: Char = ',', precision: Int = 4): String? {
+        if (value.compareTo(BigDecimal.ZERO) == 0) return null
+        val absVal = value.abs()
+        val upperThreshold = BigDecimal("1000")
+        val lowerThreshold = BigDecimal("0.01")
+        if (absVal < upperThreshold && absVal >= lowerThreshold) return null
+
+        val normalized = absVal.stripTrailingZeros()
+        val rawExp = normalized.precision() - normalized.scale() - 1
+        var exp3 = Math.floorDiv(rawExp, 3) * 3
         if (exp3 == 0) return null
-        var scaled = value / 10.0.pow(exp3.toDouble())
-        var bd = BigDecimal.valueOf(scaled).setScale(precision.coerceIn(1, 6), RoundingMode.HALF_UP)
-        if (bd.abs() >= BigDecimal("1000") && exp3 < 12) {
+
+        val scaleDigits = precision.coerceIn(1, 6)
+        var bd = value.movePointLeft(exp3).setScale(scaleDigits, RoundingMode.HALF_UP)
+        if (bd.abs() >= upperThreshold) {
             exp3 += 3
-            scaled = value / 10.0.pow(exp3.toDouble())
-            bd = BigDecimal.valueOf(scaled).setScale(precision.coerceIn(1, 6), RoundingMode.HALF_UP)
+            bd = value.movePointLeft(exp3).setScale(scaleDigits, RoundingMode.HALF_UP)
         }
+        if (bd.compareTo(BigDecimal.ZERO) == 0) return null
+
         val prefix = when (exp3) {
+            -24 -> "и"
+            -21 -> "з"
+            -18 -> "а"
+            -15 -> "ф"
             -12 -> "п"
             -9 -> "н"
             -6 -> "мк"
@@ -89,16 +163,22 @@ object MathDisplayFormatter {
             6 -> "М"
             9 -> "Г"
             12 -> "Т"
-            else -> return null
-        }
-        if (bd.abs() >= BigDecimal("1000000") || (bd.compareTo(BigDecimal.ZERO) != 0 && bd.abs() < BigDecimal("0.001"))) {
-            return null
+            15 -> "П"
+            18 -> "Э"
+            21 -> "З"
+            24 -> "И"
+            else -> null
         }
         var plain = bd.stripTrailingZeros().toPlainString()
         if (plain == "-0") plain = "0"
+        if (plain == "0") return null
         val typographic = plain.replace('-', '−')
         val localized = if (decimalSeparator != '.') typographic.replace('.', decimalSeparator) else typographic
-        return "$localized $prefix"
+        return if (prefix != null) {
+            "$localized $prefix"
+        } else {
+            "$localized × 10${toSuperscript(exp3.toString())}"
+        }
     }
 
     fun formatPercentage(exactFraction: String, decimalSeparator: Char = ','): String? {
@@ -134,5 +214,73 @@ object MathDisplayFormatter {
             .replace('.', decimalSeparator)
             .replace('-', '−')
         return if (exactFinite) "$plain%" else "≈ $plain%"
+    }
+
+    /** Formats a numeric value explicitly according to [NumberFormatMode] (NORM / FIX / SCI / ENG). */
+    fun formatNumberByMode(
+        value: Double,
+        mode: NumberFormatMode,
+        precision: Int = 8,
+        decimalSeparator: Char = '.'
+    ): String {
+        if (!value.isFinite()) return if (value < 0.0) "−∞" else "∞"
+        val clean = if (value == 0.0) 0.0 else value
+        val bd = BigDecimal.valueOf(clean)
+        return when (mode) {
+            NumberFormatMode.NORM -> {
+                val raw = NumericExpressionEngine.formatApproximation(clean, precision)
+                if (decimalSeparator != '.') raw.replace('.', decimalSeparator) else raw
+            }
+            NumberFormatMode.FIX -> {
+                val scale = precision.coerceIn(0, 10)
+                val fixed = bd.setScale(scale, RoundingMode.HALF_UP).toPlainString()
+                    .replace('-', '−')
+                if (decimalSeparator != '.') fixed.replace('.', decimalSeparator) else fixed
+            }
+            NumberFormatMode.SCI -> formatScientific(bd, precision.coerceIn(1, 10), decimalSeparator)
+            NumberFormatMode.ENG -> {
+                if (bd.compareTo(BigDecimal.ZERO) == 0) return "0"
+                val absVal = bd.abs().stripTrailingZeros()
+                val rawExp = absVal.precision() - absVal.scale() - 1
+                var exp3 = Math.floorDiv(rawExp, 3) * 3
+                val sigDigits = precision.coerceIn(1, 10)
+                var scaled = bd.movePointLeft(exp3).round(MathContext(sigDigits + 1, RoundingMode.HALF_UP))
+                if (scaled.abs() >= BigDecimal("1000")) {
+                    exp3 += 3
+                    scaled = bd.movePointLeft(exp3).round(MathContext(sigDigits + 1, RoundingMode.HALF_UP))
+                }
+                val mantissa = scaled.stripTrailingZeros().toPlainString()
+                    .replace('-', '−')
+                    .let { if (decimalSeparator != '.') it.replace('.', decimalSeparator) else it }
+                if (exp3 == 0) mantissa else "$mantissa × 10${toSuperscript(exp3.toString())}"
+            }
+        }
+    }
+
+    /** Converts decimal degrees to Degrees° Minutes′ Seconds″ (e.g. 45.5041667 -> 45° 30′ 15″). */
+    fun formatDms(decimalDegrees: Double, decimalSeparator: Char = ','): String? {
+        if (!decimalDegrees.isFinite() || kotlin.math.abs(decimalDegrees) > 1e7) return null
+        val sign = if (decimalDegrees < 0.0) "−" else ""
+        val totalSeconds = kotlin.math.abs(decimalDegrees) * 3600.0
+        val roundedSec100 = kotlin.math.round(totalSeconds * 100.0) / 100.0
+        val deg = (roundedSec100 / 3600.0).toLong()
+        val remAfterDeg = roundedSec100 - deg * 3600.0
+        val min = (remAfterDeg / 60.0).toLong()
+        val sec = (remAfterDeg - min * 60.0).coerceAtLeast(0.0)
+        val secInt = kotlin.math.round(sec)
+        val secStr = if (kotlin.math.abs(sec - secInt) < 1e-2) {
+            secInt.toLong().toString()
+        } else {
+            BigDecimal.valueOf(sec).setScale(2, RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString()
+                .let { if (decimalSeparator != '.') it.replace('.', decimalSeparator) else it }
+        }
+        return "$sign${deg}° ${min}′ ${secStr}″"
+    }
+
+    /** Converts DMS components back to decimal degrees. */
+    fun dmsToDecimal(degrees: Double, minutes: Double = 0.0, seconds: Double = 0.0): Double {
+        val sign = if (degrees < 0.0) -1.0 else 1.0
+        return sign * (kotlin.math.abs(degrees) + kotlin.math.abs(minutes) / 60.0 + kotlin.math.abs(seconds) / 3600.0)
     }
 }

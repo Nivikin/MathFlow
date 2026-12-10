@@ -321,11 +321,18 @@ object ComplexExpressionEngine {
         }
         is PostfixExpression -> {
             val v = eval(node.operand, angleMode)
-            if (node.operator == PostfixOperator.PERCENT) {
-                if (v is Value.Exact) Value.Exact(v.c / ComplexRational(Rational.of(100), Rational.ZERO))
-                else Value.Approx(v.asDouble() / ComplexDouble(100.0, 0.0))
-            } else {
-                throw DomainError("Факториал определён только для целых чисел ≥ 0", node.sourceRange)
+            when (node.operator) {
+                PostfixOperator.PERCENT -> {
+                    if (v is Value.Exact) Value.Exact(v.c / ComplexRational(Rational.of(100), Rational.ZERO))
+                    else Value.Approx(v.asDouble() / ComplexDouble(100.0, 0.0))
+                }
+                PostfixOperator.DEGREE -> {
+                    val f = angleMode.degreeToCurrentFactor()
+                    if (f == 1.0) v else Value.Approx(v.asDouble() * ComplexDouble(f, 0.0))
+                }
+                PostfixOperator.FACTORIAL -> {
+                    throw DomainError("Факториал определён только для целых чисел ≥ 0", node.sourceRange)
+                }
             }
         }
         is FunctionCall -> evalFunc(node, angleMode)
@@ -357,7 +364,7 @@ object ComplexExpressionEngine {
                 }
                 val r = mag.re
                 val degOrRad = ang.re
-                val phiRad = if (angleMode == AngleMode.DEG) degOrRad * PI / 180.0 else degOrRad
+                val phiRad = angleMode.toRadians(degOrRad)
                 val c = kotlin.math.cos(phiRad).let { if (abs(it) < 1e-12) 0.0 else it }
                 val s = kotlin.math.sin(phiRad).let { if (abs(it) < 1e-12) 0.0 else it }
                 val re = (r * c).let { if (abs(it) < 1e-12) 0.0 else it }
@@ -374,7 +381,7 @@ object ComplexExpressionEngine {
             }
             "arg" -> {
                 val rad = a0.asDouble().argRad()
-                val out = if (angleMode == AngleMode.DEG) rad * 180.0 / PI else rad
+                val out = angleMode.fromRadians(rad)
                 Value.Approx(ComplexDouble(out, 0.0))
             }
             "sin" -> Value.Approx(a0.asDouble().sinComplex())
@@ -442,10 +449,10 @@ object ComplexExpressionEngine {
     fun formatPolar(re: Double, im: Double, angleMode: AngleMode, decimals: Int = 2): String {
         val r = hypot(re, im)
         val rawAngle = atan2(im, re)
-        val angle = if (angleMode == AngleMode.DEG) rawAngle * 180.0 / PI else rawAngle
+        val angle = angleMode.fromRadians(rawAngle)
         val rStr = formatNum(r, decimals)
         val aStr = formatNum(angle, decimals)
-        val unit = if (angleMode == AngleMode.DEG) "°" else " рад"
+        val unit = angleMode.unitSuffix()
         return "$rStr ∠ $aStr$unit"
     }
 
@@ -485,8 +492,8 @@ object ComplexExpressionEngine {
         expStr: String
     ): List<SolutionStep> {
         val rawAngle = atan2(imD, reD)
-        val angleVal = if (angleMode == AngleMode.DEG) rawAngle * 180.0 / PI else rawAngle
-        val unit = if (angleMode == AngleMode.DEG) "°" else " рад"
+        val angleVal = angleMode.fromRadians(rawAngle)
+        val unit = angleMode.unitSuffix()
         val angleStr = "${formatNum(angleVal, prec)}$unit"
         return listOf(
             SolutionStep("Алгебраическая форма", "z = $algStr"),

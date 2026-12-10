@@ -73,7 +73,8 @@ class SymbolicAlgebraTest {
         val roots = EquationSolver.solve("x^2-2=0").solutions as EquationSolutionSet.Roots
         assertTrue(roots.roots.all { it is EquationRoot.Approximate })
         assertEquals(-kotlin.math.sqrt(2.0), (roots.roots.first() as EquationRoot.Approximate).value, 1e-10)
-        assertIs<UnsupportedOperation>(runCatching { EquationSolver.solve("x^3=1") }.exceptionOrNull())
+        val cubic = EquationSolver.solve("x^3=1").solutions as EquationSolutionSet.Roots
+        assertEquals("1", (cubic.roots.single() as EquationRoot.Exact).value.toString())
         assertIs<SyntaxError>(runCatching { EquationSolver.solve("x=1=2") }.exceptionOrNull())
         val multi = EquationSolver.solve("x+y=1")
         assertEquals("y", multi.variable)

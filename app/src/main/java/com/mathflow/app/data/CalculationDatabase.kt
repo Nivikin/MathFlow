@@ -8,12 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CalculationEntity::class],
-    version = 4,
+    entities = [CalculationEntity::class, LiveSheetEntity::class],
+    version = 5,
     exportSchema = true
 )
 abstract class CalculationDatabase : RoomDatabase() {
     abstract fun calculationDao(): CalculationDao
+    abstract fun liveSheetDao(): LiveSheetDao
 
     companion object {
         @Volatile
@@ -25,7 +26,7 @@ abstract class CalculationDatabase : RoomDatabase() {
                     context.applicationContext,
                     CalculationDatabase::class.java,
                     "mathflow.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(*ALL_MIGRATIONS).build().also { INSTANCE = it }
             }
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -47,6 +48,20 @@ abstract class CalculationDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE calculations ADD COLUMN encodedDocument TEXT")
             }
         }
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `live_sheets` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`linesSerialized` TEXT NOT NULL, " +
+                        "`isTemplate` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

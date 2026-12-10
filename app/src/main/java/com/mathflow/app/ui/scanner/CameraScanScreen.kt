@@ -1,4 +1,4 @@
-﻿package com.mathflow.app.ui.scanner
+package com.mathflow.app.ui.scanner
 
 import android.Manifest
 import android.content.Context
@@ -130,11 +130,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class ScannerInputMode(val label: String) {
-    CAMERA("РљР°РјРµСЂР°"),
-    DRAW("Р РёСЃРѕРІР°С‚СЊ")
+    CAMERA("Камера"),
+    DRAW("Рисовать")
 }
 
-private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "в€љ(", "log(", ";", "=", "(", ")", "+", "-", "*")
+private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
 
 private fun reticleTopBottom(halfH: Float): Pair<Float, Float> {
     val top = (0.44f - halfH).coerceAtLeast(0.14f)
@@ -180,7 +180,7 @@ fun CameraScanScreen(
     val ocrEngine = ocrEngineLoad.getOrNull()
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     LaunchedEffect(ocrEngine) {
-        // Р¤РѕРЅРѕРІС‹Р№ РїСЂРѕРіСЂРµРІ ONNX-РјРѕРґРµР»РµР№ CoMER РїСЂРё РѕС‚РєСЂС‹С‚РёРё РєР°РјРµСЂС‹ (РїРµСЂРІС‹Р№ СЃРЅРёРјРѕРє СЃСЂР°Р±Р°С‚С‹РІР°РµС‚ Р±РµР· Р·Р°РґРµСЂР¶РєРё)
+        // Фоновый прогрев ONNX-моделей CoMER при открытии камеры (первый снимок срабатывает без задержки)
         runCatching { ocrEngine?.warmUp() }
     }
     DisposableEffect(ocrEngine) {
@@ -211,7 +211,7 @@ fun CameraScanScreen(
     var isProcessing by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
 
-    // Р–РёРІРѕР№ РїСЂРµРґРїСЂРѕСЃРјРѕС‚СЂ С„РѕСЂРјСѓР»С‹ Рё РёРЅРґРёРєР°С‚РѕСЂ СЂРµР·РєРѕСЃС‚Рё РїСЂСЏРјРѕ РІ РІРёРґРѕРёСЃРєР°С‚РµР»Рµ
+    // Живой предпросмотр формулы и индикатор резкости прямо в видоискателе
     var livePreviewExpr by remember { mutableStateOf("") }
     var livePreviewKind by remember { mutableStateOf(ScannedMathKind.INVALID) }
     var liveSharpness by remember { mutableFloatStateOf(40f) }
@@ -238,7 +238,7 @@ fun CameraScanScreen(
         }
     }
 
-    // Р РµРіСѓР»РёСЂСѓРµРјР°СЏ РІС‹СЃРѕС‚Р° СЂР°РјРєРё Р·Р°С…РІР°С‚Р° (0.08..0.32 РѕС‚ РІС‹СЃРѕС‚С‹ РІРёРґРѕРёСЃРєР°С‚РµР»СЏ)
+    // Регулируемая высота рамки захвата (0.08..0.32 от высоты видоискателя)
     var boxHalfHeightFrac by remember { mutableFloatStateOf(0.14f) }
     val boxLeftFrac = 0.07f
     val boxRightFrac = 0.93f
@@ -259,7 +259,7 @@ fun CameraScanScreen(
             }
             if (ocrEngine == null) {
                 statusError = ocrEngineLoad.exceptionOrNull()?.localizedMessage
-                    ?: "РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ РѕС„Р»Р°Р№РЅ-РјРѕРґРµР»СЊ СЂР°СЃРїРѕР·РЅР°РІР°РЅРёСЏ"
+                    ?: "Не удалось загрузить офлайн-модель распознавания"
                 isProcessing = false
                 return@launch
             }
@@ -269,12 +269,12 @@ fun CameraScanScreen(
                 }
                 ocrEngine.recognize(gray)
             }.onFailure { err ->
-                statusError = "РћС€РёР±РєР° СЂР°СЃРїРѕР·РЅР°РІР°РЅРёСЏ: ${err.localizedMessage ?: "РїРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰С‘ СЂР°Р·"}"
+                statusError = "Ошибка распознавания: ${err.localizedMessage ?: "попробуйте ещё раз"}"
             }.getOrNull()
             ocrResult = result
             editableLatex = result?.latex.orEmpty()
             val recognized = result?.reconstructedExpression.orEmpty()
-            // Р•СЃР»Рё live-СЃРєР°РЅРµСЂ Р·Р° РјРіРЅРѕРІРµРЅРёРµ РґРѕ СЃРЅРёРјРєР° СѓР¶Рµ РїРѕР№РјР°Р» РІР°Р»РёРґРЅСѓСЋ С„РѕСЂРјСѓР»Сѓ, Р° РєР°РґСЂ РїСЂРё РЅР°Р¶Р°С‚РёРё СЃРјР°Р·Р°Р»СЃСЏ вЂ” РїРѕРґСЃС‚СЂР°С…РѕРІС‹РІР°РµРј
+            // Если live-сканер за мгновение до снимка уже поймал валидную формулу, а кадр при нажатии смазался — подстраховываем
             editableFormula = if (recognized.isNotBlank() && result?.parsed?.isValid == true) {
                 recognized
             } else if (recognized.isBlank() && livePreviewExpr.isNotBlank()) {
@@ -283,7 +283,7 @@ fun CameraScanScreen(
                 recognized
             }
             if (editableFormula.isBlank()) {
-                statusError = "Р¤РѕСЂРјСѓР»Р° РЅРµ СЂР°СЃРїРѕР·РЅР°РЅР°. РџРѕРґРЅРµСЃРёС‚Рµ РєР°РјРµСЂСѓ Р±Р»РёР¶Рµ РёР»Рё РІРІРµРґРёС‚Рµ РІСЂСѓС‡РЅСѓСЋ РЅРёР¶Рµ."
+                statusError = "Формула не распознана. Поднесите камеру ближе или введите вручную ниже."
             }
             isProcessing = false
         }
@@ -301,7 +301,7 @@ fun CameraScanScreen(
                     processBitmapForOcr(decoded)
                 } else {
                     isProcessing = false
-                    statusError = "РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ РІС‹Р±СЂР°РЅРЅРѕРµ РёР·РѕР±СЂР°Р¶РµРЅРёРµ"
+                    statusError = "Не удалось открыть выбранное изображение"
                 }
             }
         }
@@ -389,7 +389,7 @@ fun CameraScanScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "РќР°Р·Р°Рґ")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
                     }
                     LiquidSegmentedSlider(
                         options = ScannerInputMode.entries,
@@ -521,7 +521,7 @@ fun CameraScanScreen(
                                     }
                                 }
                             }.onFailure { err ->
-                                cameraError = err.localizedMessage ?: "РљР°РјРµСЂР° РЅРµРґРѕСЃС‚СѓРїРЅР° РЅР° СЌС‚РѕРј СѓСЃС‚СЂРѕР№СЃС‚РІРµ"
+                                cameraError = err.localizedMessage ?: "Камера недоступна на этом устройстве"
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
@@ -609,7 +609,7 @@ fun CameraScanScreen(
                     }
                 }
 
-                // Top controls (Mode switcher РљР°РјРµСЂР° | Р РёСЃРѕРІР°С‚СЊ + clean vector flash icon)
+                // Top controls (Mode switcher Камера | Рисовать + clean vector flash icon)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -631,7 +631,7 @@ fun CameraScanScreen(
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "РќР°Р·Р°Рґ")
+                                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
                             }
                         }
                         LiquidSegmentedSlider(
@@ -659,7 +659,7 @@ fun CameraScanScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
-                                        contentDescription = if (torchEnabled) "Р’С‹РєР»СЋС‡РёС‚СЊ РІСЃРїС‹С€РєСѓ" else "Р’РєР»СЋС‡РёС‚СЊ РІСЃРїС‹С€РєСѓ",
+                                        contentDescription = if (torchEnabled) "Выключить вспышку" else "Включить вспышку",
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -673,7 +673,7 @@ fun CameraScanScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "РўР°Рї вЂ” С„РѕРєСѓСЃ В· Р©РёРїРѕРє вЂ” Р·СѓРј В· РџРѕС‚СЏРЅРёС‚Рµ СЂР°РјРєСѓ",
+                            text = "Тап — фокус · Щипок — зум · Потяните рамку",
                             color = Color.White.copy(alpha = 0.80f),
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
@@ -686,7 +686,7 @@ fun CameraScanScreen(
                                 contentColor = Color.White
                             ) {
                                 Text(
-                                    text = String.format(Locale.ROOT, "%.1fГ—", zoomRatio),
+                                    text = String.format(Locale.ROOT, "%.1f×", zoomRatio),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -707,10 +707,10 @@ fun CameraScanScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("РљР°РјРµСЂР° РЅРµРґРѕСЃС‚СѓРїРЅР°", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Камера недоступна", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                             Button(onClick = { galleryLauncher.launch("image/*") }) {
-                                Text("Р’С‹Р±СЂР°С‚СЊ С„РѕС‚Рѕ РёР· РіР°Р»РµСЂРµРё")
+                                Text("Выбрать фото из галереи")
                             }
                         }
                     }
@@ -758,7 +758,7 @@ fun CameraScanScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "РџСЂРµРґРїСЂРѕСЃРјРѕС‚СЂ В· РЅР°Р¶РјРёС‚Рµ РґР»СЏ СЂРµС€РµРЅРёСЏ",
+                                        text = "Предпросмотр · нажмите для решения",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.72f)
                                     )
@@ -800,7 +800,7 @@ fun CameraScanScreen(
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ) {
                                     Text(
-                                        text = "Р РµС€РёС‚СЊ",
+                                        text = "Решить",
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold
@@ -825,7 +825,7 @@ fun CameraScanScreen(
                             modifier = Modifier.width(88.dp)
                         ) {
                             Text(
-                                text = "Р“Р°Р»РµСЂРµСЏ",
+                                text = "Галерея",
                                 modifier = Modifier.padding(vertical = 10.dp),
                                 style = MaterialTheme.typography.labelLarge,
                                 textAlign = TextAlign.Center
@@ -876,14 +876,14 @@ fun CameraScanScreen(
                                                         processBitmapForOcr(cropped)
                                                     } else {
                                                         isProcessing = false
-                                                        statusError = "РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕР»СѓС‡РёС‚СЊ РєР°РґСЂ СЃ РєР°РјРµСЂС‹"
+                                                        statusError = "Не удалось получить кадр с камеры"
                                                     }
                                                 }
                                             }
 
                                             override fun onError(exception: ImageCaptureException) {
                                                 isProcessing = false
-                                                statusError = exception.localizedMessage ?: "РћС€РёР±РєР° СЃСЉС‘РјРєРё"
+                                                statusError = exception.localizedMessage ?: "Ошибка съёмки"
                                             }
                                         }
                                     )
@@ -912,7 +912,7 @@ fun CameraScanScreen(
                             }
                         }
 
-                        // РЎРёРјРјРµС‚СЂРёС‡РЅС‹Р№ РїСѓСЃС‚РѕР№ СЃРїРµР№СЃРµСЂ РІРјРµСЃС‚Рѕ РЅРµРЅСѓР¶РЅРѕР№ РїР»Р°С€РєРё "100% РѕС„Р»Р°Р№РЅ"
+                        // Симметричный пустой спейсер вместо ненужной плашки "100% офлайн"
                         Spacer(modifier = Modifier.width(88.dp))
                     }
                 }
@@ -946,10 +946,10 @@ private fun ScannerPermissionView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "РќР°Р·Р°Рґ")
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
             }
             Text(
-                text = "РЎРєР°РЅРµСЂ С„РѕСЂРјСѓР»",
+                text = "Сканер формул",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 6.dp)
@@ -983,21 +983,21 @@ private fun ScannerPermissionView(
                         }
                     }
                     Text(
-                        text = "Р Р°СЃРїРѕР·РЅР°РІР°РЅРёРµ С„РѕСЂРјСѓР» РѕС„Р»Р°Р№РЅ",
+                        text = "Распознавание формул офлайн",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "РљР°РјРµСЂР° РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ С‚РѕР»СЊРєРѕ РґР»СЏ СЃСЉС‘РјРєРё С„РѕСЂРјСѓР». " +
-                            "Р Р°СЃРїРѕР·РЅР°РІР°РЅРёРµ РґСЂРѕР±РµР№, СЃС‚РµРїРµРЅРµР№, Р»РѕРіР°СЂРёС„РјРѕРІ, СѓСЂР°РІРЅРµРЅРёР№ Рё СЃРёСЃС‚РµРј РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ Р»РѕРєР°Р»СЊРЅРѕ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ Р±РµР· РёРЅС‚РµСЂРЅРµС‚Р°.",
+                        text = "Камера используется только для съёмки формул. " +
+                            "Распознавание дробей, степеней, логарифмов, уравнений и систем выполняется локально на устройстве без интернета.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     if (permissionRequested) {
                         Text(
-                            text = "Р”РѕСЃС‚СѓРї Рє РєР°РјРµСЂРµ РЅРµ РІС‹РґР°РЅ. Р’С‹ РјРѕР¶РµС‚Рµ СЂР°Р·СЂРµС€РёС‚СЊ РµРіРѕ РІ РЅР°СЃС‚СЂРѕР№РєР°С… РёР»Рё РІС‹Р±СЂР°С‚СЊ С„РѕС‚Рѕ РёР· РіР°Р»РµСЂРµРё.",
+                            text = "Доступ к камере не выдан. Вы можете разрешить его в настройках или выбрать фото из галереи.",
                             style = MaterialTheme.typography.labelSmall,
                             color = colorScheme.error,
                             textAlign = TextAlign.Center
@@ -1008,14 +1008,14 @@ private fun ScannerPermissionView(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Р Р°Р·СЂРµС€РёС‚СЊ РєР°РјРµСЂСѓ")
+                        Text("Разрешить камеру")
                     }
                     OutlinedButton(
                         onClick = onPickGallery,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Р’С‹Р±СЂР°С‚СЊ С„РѕС‚Рѕ РёР· РіР°Р»РµСЂРµРё")
+                        Text("Выбрать фото из галереи")
                     }
                 }
             }
@@ -1024,8 +1024,8 @@ private fun ScannerPermissionView(
 }
 
 /**
- * РџСЂСЏРјРѕРµ РёР·РІР»РµС‡РµРЅРёРµ GrayImage РёР· Y-РїР»РѕСЃРєРѕСЃС‚Рё РєР°РґСЂР° CameraX ImageAnalysis СЃ СѓС‡С‘С‚РѕРј РїРѕРІРѕСЂРѕС‚Р°
- * Рё С†РµРЅС‚СЂР°Р»СЊРЅРѕРіРѕ РєСЂРѕРїР° FILL_CENTER (0 РїСЂРѕРјРµР¶СѓС‚РѕС‡РЅС‹С… Bitmap-Р°Р»Р»РѕРєР°С†РёР№).
+ * Прямое извлечение GrayImage из Y-плоскости кадра CameraX ImageAnalysis с учётом поворота
+ * и центрального кропа FILL_CENTER (0 промежуточных Bitmap-аллокаций).
  */
 private fun extractYuvReticleGrayImage(
     image: ImageProxy,

@@ -132,7 +132,7 @@ fun Geometry3DScreen(
     val parsedInputs = selectedMode.fields.associate { f ->
         f.key to (Geometry3DEngine.parsePositive(fieldInputs[f.key].orEmpty()) ?: Double.NaN)
     }
-    val engineAngleMode = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+    val engineAngleMode = AngleMode.fromCode(angleMode)
     val outcome = remember(selectedMode, parsedInputs.toMap(), sidesCount, engineAngleMode, decimalSeparator, precision) {
         Geometry3DEngine.calculate(
             mode = selectedMode,

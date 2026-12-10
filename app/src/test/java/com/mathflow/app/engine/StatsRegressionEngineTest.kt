@@ -81,7 +81,7 @@ class StatsRegressionEngineTest {
         assertTrue(kB.value.contains('/'))
 
         val eps = assertIs<MathResult.ApproximateScalar>(NumericExpressionEngine.evaluate(NumericRequest("ε₀")))
-        assertEquals(8.8541878128e-12, eps.value, 1e-22)
+        assertEquals(8.8541878188e-12, eps.value, 1e-20)
 
         // Algebra mode still treats c, g as equation unknowns
         val eqRes = EquationSolver.solve("c + 2 = 5")

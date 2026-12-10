@@ -47,6 +47,8 @@ import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.UserVariable
 import com.mathflow.app.engine.UserVariableEvaluation
 import com.mathflow.app.engine.UserVariableManager
+import com.mathflow.app.ui.components.LiquidHeaderActionPill
+import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 
@@ -78,7 +80,7 @@ fun VariablesScreen(
     var nameInput by remember { mutableStateOf("") }
     var exprInput by remember { mutableStateOf("") }
 
-    val engineAngle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+    val engineAngle = AngleMode.fromCode(angleMode)
     val cleanName = nameInput.trim()
     val overrideSpec = remember(cleanName) {
         if (cleanName.isNotEmpty() && UserVariableManager.isValidVariableName(cleanName)) {
@@ -112,61 +114,39 @@ fun VariablesScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-                }
-                Text(
-                    text = "Переменные",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (variables.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClearAll()
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_delete),
-                            contentDescription = "Очистить все переменные",
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Surface(
-                    onClick = {
-                        if (!editorOpen) {
-                            nameInput = ""
-                            exprInput = ""
+            MathFlowTopBar(
+                title = "Переменные",
+                onBack = onClose,
+                actions = {
+                    if (variables.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClearAll()
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_delete),
+                                contentDescription = "Очистить все переменные",
+                                tint = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                        editorOpen = !editorOpen
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.primaryContainer,
-                    contentColor = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(start = 4.dp, end = 6.dp)
-                ) {
-                    Text(
+                    }
+                    LiquidHeaderActionPill(
                         text = if (editorOpen) "Скрыть" else "+ Добавить",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        emphasized = !editorOpen,
+                        onClick = {
+                            if (!editorOpen) {
+                                nameInput = ""
+                                exprInput = ""
+                            }
+                            editorOpen = !editorOpen
+                        }
                     )
                 }
-            }
+            )
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

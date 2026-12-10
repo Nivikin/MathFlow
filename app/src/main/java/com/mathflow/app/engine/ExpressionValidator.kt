@@ -11,7 +11,8 @@ enum class ExpressionStatus {
 data class ExpressionValidation(
     val status: ExpressionStatus,
     val message: String? = null,
-    val normalized: String? = null
+    val normalized: String? = null,
+    val errorRange: SourceRange? = null
 ) {
     val canEvaluate: Boolean get() = status in setOf(
         ExpressionStatus.VALID_EXPRESSION,
@@ -39,15 +40,17 @@ object ExpressionValidator {
         mode: ValidationMode = ValidationMode.NUMERIC,
         checkNumericDomain: Boolean = true,
         hasAns: Boolean = true,
-        userVariables: Map<String, UserVariable> = emptyMap()
-    ): ExpressionValidation = validatePlan(source, mode, checkNumericDomain, hasAns, userVariables).validation
+        userVariables: Map<String, UserVariable> = emptyMap(),
+        implicitMultHigherPrecedence: Boolean = false
+    ): ExpressionValidation = validatePlan(source, mode, checkNumericDomain, hasAns, userVariables, implicitMultHigherPrecedence).validation
 
     fun validatePlan(
         source: String,
         mode: ValidationMode = ValidationMode.NUMERIC,
         checkNumericDomain: Boolean = true,
         hasAns: Boolean = true,
-        userVariables: Map<String, UserVariable> = emptyMap()
+        userVariables: Map<String, UserVariable> = emptyMap(),
+        implicitMultHigherPrecedence: Boolean = false
     ): ValidatedPlan {
         val text = source.trim()
         if (text.isEmpty()) return ValidatedPlan(ExpressionValidation(ExpressionStatus.EMPTY))
@@ -62,8 +65,8 @@ object ExpressionValidator {
             if (lines.size < 2) {
                 return ValidatedPlan(ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод"))
             }
-            if (lines.size > 3) {
-                return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Поддерживаются системы 2×2 и 3×3"))
+            if (lines.size > 6) {
+                return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Поддерживаются системы до 6×6"))
             }
             for (line in lines) {
                 val b = parenthesisBalance(line)
@@ -96,9 +99,22 @@ object ExpressionValidator {
         }
 
         val equalCount = text.count { it == '=' }
-        if (equalCount > 1) return ValidatedPlan(ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "В уравнении должен быть один знак ="))
+        if (equalCount > 1) {
+            val secondEq = text.indexOf('=', text.indexOf('=') + 1).coerceAtLeast(0)
+            return ValidatedPlan(
+                ExpressionValidation(
+                    ExpressionStatus.INVALID_SYNTAX,
+                    "В уравнении должен быть один знак =",
+                    errorRange = SourceRange(secondEq, (secondEq + 1).coerceAtMost(text.length))
+                )
+            )
+        }
         val balance = parenthesisBalance(text)
-        if (balance < 0) return ValidatedPlan(ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "Лишняя закрывающая скобка"))
+        if (balance < 0) {
+            val badIdx = firstUnmatchedCloseParenIndex(text)
+            val range = badIdx?.let { SourceRange(it, (it + 1).coerceAtMost(text.length)) }
+            return ValidatedPlan(ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "Лишняя закрывающая скобка", errorRange = range))
+        }
         if (balance > 0) return ValidatedPlan(ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод"))
         if (trailingOperator.containsMatchIn(text) || trailingDecimalOnly.containsMatchIn(text) ||
             text.endsWith("=") || text.endsWith("<") || text.endsWith(">") || text.endsWith("≤") || text.endsWith("≥")
@@ -167,13 +183,8 @@ object ExpressionValidator {
                         if (!EquationSolver.canValidateAsEquation(parsed, null)) {
                             return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Степень уравнения слишком велика для символьного решения"))
                         }
-                    } else {
-                        val isBiquadratic = normalized.degree == 4 && variable != null &&
-                            normalized.coefficient(variable, 3) == Rational.ZERO &&
-                            normalized.coefficient(variable, 1) == Rational.ZERO
-                        if (normalized.degree > 2 && !isBiquadratic) {
-                            return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Поддерживаются линейные, квадратные и биквадратные уравнения"))
-                        }
+                    } else if (normalized.degree > 8) {
+                        return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Степень уравнения превышает допустимый предел"))
                     }
                     ValidatedPlan(
                         validation = ExpressionValidation(ExpressionStatus.VALID_EQUATION, normalized = "$normalized = 0"),
@@ -189,7 +200,7 @@ object ExpressionValidator {
                     ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Эта операция пока не поддерживается"))
                 }
             } else {
-                val tree = ExpressionParser(text, userVariables.keys).parse()
+                val tree = ExpressionParser(text, userVariables.keys, implicitMultHigherPrecedence).parse()
                 val functionIssue = functionSupportIssue(tree, mode)
                 if (functionIssue != null) return ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, functionIssue))
                 if (mode == ValidationMode.NUMERIC) {
@@ -214,10 +225,17 @@ object ExpressionValidator {
                     ) {
                         return ValidatedPlan(ExpressionValidation(ExpressionStatus.VALID_EXPRESSION), expressionTree = tree)
                     }
-                    when (val result = NumericExpressionEngine.evaluateTree(tree, NumericRequest(text, variables = userVariables))) {
+                    when (val result = NumericExpressionEngine.evaluateTree(
+                        tree,
+                        NumericRequest(
+                            text,
+                            variables = userVariables,
+                            implicitMultHigherPrecedence = implicitMultHigherPrecedence
+                        )
+                    )) {
                         is MathResult.Failure -> {
                             val validation = if (isDomainFailure(result.message)) {
-                                ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, result.message)
+                                ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, result.message, errorRange = result.sourceRange)
                             } else ExpressionValidation(ExpressionStatus.VALID_EXPRESSION)
                             ValidatedPlan(validation, expressionTree = tree)
                         }
@@ -230,12 +248,23 @@ object ExpressionValidator {
                 }
             }
         } catch (error: UnsupportedOperation) {
-            ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, error.message ?: "Эта операция пока не поддерживается"))
+            ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, error.message ?: "Эта операция пока не поддерживается", errorRange = error.sourceRange))
         } catch (error: DivisionByZero) {
-            ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "На ноль делить нельзя"))
+            ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, "На ноль делить нельзя", errorRange = error.sourceRange))
+        } catch (error: NumericOverflow) {
+            ValidatedPlan(ExpressionValidation(ExpressionStatus.DOMAIN_ERROR, error.message ?: "Число вне допустимого диапазона", errorRange = error.sourceRange))
+        } catch (error: ExpressionTooComplex) {
+            ValidatedPlan(ExpressionValidation(ExpressionStatus.UNSUPPORTED, error.message ?: "Слишком сложное выражение", errorRange = error.sourceRange))
         } catch (error: MathEngineError) {
-            val validation = if (isIncompleteError(text, error)) ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод")
-            else ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "Проверьте оператор")
+            val validation = if (isIncompleteError(text, error)) {
+                ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод", errorRange = error.sourceRange)
+            } else {
+                ExpressionValidation(
+                    ExpressionStatus.INVALID_SYNTAX,
+                    error.message?.takeIf { it.isNotBlank() } ?: "Проверьте выражение",
+                    errorRange = error.sourceRange
+                )
+            }
             ValidatedPlan(validation)
         } catch (_: IllegalArgumentException) {
             ValidatedPlan(ExpressionValidation(ExpressionStatus.INVALID_SYNTAX, "Проверьте выражение"))
@@ -356,6 +385,20 @@ object ExpressionValidator {
             ']' -> if (--bracketBalance < 0) return -1
         }
         return balance + bracketBalance
+    }
+
+    private fun firstUnmatchedCloseParenIndex(text: String): Int? {
+        var balance = 0
+        var bracketBalance = 0
+        text.forEachIndexed { idx, char ->
+            when (char) {
+                '(', '（' -> balance++
+                ')', '）' -> if (--balance < 0) return idx
+                '[' -> bracketBalance++
+                ']' -> if (--bracketBalance < 0) return idx
+            }
+        }
+        return null
     }
 
     fun autoCloseParentheses(source: String): String {

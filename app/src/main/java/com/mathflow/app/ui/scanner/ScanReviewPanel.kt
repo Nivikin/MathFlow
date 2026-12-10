@@ -52,14 +52,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.LatexMathParser
 import com.mathflow.app.engine.MathDisplayFormatter
+import com.mathflow.app.engine.MathResult
+import com.mathflow.app.engine.NumericExpressionEngine
+import com.mathflow.app.engine.NumericRequest
 import com.mathflow.app.engine.OcrResult
 import com.mathflow.app.engine.ScannedExpressionParser
 import com.mathflow.app.engine.ScannedMathKind
 import com.mathflow.app.engine.ValidationMode
+import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathFieldSerializer
+import com.mathflow.app.input.MathOperator
+import com.mathflow.app.input.MathSequence
 import com.mathflow.app.ui.CalculatorKeyboardMode
 import com.mathflow.app.ui.CalculatorViewModel
 import com.mathflow.app.ui.MathFieldView
@@ -67,7 +74,57 @@ import com.mathflow.app.ui.components.LiquidHeaderActionPill
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.MathFlowTopBar
 
-private val REVIEW_QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
+private val REVIEW_QUICK_FIX_TOKENS = listOf("+", "-", "*", "=", "(", ")", "^", "/", "√(", "log(", ";", "x", "y")
+
+private data class NumericEqualityCheck(
+    val leftDisplay: String,
+    val rightDisplay: String,
+    val isEqual: Boolean
+)
+
+private fun evaluateNumericEqualityOrNull(
+    expr: String,
+    angleMode: String,
+    precision: Int,
+    decimalSeparator: Char
+): NumericEqualityCheck? {
+    if ('\n' in expr || expr.count { it == '=' } != 1) return null
+    val parts = expr.split('=')
+    if (parts.size != 2) return null
+    val lhs = parts[0].trim()
+    val rhs = parts[1].trim()
+    if (lhs.isEmpty() || rhs.isEmpty()) return null
+    val angle = AngleMode.fromCode(angleMode)
+    val leftRes = NumericExpressionEngine.evaluate(NumericRequest(lhs, angle, precision))
+    val rightRes = NumericExpressionEngine.evaluate(NumericRequest(rhs, angle, precision))
+    fun extract(r: MathResult): Pair<Double, String>? = when (r) {
+        is MathResult.ExactScalar -> {
+            val d = com.mathflow.app.engine.RationalDisplay.toBigDecimalApprox(r.value)?.toDouble() ?: return null
+            d to MathDisplayFormatter.format(r.value, decimalSeparator)
+        }
+        is MathResult.ApproximateScalar -> r.value to MathDisplayFormatter.format(r.exactDisplay ?: r.formatted, decimalSeparator)
+        else -> null
+    }
+    val (lv, lText) = extract(leftRes) ?: return null
+    val (rv, rText) = extract(rightRes) ?: return null
+    val tol = kotlin.math.max(1e-7, kotlin.math.max(kotlin.math.abs(lv), kotlin.math.abs(rv)) * 1e-7)
+    return NumericEqualityCheck(lText, rText, kotlin.math.abs(lv - rv) <= tol)
+}
+
+private fun buildReviewPreviewDocument(expr: String): MathFieldDocument? {
+    if (expr.isBlank() || '\n' in expr) return null
+    if (expr.count { it == '=' } == 1) {
+        val parts = expr.split('=')
+        val lhsDoc = runCatching { MathFieldSerializer.fromTextForDisplay(parts[0].trim()) }.getOrNull()
+        val rhsDoc = runCatching { MathFieldSerializer.fromTextForDisplay(parts[1].trim()) }.getOrNull()
+        if (lhsDoc != null && rhsDoc != null) {
+            return MathFieldDocument(
+                root = MathSequence(lhsDoc.root.children + MathOperator("=") + rhsDoc.root.children)
+            )
+        }
+    }
+    return runCatching { MathFieldSerializer.fromTextForDisplay(expr) }.getOrNull()
+}
 
 /**
  * Post-capture review & editing panel extracted from CameraScanScreen:
@@ -110,8 +167,13 @@ internal fun ScanReviewContent(
         parsed.kind == ScannedMathKind.LINEAR_SYSTEM ||
         Regex("""(?<![a-zA-Z])[xy](?![a-zA-Z0-9])""").containsMatchIn(cleanedExpr)
 
-    val livePreview = remember(cleanedExpr, angleMode, precision, decimalSeparator, isAlgebra) {
-        if (cleanedExpr.isBlank() || !parsed.isValid) null
+    val numericEquality = remember(cleanedExpr, angleMode, precision, decimalSeparator, isAlgebra) {
+        if (cleanedExpr.isBlank() || '=' !in cleanedExpr) null
+        else evaluateNumericEqualityOrNull(cleanedExpr, angleMode, precision, decimalSeparator)
+    }
+
+    val livePreview = remember(cleanedExpr, angleMode, precision, decimalSeparator, isAlgebra, numericEquality) {
+        if (cleanedExpr.isBlank() || !parsed.isValid || numericEquality != null) null
         else CalculatorViewModel.validateAndEvaluate(
             expression = cleanedExpr,
             angleMode = angleMode,
@@ -123,8 +185,7 @@ internal fun ScanReviewContent(
     }
 
     val previewDoc = remember(cleanedExpr) {
-        if (cleanedExpr.isBlank() || '\n' in cleanedExpr) null
-        else runCatching { MathFieldSerializer.fromTextForDisplay(cleanedExpr) }.getOrNull()
+        buildReviewPreviewDocument(cleanedExpr)
     }
     val canGraph = remember(cleanedExpr, parsed.isValid) {
         parsed.isValid && cleanedExpr.isNotBlank() && '\n' !in cleanedExpr && GraphEngine.compile(cleanedExpr) != null
@@ -454,7 +515,19 @@ internal fun ScanReviewContent(
                         }
 
                         val answerText = livePreview?.primary?.takeIf { it.isNotBlank() }
-                        if (answerText != null) {
+                        if (numericEquality != null) {
+                            val eqSummary = if (numericEquality.isEqual) {
+                                "${numericEquality.leftDisplay} = ${numericEquality.rightDisplay} · Верно"
+                            } else {
+                                "${numericEquality.leftDisplay} ≠ ${numericEquality.rightDisplay} · Неверно"
+                            }
+                            Text(
+                                text = eqSummary,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (numericEquality.isEqual) colorScheme.primary else colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else if (answerText != null) {
                             Text(
                                 text = "= ${MathDisplayFormatter.format(answerText, decimalSeparator)}",
                                 style = MaterialTheme.typography.titleLarge,

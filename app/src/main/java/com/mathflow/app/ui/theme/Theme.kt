@@ -85,13 +85,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFF28467A),
             onPrimaryContainer = Color(0xFFDCE6FF),
             secondary = Color(0xFFB7C6E2),
+            secondaryContainer = Color(0xFF232B3A),
+            onSecondaryContainer = Color(0xFFE0E6F2),
             tertiary = Color(0xFFFFB4AB),
             background = Color(0xFF11141B),
             surface = Color(0xFF191E28),
             surfaceVariant = Color(0xFF252C39),
             onSurface = Color(0xFFE8ECF5),
             onSurfaceVariant = Color(0xFFB8C0D0),
-            outline = Color(0xFF3B4557)
+            outline = Color(0xFF3B4557),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF7D2421),
+            onErrorContainer = Color(0xFFFFDAD6)
         )
     } else {
         lightColorScheme(
@@ -100,13 +106,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFFDCE6FF),
             onPrimaryContainer = Color(0xFF102B5D),
             secondary = Color(0xFF52617A),
+            secondaryContainer = Color(0xFFE6ECF6),
+            onSecondaryContainer = Color(0xFF1A2438),
             tertiary = Color(0xFFB54434),
             background = Color(0xFFF4F6FA),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFE9EDF5),
             onSurface = Color(0xFF171B24),
             onSurfaceVariant = Color(0xFF596273),
-            outline = Color(0xFFD4D9E3)
+            outline = Color(0xFFD4D9E3),
+            error = Color(0xFFBA1A1A),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002)
         )
     }
     AccentPalette.VIOLET -> if (isDark) {
@@ -116,13 +128,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFF4D3189),
             onPrimaryContainer = Color(0xFFEBE2FF),
             secondary = Color(0xFFCBBEE6),
+            secondaryContainer = Color(0xFF2A243B),
+            onSecondaryContainer = Color(0xFFE9E2F6),
             tertiary = Color(0xFFFFB2C8),
             background = Color(0xFF12101A),
             surface = Color(0xFF1B1826),
             surfaceVariant = Color(0xFF272336),
             onSurface = Color(0xFFEEEAF6),
             onSurfaceVariant = Color(0xFFC4BBD4),
-            outline = Color(0xFF3E3852)
+            outline = Color(0xFF3E3852),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF7D2421),
+            onErrorContainer = Color(0xFFFFDAD6)
         )
     } else {
         lightColorScheme(
@@ -131,13 +149,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFFECE4FF),
             onPrimaryContainer = Color(0xFF26105B),
             secondary = Color(0xFF62597C),
+            secondaryContainer = Color(0xFFEDEAF6),
+            onSecondaryContainer = Color(0xFF221C35),
             tertiary = Color(0xFFB54166),
             background = Color(0xFFF5F4FA),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFECEAF5),
             onSurface = Color(0xFF1A1724),
             onSurfaceVariant = Color(0xFF5D566F),
-            outline = Color(0xFFD6D2E4)
+            outline = Color(0xFFD6D2E4),
+            error = Color(0xFFBA1A1A),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002)
         )
     }
     AccentPalette.EMERALD -> if (isDark) {
@@ -147,13 +171,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFF0C5237),
             onPrimaryContainer = Color(0xFFBDFFDE),
             secondary = Color(0xFFB3CCC0),
+            secondaryContainer = Color(0xFF1E2D26),
+            onSecondaryContainer = Color(0xFFDCECE4),
             tertiary = Color(0xFF9AC9FF),
             background = Color(0xFF0F1613),
             surface = Color(0xFF17201C),
             surfaceVariant = Color(0xFF212E28),
             onSurface = Color(0xFFE6F0EB),
             onSurfaceVariant = Color(0xFFB3C5BC),
-            outline = Color(0xFF374A41)
+            outline = Color(0xFF374A41),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF7D2421),
+            onErrorContainer = Color(0xFFFFDAD6)
         )
     } else {
         lightColorScheme(
@@ -162,13 +192,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFFCFF7E5),
             onPrimaryContainer = Color(0xFF053320),
             secondary = Color(0xFF4B6458),
+            secondaryContainer = Color(0xFFE2EFE9),
+            onSecondaryContainer = Color(0xFF142820),
             tertiary = Color(0xFF2B6CB0),
             background = Color(0xFFF2F7F4),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFE5EFEA),
             onSurface = Color(0xFF141E19),
             onSurfaceVariant = Color(0xFF51635A),
-            outline = Color(0xFFCDE0D6)
+            outline = Color(0xFFCDE0D6),
+            error = Color(0xFFBA1A1A),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002)
         )
     }
     AccentPalette.ROSE -> if (isDark) {
@@ -178,13 +214,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFF812440),
             onPrimaryContainer = Color(0xFFFFD9E1),
             secondary = Color(0xFFE2BDC6),
+            secondaryContainer = Color(0xFF34242A),
+            onSecondaryContainer = Color(0xFFF3E2E6),
             tertiary = Color(0xFFA9C4FF),
             background = Color(0xFF181114),
             surface = Color(0xFF23191D),
             surfaceVariant = Color(0xFF32242A),
             onSurface = Color(0xFFF4E9EC),
             onSurfaceVariant = Color(0xFFD1BCC2),
-            outline = Color(0xFF4B373F)
+            outline = Color(0xFF4B373F),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF7D2421),
+            onErrorContainer = Color(0xFFFFDAD6)
         )
     } else {
         lightColorScheme(
@@ -193,13 +235,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFFFFE0E8),
             onPrimaryContainer = Color(0xFF4D0920),
             secondary = Color(0xFF74565E),
+            secondaryContainer = Color(0xFFF4E6EA),
+            onSecondaryContainer = Color(0xFF2E1A20),
             tertiary = Color(0xFF315FAF),
             background = Color(0xFFFAF3F5),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFF3E6EA),
             onSurface = Color(0xFF23171B),
             onSurfaceVariant = Color(0xFF6B585E),
-            outline = Color(0xFFE2CFD5)
+            outline = Color(0xFFE2CFD5),
+            error = Color(0xFFBA1A1A),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002)
         )
     }
     AccentPalette.GRAPHITE -> if (isDark) {
@@ -209,13 +257,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFF3A4456),
             onPrimaryContainer = Color(0xFFE5EAF4),
             secondary = Color(0xFFBFC5CF),
+            secondaryContainer = Color(0xFF252931),
+            onSecondaryContainer = Color(0xFFE4E7EE),
             tertiary = Color(0xFF8CD3FF),
             background = Color(0xFF121316),
             surface = Color(0xFF1B1D22),
             surfaceVariant = Color(0xFF262A31),
             onSurface = Color(0xFFEAEDF2),
             onSurfaceVariant = Color(0xFFB8BEC9),
-            outline = Color(0xFF3F4550)
+            outline = Color(0xFF3F4550),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF7D2421),
+            onErrorContainer = Color(0xFFFFDAD6)
         )
     } else {
         lightColorScheme(
@@ -224,13 +278,19 @@ private fun staticSchemeFor(palette: AccentPalette, isDark: Boolean): ColorSchem
             primaryContainer = Color(0xFFE0E5EE),
             onPrimaryContainer = Color(0xFF19202B),
             secondary = Color(0xFF59606D),
+            secondaryContainer = Color(0xFFE8EBF0),
+            onSecondaryContainer = Color(0xFF1D222B),
             tertiary = Color(0xFF2C6FB8),
             background = Color(0xFFF4F5F7),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFE8EBEF),
             onSurface = Color(0xFF181B20),
             onSurfaceVariant = Color(0xFF5C626E),
-            outline = Color(0xFFD2D6DE)
+            outline = Color(0xFFD2D6DE),
+            error = Color(0xFFBA1A1A),
+            onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6),
+            onErrorContainer = Color(0xFF410002)
         )
     }
 }

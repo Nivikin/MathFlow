@@ -3,6 +3,7 @@ package com.mathflow.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.SoundEffectConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -27,12 +29,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,9 +60,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
@@ -68,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +130,8 @@ fun CalculatorScreen(
     onSaveVariable: (UserVariable) -> Unit = {},
     onOpenVariables: () -> Unit = {},
     onSetAngleMode: (String) -> Unit,
+    onSetNumberFormatMode: (String) -> Unit = {},
+    onSetMemoryValue: (String) -> Unit = {},
     onSaveCalculation: (CalculationRecord) -> Unit,
     onScrubbingChanged: (Boolean) -> Unit = {},
     onHistoryGestureLockChanged: (Boolean) -> Unit = {},
@@ -133,7 +150,9 @@ fun CalculatorScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
     var equalsPulseNonce by remember { mutableIntStateOf(0) }
 
     var onboardingStep by rememberSaveable(onboardingActive, onboardingReplayNonce) {
@@ -178,7 +197,10 @@ fun CalculatorScreen(
 
     LaunchedEffect(onboardingActive, onboardingStep, vm.isScrubbing, vm.serializedExpression) {
         if (onboardingActive && onboardingStep == OnboardingStep.LIVE_SCRUB && !onboardingStepDone) {
-            if (vm.isScrubbing || vm.serializedExpression != baselineExprForStep) {
+            if (vm.serializedExpression.isBlank()) {
+                vm.loadOnboardingDemo()
+                baselineExprForStep = vm.serializedExpression
+            } else if (vm.isScrubbing || vm.serializedExpression != baselineExprForStep) {
                 onboardingStepDone = true
                 delay(550L)
                 onboardingStep = OnboardingStep.PULL_HISTORY
@@ -223,8 +245,11 @@ fun CalculatorScreen(
         }
     }
 
-    val triggerHaptic: (HapticFeedbackType) -> Unit = remember(settings.hapticsEnabled, haptic) {
-        { type -> if (settings.hapticsEnabled) haptic.performHapticFeedback(type) }
+    val triggerHaptic: (HapticFeedbackType) -> Unit = remember(settings.hapticsEnabled, settings.soundEnabled, haptic, view) {
+        { type ->
+            if (settings.hapticsEnabled) haptic.performHapticFeedback(type)
+            if (settings.soundEnabled) view.playSoundEffect(SoundEffectConstants.CLICK)
+        }
     }
     val onLongPressCopy: (String) -> Unit = remember(context, triggerHaptic) {
         { textToCopy ->
@@ -236,8 +261,12 @@ fun CalculatorScreen(
 
     LaunchedEffect(
         settings.angleMode,
+        settings.numberFormatMode,
+        settings.implicitMultHigherPrecedence,
+        settings.memoryValue,
         settings.precision,
         settings.decimalSeparatorChar,
+        settings.repeatEqualsEnabled,
         lastHistoryAnswer,
         userVariables
     ) {
@@ -269,7 +298,10 @@ fun CalculatorScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { vm.flushPendingRecord(onSaveCalculation) }
+        onDispose {
+            vm.flushEncodedDocumentNow()
+            vm.flushPendingRecord(onSaveCalculation)
+        }
     }
 
     LaunchedEffect(restoredCalculation?.nonce) {
@@ -466,9 +498,7 @@ fun CalculatorScreen(
         ExpressionStatus.DOMAIN_ERROR
     )
 
-    val engDisplayRaw = remember(evaluated.result, hasResult, decSep) {
-        if (!hasResult) null else CalculatorViewModel.formatEngineeringForResult(evaluated.result, decSep)
-    }
+    val engDisplayRaw = vm.engDisplayRaw
     val activeDisplayRaw = remember(rawPrimary, rawSecondary, vm.showDecimalPrimary, vm.showEngPrimary, engDisplayRaw, hasResult) {
         when {
             hasResult && vm.showEngPrimary && !engDisplayRaw.isNullOrBlank() -> engDisplayRaw
@@ -476,45 +506,7 @@ fun CalculatorScreen(
             else -> rawPrimary
         }
     }
-    val chips = remember(
-        evaluated.result,
-        evaluated.validation,
-        rawPrimary,
-        rawSecondary,
-        activeDisplayRaw,
-        hasResult,
-        vm.serializedExpression,
-        vm.showEngPrimary,
-        decSep,
-        userVariables,
-        settings.angleMode,
-        settings.precision,
-        vm.effectiveLastAnswer
-    ) {
-        if (!hasResult) {
-            CalculatorViewModel.buildErrorAlternativeChips(
-                serializedExpression = vm.serializedExpression,
-                validation = evaluated.validation,
-                angleMode = settings.angleMode,
-                precision = settings.precision,
-                decimalSeparator = decSep,
-                userVariables = userVariables,
-                lastAnswer = vm.effectiveLastAnswer
-            )
-        } else CalculatorViewModel.buildAlternativeChips(
-            result = evaluated.result,
-            rawPrimary = rawPrimary,
-            rawSecondary = rawSecondary,
-            serializedExpression = vm.serializedExpression,
-            decimalSeparator = decSep,
-            activePrimaryDisplay = activeDisplayRaw,
-            userVariables = userVariables,
-            angleMode = settings.angleMode,
-            precision = settings.precision,
-            lastAnswer = vm.effectiveLastAnswer,
-            showEngPrimary = vm.showEngPrimary
-        )
-    }
+    val chips = vm.alternativeChips
     val resultDocument = remember(activeDisplayRaw, evaluated.result, hasResult, vm.showDecimalPrimary, vm.showEngPrimary, resultIsError, decSep) {
         if (!hasResult || resultIsError || vm.showEngPrimary) null
         else if (evaluated.result is MathResult.Matrix) {
@@ -538,13 +530,96 @@ fun CalculatorScreen(
     }
     val isIncomplete = evaluated.validation.status == ExpressionStatus.INCOMPLETE && vm.errorMessage.isBlank()
     val displayResultText = vm.errorMessage.ifBlank {
-        if (activeDisplayRaw.isNotBlank()) MathDisplayFormatter.format(activeDisplayRaw, decSep)
+        if (activeDisplayRaw.isNotBlank()) MathDisplayFormatter.format(activeDisplayRaw, decSep, settings.groupingEnabled)
         else evaluated.validation.message ?: if (evaluated.validation.status == ExpressionStatus.INCOMPLETE) "Продолжите ввод" else ""
+    }
+
+    val performSmartPaste: () -> Unit = remember(context, triggerHaptic) {
+        {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+            val normalized = SmartPasteNormalizer.normalize(clipText)
+            if (normalized.isNotBlank()) {
+                triggerHaptic(HapticFeedbackType.TextHandleMove)
+                vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(normalized) }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (ev.isCtrlPressed) {
+                    when (ev.key) {
+                        Key.C -> {
+                            val cleanCopy = MathDisplayFormatter.stripGroupingSpaces(displayResultText)
+                                .trim().removePrefix("≈").trim()
+                            if (hasResult && cleanCopy.isNotBlank()) onLongPressCopy(cleanCopy)
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.V -> {
+                            performSmartPaste()
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.Z -> {
+                            if (ev.isShiftPressed) vm.redo() else vm.undo()
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.Y -> {
+                            vm.redo()
+                            return@onPreviewKeyEvent true
+                        }
+                        else -> Unit
+                    }
+                }
+                when (ev.key) {
+                    Key.Enter, Key.NumPadEnter -> {
+                        onMainKey("=")
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.Backspace -> {
+                        onEditAction("⌫")
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.Escape, Key.Delete -> {
+                        onMainKey("AC")
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.DirectionLeft -> {
+                        onEditAction("←")
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.DirectionRight -> {
+                        onEditAction("→")
+                        return@onPreviewKeyEvent true
+                    }
+                    else -> Unit
+                }
+                val ch = ev.utf16CodePoint.takeIf { it > 0 }?.toChar() ?: return@onPreviewKeyEvent false
+                when (ch) {
+                    in '0'..'9' -> { onMainKey(ch.toString()); true }
+                    '.', ',' -> { onMainKey(decSep.toString()); true }
+                    '+' -> { onMainKey("+"); true }
+                    '-', '−' -> { onMainKey("−"); true }
+                    '*', '×' -> { onMainKey("×"); true }
+                    '/', '÷' -> { onMainKey("÷"); true }
+                    '^' -> { onEditAction("^"); true }
+                    '(' -> { onEditAction("("); true }
+                    ')' -> { onEditAction(")"); true }
+                    '%' -> { onMainKey("%"); true }
+                    '!' -> { vm.applyBinaryOperatorInput { it.insertText("!") }; true }
+                    '=' -> { onMainKey("="); true }
+                    else -> false
+                }
+            }
             .then(
                 if (onboardingActive) {
                     Modifier.onGloballyPositioned { coords ->
@@ -554,41 +629,63 @@ fun CalculatorScreen(
             )
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(start = 12.dp, top = 2.dp, end = 12.dp, bottom = 9.dp)) {
-            val compact = maxHeight < 570.dp
-            val rowGap = if (compact) 3.dp else 5.dp
+            val isLandscapeTwoPane = maxWidth >= 600.dp && maxWidth > maxHeight
+            val isPortraitTablet = maxWidth >= 600.dp && maxHeight >= maxWidth
+            val compact = !isLandscapeTwoPane && maxHeight < 570.dp
+            val rowGap = if (compact || isLandscapeTwoPane) 4.dp else 5.dp
             val heightBoost = when (settings.keypadHeightMode) {
                 "COMPACT" -> -3.dp
                 "LARGE" -> 3.dp
                 else -> 0.dp
             }
-            val modeRowHeight = if (compact) 26.dp else 32.dp
-            val utilityRowHeight = ((if (compact) 30.dp else 40.dp) + heightBoost).coerceAtLeast(28.dp)
+            val modeRowHeight = if (compact) 28.dp else 32.dp
+            val utilityRowHeight = ((if (compact) 32.dp else 40.dp) + heightBoost).coerceAtLeast(30.dp)
             val reservedForNonKeypad = when (settings.keypadHeightMode) {
                 "COMPACT" -> if (compact) 348.dp else 362.dp
                 "LARGE" -> if (compact) 320.dp else 322.dp
                 else -> if (compact) 336.dp else 340.dp
             }
-            val keyHeight = ((maxHeight - reservedForNonKeypad) / 5f).coerceIn(32.dp, 56.dp)
+            val keyHeight = ((maxHeight - reservedForNonKeypad) / 5f).coerceIn(36.dp, 56.dp)
             val totalKeypadHeight = modeRowHeight +
                 utilityRowHeight * 2 +
                 keyHeight * 5 +
                 rowGap * 3 +
                 20.dp
 
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(rowGap)
-            ) {
-                CalculatorHeader(
-                    onOpenSettings = onOpenSettings,
-                    onOpenScanner = onOpenScanner,
-                    angleMode = settings.angleMode,
-                    onSelectAngle = onSetAngleMode,
-                    hapticsEnabled = settings.hapticsEnabled,
-                    compact = compact
-                )
+            val onFormulaPositionedCb: ((LayoutCoordinates) -> Unit)? = if (onboardingActive) {
+                { coords ->
+                    val rc = rootCoords
+                    if (rc != null && rc.isAttached && coords.isAttached) {
+                        val raw = rc.localBoundingBoxOf(coords, clipBounds = false)
+                        val padV = with(density) { 6.dp.toPx() }
+                        val padH = with(density) { 8.dp.toPx() }
+                        val rect = Rect(
+                            left = (raw.left - padH).coerceAtLeast(0f),
+                            top = (raw.top - padV).coerceAtLeast(0f),
+                            right = raw.right + padH,
+                            bottom = raw.bottom + padV
+                        )
+                        val next = onboardingAnchors.copy(formulaNumberRect = rect)
+                        if (next != onboardingAnchors) onboardingAnchors = next
+                    }
+                }
+            } else null
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val openMoreAction = {
+                triggerHaptic(HapticFeedbackType.TextHandleMove)
+                expandedTab = when (vm.keyboardMode) {
+                    CalculatorKeyboardMode.TRIGONOMETRY -> ExpandedKeyboardTab.TRIG
+                    CalculatorKeyboardMode.ANALYSIS -> ExpandedKeyboardTab.ANALYSIS
+                    CalculatorKeyboardMode.ALGEBRA ->
+                        if (expandedTab == ExpandedKeyboardTab.MATRICES) ExpandedKeyboardTab.MATRICES
+                        else ExpandedKeyboardTab.SYMBOLS
+                    CalculatorKeyboardMode.BASIC -> expandedTab
+                }
+                expandedKeyboardOpen = true
+            }
+
+            val displayCardSlot: @Composable (Modifier) -> Unit = { cardMod ->
+                Box(modifier = cardMod) {
                     CalculatorDisplayCard(
                         document = vm.document,
                         serializedExpression = vm.serializedExpression,
@@ -616,12 +713,13 @@ fun CalculatorScreen(
                         },
                         onLongPressCopy = onLongPressCopy,
                         resultIsError = resultIsError,
+                        errorRange = evaluated.validation.errorRange,
                         isIncomplete = isIncomplete,
                         hasResult = hasResult,
                         showDecimalPrimary = vm.showDecimalPrimary,
                         equalsPulseNonce = equalsPulseNonce,
                         algebraMode = vm.keyboardMode == CalculatorKeyboardMode.ALGEBRA,
-                        compact = compact,
+                        compact = compact || isLandscapeTwoPane,
                         canUndo = vm.canUndo,
                         canRedo = vm.canRedo,
                         onUndo = {
@@ -632,15 +730,7 @@ fun CalculatorScreen(
                             triggerHaptic(HapticFeedbackType.TextHandleMove)
                             vm.redo()
                         },
-                        onSmartPaste = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            val normalized = SmartPasteNormalizer.normalize(clipText)
-                            if (normalized.isNotBlank()) {
-                                triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText(normalized) }
-                            }
-                        },
+                        onSmartPaste = performSmartPaste,
                         onSwipeBackspace = {
                             if (vm.serializedExpression.isNotEmpty()) {
                                 vm.mutate { it.backspace() }
@@ -651,10 +741,54 @@ fun CalculatorScreen(
                             triggerHaptic(HapticFeedbackType.TextHandleMove)
                             onOpenVariables()
                         },
+                        angleMode = settings.angleMode,
+                        numberFormatMode = settings.numberFormatMode,
+                        isComplexResult = evaluated.result is MathResult.ComplexResult,
+                        memoryValue = vm.memoryValue,
+                        onCycleAngleMode = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            val next = when (settings.angleMode) {
+                                "DEG" -> "RAD"
+                                "RAD" -> "GRAD"
+                                else -> "DEG"
+                            }
+                            onSetAngleMode(next)
+                        },
+                        onCycleNumberFormatMode = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            val next = when (settings.numberFormatMode) {
+                                "NORM" -> "FIX"
+                                "FIX" -> "SCI"
+                                "SCI" -> "ENG"
+                                else -> "NORM"
+                            }
+                            onSetNumberFormatMode(next)
+                        },
+                        onInsertImaginary = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            vm.applyInputAfterEquals(isBinaryOperator = false) { it.insertText("i") }
+                        },
+                        onMemoryAdd = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            vm.memoryAdd(onSetMemoryValue)
+                        },
+                        onMemorySubtract = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            vm.memorySubtract(onSetMemoryValue)
+                        },
+                        onMemoryRecall = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            vm.memoryRecall()
+                        },
+                        onMemoryClear = {
+                            triggerHaptic(HapticFeedbackType.TextHandleMove)
+                            vm.memoryClear(onSetMemoryValue)
+                        },
                         scrubCallbacks = scrubCallbacks,
                         historyDrawerOpen = historyDrawerOpen,
                         onToggleHistoryDrawer = { open -> historyDrawerOpen = open },
                         onPullingHistoryChanged = { pulling -> isPullingHistory = pulling },
+                        onFormulaPositioned = onFormulaPositionedCb,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
@@ -665,18 +799,8 @@ fun CalculatorScreen(
                                             val box = rc.localBoundingBoxOf(coords, clipBounds = false)
                                             val handleW = with(density) { 132.dp.toPx() }
                                             val handleH = with(density) { 38.dp.toPx() }
-                                            val formulaTop = box.top + with(density) { 36.dp.toPx() }
-                                            val formulaBot = (box.top + with(density) { 70.dp.toPx() })
-                                                .coerceAtLeast(formulaTop + with(density) { 32.dp.toPx() })
-                                                .coerceAtMost(box.bottom - with(density) { 8.dp.toPx() })
                                             val next = onboardingAnchors.copy(
                                                 displayCardRect = box,
-                                                formulaNumberRect = Rect(
-                                                    left = box.left + with(density) { 10.dp.toPx() },
-                                                    top = formulaTop,
-                                                    right = box.right - with(density) { 10.dp.toPx() },
-                                                    bottom = formulaBot
-                                                ),
                                                 topHandleRect = Rect(
                                                     left = box.center.x - handleW * 0.5f,
                                                     top = box.top,
@@ -740,10 +864,152 @@ fun CalculatorScreen(
                         )
                     }
                 }
+            }
+
+            if (isLandscapeTwoPane) {
+                val landEditHeight = 44.dp
+                val landKeyHeight = ((maxHeight - landEditHeight - 28.dp) / 5f).coerceIn(44.dp, 64.dp)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(0.44f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CalculatorHeader(
+                            onOpenSettings = onOpenSettings,
+                            onOpenScanner = onOpenScanner,
+                            angleMode = settings.angleMode,
+                            onSelectAngle = onSetAngleMode,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            compact = true
+                        )
+                        KeyboardModeRow(vm.keyboardMode, 34.dp, onSelectMode)
+                        ContextFunctionRow(
+                            mode = vm.keyboardMode,
+                            rowHeight = 44.dp,
+                            onAction = onInsertTokenAction,
+                            onLongAction = onInsertLongTokenAction,
+                            onOpenMore = openMoreAction
+                        )
+                        displayCardSlot(Modifier.weight(1f).fillMaxWidth())
+                    }
+                    Box(modifier = Modifier.weight(0.56f).fillMaxHeight()) {
+                        AnimatedContent(
+                            targetState = expandedKeyboardOpen,
+                            transitionSpec = {
+                                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                            },
+                            label = "landscape_keypad_morph"
+                        ) { isExpanded ->
+                            if (isExpanded) {
+                                ExpandedKeyboardPanel(
+                                    selectedTab = expandedTab,
+                                    modeRowHeight = 34.dp,
+                                    bottomRowHeight = landKeyHeight,
+                                    onSelectTab = { tab ->
+                                        triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                        expandedTab = tab
+                                    },
+                                    onInsertAction = onInsertTokenAction,
+                                    onInsertPhysicalConstant = onInsertConstantSpec,
+                                    onEditAction = onEditAction,
+                                    onClose = {
+                                        triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                        expandedKeyboardOpen = false
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    EditingToolbar(
+                                        keyHeight = landEditHeight,
+                                        onAction = onEditAction,
+                                        onLongAction = onEditLongAction
+                                    )
+                                    MainKeypadGrid(
+                                        keyHeight = landKeyHeight,
+                                        algebraMode = vm.keyboardMode == CalculatorKeyboardMode.ALGEBRA,
+                                        canCalculate = if (vm.keyboardMode == CalculatorKeyboardMode.ALGEBRA) {
+                                            evaluated.validation.canEvaluate && !vm.hasPlaceholders
+                                        } else true,
+                                        decimalSeparator = decSep,
+                                        onKey = onMainKey,
+                                        onLongKey = onMainLongKey
+                                    )
+                                }
+                            }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = historyDrawerOpen,
+                            enter = fadeIn(tween(180)) + slideInVertically(spring(dampingRatio = 0.94f, stiffness = 420f)) { -it / 3 },
+                            exit = fadeOut(tween(140)) + slideOutVertically(tween(150)) { -it / 3 }
+                        ) {
+                            PullDownHistoryDrawer(
+                                entries = recentHistory,
+                                decimalSeparator = decSep,
+                                groupingEnabled = settings.groupingEnabled,
+                                onTapResult = { entry ->
+                                    triggerHaptic(HapticFeedbackType.TextHandleMove)
+                                    val rawRes = MathDisplayFormatter.stripGroupingSpaces(entry.result).trim().removePrefix("≈").trim()
+                                    val cleanText = MathDisplayFormatter.format(rawRes, decSep).replace(" ", "")
+                                    val fallback = rawRes.replace('-', '−')
+                                    vm.applyInputAfterEquals(isBinaryOperator = false) {
+                                        it.insertText(if (cleanText.isNotBlank()) cleanText else fallback)
+                                    }
+                                    historyDrawerOpen = false
+                                },
+                                onLongPressRestore = { entry ->
+                                    triggerHaptic(HapticFeedbackType.LongPress)
+                                    vm.restoreFromHistory(
+                                        RestoredCalculation(
+                                            nonce = 0L,
+                                            expression = entry.expression,
+                                            calculationType = entry.calculationType,
+                                            encodedDocument = entry.encodedDocument
+                                        )
+                                    )
+                                    if (entry.angleMode == "DEG" || entry.angleMode == "RAD") {
+                                        onSetAngleMode(entry.angleMode)
+                                    }
+                                    historyDrawerOpen = false
+                                },
+                                onClose = { historyDrawerOpen = false },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            } else {
+            val contentWidthMod = if (isPortraitTablet) Modifier.widthIn(max = 520.dp).fillMaxWidth() else Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(rowGap)
+            ) {
+                Box(modifier = if (isPortraitTablet) Modifier.widthIn(max = 640.dp).fillMaxWidth() else Modifier.fillMaxWidth()) {
+                    CalculatorHeader(
+                        onOpenSettings = onOpenSettings,
+                        onOpenScanner = onOpenScanner,
+                        angleMode = settings.angleMode,
+                        onSelectAngle = onSetAngleMode,
+                        hapticsEnabled = settings.hapticsEnabled,
+                        compact = compact
+                    )
+                }
+
+                displayCardSlot(
+                    Modifier
+                        .weight(1f)
+                        .then(if (isPortraitTablet) Modifier.widthIn(max = 640.dp).fillMaxWidth() else Modifier.fillMaxWidth())
+                )
 
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
+                    modifier = contentWidthMod
                         .height(totalKeypadHeight)
                 ) {
                     AnimatedContent(
@@ -808,18 +1074,7 @@ fun CalculatorScreen(
                                     rowHeight = utilityRowHeight,
                                     onAction = onInsertTokenAction,
                                     onLongAction = onInsertLongTokenAction,
-                                    onOpenMore = {
-                                        triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                        expandedTab = when (vm.keyboardMode) {
-                                            CalculatorKeyboardMode.TRIGONOMETRY -> ExpandedKeyboardTab.TRIG
-                                            CalculatorKeyboardMode.ANALYSIS -> ExpandedKeyboardTab.ANALYSIS
-                                            CalculatorKeyboardMode.ALGEBRA ->
-                                                if (expandedTab == ExpandedKeyboardTab.MATRICES) ExpandedKeyboardTab.MATRICES
-                                                else ExpandedKeyboardTab.SYMBOLS
-                                            CalculatorKeyboardMode.BASIC -> expandedTab
-                                        }
-                                        expandedKeyboardOpen = true
-                                    }
+                                    onOpenMore = openMoreAction
                                 )
                                 Box(
                                     modifier = Modifier
@@ -852,6 +1107,7 @@ fun CalculatorScreen(
                                         canCalculate = if (vm.keyboardMode == CalculatorKeyboardMode.ALGEBRA) {
                                             evaluated.validation.canEvaluate && !vm.hasPlaceholders
                                         } else true,
+                                        decimalSeparator = decSep,
                                         onKey = onMainKey,
                                         onLongKey = onMainLongKey
                                     )
@@ -870,9 +1126,10 @@ fun CalculatorScreen(
                         PullDownHistoryDrawer(
                             entries = recentHistory,
                             decimalSeparator = decSep,
+                            groupingEnabled = settings.groupingEnabled,
                             onTapResult = { entry ->
                                 triggerHaptic(HapticFeedbackType.TextHandleMove)
-                                val rawRes = entry.result.trim().removePrefix("≈").trim()
+                                val rawRes = MathDisplayFormatter.stripGroupingSpaces(entry.result).trim().removePrefix("≈").trim()
                                 val cleanText = MathDisplayFormatter.format(rawRes, decSep).replace(" ", "")
                                 val fallback = rawRes.replace('-', '−')
                                 vm.applyInputAfterEquals(isBinaryOperator = false) {
@@ -900,6 +1157,7 @@ fun CalculatorScreen(
                         )
                     }
                 }
+            }
             }
         }
 
@@ -929,6 +1187,7 @@ fun CalculatorScreen(
 private fun PullDownHistoryDrawer(
     entries: List<CalculationEntity>,
     decimalSeparator: Char,
+    groupingEnabled: Boolean = true,
     onTapResult: (CalculationEntity) -> Unit,
     onLongPressRestore: (CalculationEntity) -> Unit,
     onClose: () -> Unit,
@@ -1008,11 +1267,11 @@ private fun PullDownHistoryDrawer(
                     contentPadding = PaddingValues(bottom = 4.dp)
                 ) {
                     itemsIndexed(entries.take(6), key = { idx, item -> "${item.id}_$idx" }) { _, item ->
-                        val exprPretty = remember(item.expression, decimalSeparator) {
-                            MathDisplayFormatter.format(item.expression, decimalSeparator)
+                        val exprPretty = remember(item.expression, decimalSeparator, groupingEnabled) {
+                            MathDisplayFormatter.format(item.expression, decimalSeparator, groupingEnabled)
                         }
-                        val resPretty = remember(item.result, decimalSeparator) {
-                            MathDisplayFormatter.format(item.result, decimalSeparator)
+                        val resPretty = remember(item.result, decimalSeparator, groupingEnabled) {
+                            MathDisplayFormatter.format(item.result, decimalSeparator, groupingEnabled)
                         }
                         Surface(
                             modifier = Modifier
@@ -1070,41 +1329,44 @@ private fun CalculatorHeader(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().height(if (compact) 31.dp else 44.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compact) 40.dp else 46.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             "MathFlow",
-            style = MaterialTheme.typography.titleLarge,
+            style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp) else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = colorScheme.onBackground,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         LiquidTogglePill(
-            options = remember { listOf("DEG", "RAD") },
+            options = remember { listOf("DEG", "RAD", "GRAD") },
             selected = angleMode,
-            label = { it },
+            label = { if (it == "GRAD") "GRD" else it },
             onSelect = { chosen ->
                 if (chosen != angleMode) {
                     onSelectAngle(chosen)
                 }
             },
-            height = if (compact) 26.dp else 30.dp,
+            height = if (compact) 32.dp else 36.dp,
             fontSize = 11.sp,
-            horizontalItemPadding = 6.dp,
+            horizontalItemPadding = 5.dp,
             hapticsEnabled = hapticsEnabled,
             modifier = Modifier
-                .width(if (compact) 86.dp else 96.dp)
+                .width(if (compact) 118.dp else 132.dp)
                 .padding(end = 2.dp)
         )
-        IconButton(onClick = onOpenScanner, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onOpenScanner, modifier = Modifier.size(44.dp)) {
             Icon(
                 painterResource(R.drawable.ic_camera_scan),
                 contentDescription = "Сканер формул",
                 tint = colorScheme.onBackground
             )
         }
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
             Icon(
                 painterResource(R.drawable.ic_settings),
                 contentDescription = "Настройки",

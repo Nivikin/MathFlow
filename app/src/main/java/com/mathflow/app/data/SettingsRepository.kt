@@ -18,9 +18,16 @@ data class AppSettings(
     val accentPalette: String = "BLUE",
     val dynamicColor: Boolean = false,
     val angleMode: String = "DEG",
+    val numberFormatMode: String = "NORM",
     val precision: Int = 8,
     val decimalSeparator: String = ",",
     val hapticsEnabled: Boolean = true,
+    val soundEnabled: Boolean = false,
+    val groupingEnabled: Boolean = true,
+    val repeatEqualsEnabled: Boolean = true,
+    val implicitMultHigherPrecedence: Boolean = false,
+    val memoryValue: String = "",
+    val lastConverterCategory: String = "LENGTH",
     val keypadHeightMode: String = "STANDARD",
     val hasCompletedOnboarding: Boolean = false
 ) {
@@ -32,9 +39,16 @@ class SettingsRepository(private val context: Context) {
     private val accentKey = stringPreferencesKey("accent_palette")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val angleKey = stringPreferencesKey("angle_mode")
+    private val numberFormatKey = stringPreferencesKey("number_format_mode")
     private val precisionKey = intPreferencesKey("precision")
     private val decimalSepKey = stringPreferencesKey("decimal_separator")
     private val hapticsKey = booleanPreferencesKey("haptics_enabled")
+    private val soundKey = booleanPreferencesKey("sound_enabled")
+    private val groupingKey = booleanPreferencesKey("grouping_enabled")
+    private val repeatEqualsKey = booleanPreferencesKey("repeat_equals_enabled")
+    private val implicitMultPrecKey = booleanPreferencesKey("implicit_mult_higher_precedence")
+    private val memoryValueKey = stringPreferencesKey("memory_register_m")
+    private val converterCategoryKey = stringPreferencesKey("last_converter_category")
     private val keypadHeightKey = stringPreferencesKey("keypad_height_mode")
     private val onboardingCompletedKey = booleanPreferencesKey("has_completed_onboarding")
     private val liveSheetKey = stringPreferencesKey("live_sheet_lines_v1")
@@ -48,9 +62,16 @@ class SettingsRepository(private val context: Context) {
             accentPalette = defaultAccent,
             dynamicColor = prefs[dynamicColorKey] ?: false,
             angleMode = normalizeAngleMode(prefs[angleKey]),
+            numberFormatMode = normalizeNumberFormatMode(prefs[numberFormatKey]),
             precision = normalizePrecision(prefs[precisionKey]),
             decimalSeparator = normalizeDecimalSeparator(prefs[decimalSepKey]),
             hapticsEnabled = prefs[hapticsKey] ?: true,
+            soundEnabled = prefs[soundKey] ?: false,
+            groupingEnabled = prefs[groupingKey] ?: true,
+            repeatEqualsEnabled = prefs[repeatEqualsKey] ?: true,
+            implicitMultHigherPrecedence = prefs[implicitMultPrecKey] ?: false,
+            memoryValue = prefs[memoryValueKey] ?: "",
+            lastConverterCategory = prefs[converterCategoryKey]?.takeIf { it.isNotBlank() } ?: "LENGTH",
             keypadHeightMode = normalizeKeypadHeight(prefs[keypadHeightKey]),
             hasCompletedOnboarding = prefs[onboardingCompletedKey] ?: false
         )
@@ -81,6 +102,19 @@ class SettingsRepository(private val context: Context) {
         context.mathFlowDataStore.edit { it[angleKey] = normalized }
     }
 
+    suspend fun setNumberFormatMode(value: String) {
+        val normalized = normalizeNumberFormatMode(value)
+        context.mathFlowDataStore.edit { it[numberFormatKey] = normalized }
+    }
+
+    suspend fun setImplicitMultHigherPrecedence(enabled: Boolean) {
+        context.mathFlowDataStore.edit { it[implicitMultPrecKey] = enabled }
+    }
+
+    suspend fun setMemoryValue(value: String) {
+        context.mathFlowDataStore.edit { it[memoryValueKey] = value.trim() }
+    }
+
     suspend fun setPrecision(value: Int) {
         val normalized = normalizePrecision(value)
         context.mathFlowDataStore.edit { it[precisionKey] = normalized }
@@ -93,6 +127,22 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.mathFlowDataStore.edit { it[hapticsKey] = enabled }
+    }
+
+    suspend fun setSoundEnabled(enabled: Boolean) {
+        context.mathFlowDataStore.edit { it[soundKey] = enabled }
+    }
+
+    suspend fun setGroupingEnabled(enabled: Boolean) {
+        context.mathFlowDataStore.edit { it[groupingKey] = enabled }
+    }
+
+    suspend fun setRepeatEqualsEnabled(enabled: Boolean) {
+        context.mathFlowDataStore.edit { it[repeatEqualsKey] = enabled }
+    }
+
+    suspend fun setLastConverterCategory(categoryName: String) {
+        context.mathFlowDataStore.edit { it[converterCategoryKey] = categoryName }
     }
 
     suspend fun setKeypadHeightMode(value: String) {
@@ -115,7 +165,8 @@ class SettingsRepository(private val context: Context) {
         private const val LIVE_SHEET_SEPARATOR = "\u001E"
         private val ALLOWED_THEMES = setOf("SYSTEM", "LIGHT", "DARK", "AMOLED")
         private val ALLOWED_ACCENTS = setOf("BLUE", "VIOLET", "EMERALD", "ROSE", "GRAPHITE")
-        private val ALLOWED_ANGLES = setOf("DEG", "RAD")
+        private val ALLOWED_ANGLES = setOf("DEG", "RAD", "GRAD")
+        private val ALLOWED_NUMBER_FORMATS = setOf("NORM", "FIX", "SCI", "ENG")
         private val ALLOWED_PRECISIONS = setOf(2, 4, 6, 8, 10)
         private val ALLOWED_SEPARATORS = setOf(",", ".")
         private val ALLOWED_KEYPAD_HEIGHTS = setOf("COMPACT", "STANDARD", "LARGE")
@@ -128,6 +179,9 @@ class SettingsRepository(private val context: Context) {
 
         fun normalizeAngleMode(raw: String?): String =
             raw?.uppercase()?.takeIf { it in ALLOWED_ANGLES } ?: "DEG"
+
+        fun normalizeNumberFormatMode(raw: String?): String =
+            raw?.uppercase()?.takeIf { it in ALLOWED_NUMBER_FORMATS } ?: "NORM"
 
         fun normalizePrecision(raw: Int?): Int =
             raw?.takeIf { it in ALLOWED_PRECISIONS } ?: 8

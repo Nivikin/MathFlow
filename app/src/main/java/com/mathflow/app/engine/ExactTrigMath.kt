@@ -467,6 +467,14 @@ object ExactTrigMath {
             val mod = steps.numerator.mod(BigInteger.valueOf(24))
             return mod.toInt()
         }
+        if (angleMode == AngleMode.GRAD) {
+            val grad = arg.asPureRational() ?: return null
+            // 15 deg = 50/3 grad -> steps = grad * 3 / 50
+            val steps = grad * rat(3, 50)
+            if (!steps.isInteger()) return null
+            val mod = steps.numerator.mod(BigInteger.valueOf(24))
+            return mod.toInt()
+        }
         if (arg.isZero) return 0
         if (arg.terms.isNotEmpty()) return null
         val steps = arg.piCoeff * Rational.of(12)
@@ -476,10 +484,10 @@ object ExactTrigMath {
     }
 
     private fun angleResultFromStep(step: Int, angleMode: AngleMode): ExactRadicalSum =
-        if (angleMode == AngleMode.DEG) {
-            ExactRadicalSum.ofRational(Rational.of((step * 15).toLong()))
-        } else {
-            ExactRadicalSum.ofPi(rat(step.toLong(), 12L))
+        when (angleMode) {
+            AngleMode.DEG -> ExactRadicalSum.ofRational(Rational.of((step * 15).toLong()))
+            AngleMode.GRAD -> ExactRadicalSum.ofRational(rat(step.toLong() * 50L, 3L))
+            AngleMode.RAD -> ExactRadicalSum.ofPi(rat(step.toLong(), 12L))
         }
 
     private fun evalExactOrNull(
@@ -517,6 +525,11 @@ object ExactTrigMath {
                 when (node.operator) {
                     PostfixOperator.PERCENT -> operand.timesOrNull(ExactRadicalSum.ofRational(rat(1, 100)))
                     PostfixOperator.FACTORIAL -> null
+                    PostfixOperator.DEGREE -> when (angleMode) {
+                        AngleMode.RAD -> operand.timesOrNull(ExactRadicalSum.ofPi(rat(1, 180)))
+                        AngleMode.GRAD -> operand.timesOrNull(ExactRadicalSum.ofRational(rat(10, 9)))
+                        AngleMode.DEG -> operand
+                    }
                 }
             }
             is FunctionCall -> evalFunctionExact(node, angleMode, ans, budget)

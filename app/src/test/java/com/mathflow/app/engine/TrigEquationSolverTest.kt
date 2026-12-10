@@ -160,13 +160,10 @@ class TrigEquationSolverTest {
     }
 
     @Test
-    fun `validator rejects mixed trig in numeric mode message`() {
+    fun `validator and numerical solver handle mixed trig equation`() {
         val validation = ExpressionValidator.validate("sin(x) = cos(x)", ValidationMode.ALGEBRA)
-        // разные функции слева и справа — решатель тригонометрической ветки не поддерживает:
-        // валидатор не должен помечать VALID_EQUATION, если решатель не справится
-        if (validation.status == ExpressionStatus.VALID_EQUATION) {
-            val result = LocalMathEngine.solveEquationImmediate("sin(x) = cos(x)", null, AngleMode.RAD)
-            assertTrue("got $result", result is MathResult.Failure)
-        }
+        assertEquals(ExpressionStatus.VALID_EQUATION, validation.status)
+        val result = LocalMathEngine.solveEquationImmediate("sin(x) = cos(x)", null, AngleMode.RAD)
+        assertTrue("Expected numerical roots for sin(x)=cos(x), got $result", result is MathResult.Equation && result.roots.isNotEmpty())
     }
 }

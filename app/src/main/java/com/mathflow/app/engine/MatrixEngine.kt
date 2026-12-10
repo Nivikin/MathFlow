@@ -108,6 +108,43 @@ data class ExactMatrix(
         return det
     }
 
+    fun rref(): ExactMatrix {
+        val budget = CalculationBudgetScope.currentOrNull()
+        val work = Array(rows) { r -> cells[r].toTypedArray() }
+        var r = 0
+        for (c in 0 until cols) {
+            budget?.check()
+            if (r >= rows) break
+            var pivot = -1
+            for (i in r until rows) {
+                if (work[i][c] != Rational.ZERO) {
+                    pivot = i
+                    break
+                }
+            }
+            if (pivot == -1) continue
+            if (pivot != r) {
+                val tmp = work[r]
+                work[r] = work[pivot]
+                work[pivot] = tmp
+            }
+            val pivotVal = work[r][c]
+            for (j in c until cols) {
+                work[r][j] = work[r][j] / pivotVal
+            }
+            for (i in 0 until rows) {
+                budget?.check()
+                if (i == r || work[i][c] == Rational.ZERO) continue
+                val factor = work[i][c]
+                for (j in c until cols) {
+                    work[i][j] = work[i][j] - factor * work[r][j]
+                }
+            }
+            r++
+        }
+        return ExactMatrix(rows, cols, List(rows) { rowIdx -> work[rowIdx].toList() })
+    }
+
     fun rank(): Int {
         val budget = CalculationBudgetScope.currentOrNull()
         val work = Array(rows) { r -> cells[r].toTypedArray() }
@@ -286,6 +323,29 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
         return det
     }
 
+    fun rref(): ApproxMatrix {
+        val work = Array(rows) { r -> cells[r].toDoubleArray() }
+        var r = 0
+        for (c in 0 until cols) {
+            if (r >= rows) break
+            var pivot = r
+            for (i in r + 1 until rows) if (abs(work[i][c]) > abs(work[pivot][c])) pivot = i
+            if (abs(work[pivot][c]) < 1e-11) continue
+            if (pivot != r) { val tmp = work[r]; work[r] = work[pivot]; work[pivot] = tmp }
+            val pv = work[r][c]
+            for (j in c until cols) work[r][j] /= pv
+            for (i in 0 until rows) {
+                if (i == r || abs(work[i][c]) < 1e-11) continue
+                val f = work[i][c]
+                for (j in c until cols) work[i][j] -= f * work[r][j]
+            }
+            r++
+        }
+        return ApproxMatrix(rows, cols, List(rows) { rowIdx ->
+            work[rowIdx].map { if (abs(it) < 1e-12) 0.0 else it }
+        })
+    }
+
     fun rank(): Int {
         val work = Array(rows) { r -> cells[r].toDoubleArray() }
         var r = 0
@@ -347,7 +407,7 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
 }
 
 object MatrixExpressionEngine {
-    private val MATRIX_FUNCTIONS = setOf("__list__", "det", "inv", "trans", "rank", "trace")
+    private val MATRIX_FUNCTIONS = setOf("__list__", "det", "inv", "trans", "rank", "rref", "trace")
 
     fun usesMatrixSemantics(node: ExpressionNode): Boolean = when (node) {
         is GroupExpression -> usesMatrixSemantics(node.expression)
@@ -536,6 +596,14 @@ object MatrixExpressionEngine {
                     is MatrixValue.ExactMat -> MatrixValue.ExactScalar(Rational.of(arg.matrix.rank().toLong()))
                     is MatrixValue.ApproxMat -> MatrixValue.ExactScalar(Rational.of(arg.matrix.rank().toLong()))
                     else -> throw DomainError("Аргумент rank должен быть матрицей", node.sourceRange)
+                }
+            }
+            "rref" -> {
+                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("rref ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                when (arg) {
+                    is MatrixValue.ExactMat -> MatrixValue.ExactMat(arg.matrix.rref())
+                    is MatrixValue.ApproxMat -> MatrixValue.ApproxMat(arg.matrix.rref())
+                    else -> throw DomainError("Аргумент rref должен быть матрицей", node.sourceRange)
                 }
             }
             "trace" -> {

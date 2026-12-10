@@ -23,9 +23,12 @@ data class Surface3DGrid(
     val rawMin: Double,
     val rawMax: Double,
     val jumpThreshold: Double,
-    val detectedParams: List<String>
+    val detectedParams: List<String>,
+    // Packed smooth domain-boundary rim triangles: 9 floats per tri (x0,y0,z0, x1,y1,z1, x2,y2,z2)
+    val boundaryTris: FloatArray = FloatArray(0)
 ) {
     val zSpan: Double get() = (zMax - zMin).coerceAtLeast(1e-4)
+    val boundaryTriCount: Int get() = boundaryTris.size / 9
 }
 
 /**
@@ -53,6 +56,25 @@ class Surface3DRenderScratch(maxN: Int = 36) {
 
     // Marching Squares contour segments (x0, y0, z0, x1, y1, z1) in normalized world coords
     val contourBuf = FloatArray(maxQuads * 12)
+
+    // Projected boundary rim triangles (up to maxQuads * 3)
+    val maxBoundaryTris: Int = maxQuads * 2
+    val triPx = FloatArray(maxBoundaryTris * 3)
+    val triPy = FloatArray(maxBoundaryTris * 3)
+    val triDepth = FloatArray(maxBoundaryTris)
+    val triShade = FloatArray(maxBoundaryTris)
+    val triNormZ = FloatArray(maxBoundaryTris)
+    val triOrder = IntArray(maxBoundaryTris)
+
+    // Cached projection key so dragging z-slice slider only recomputes contour segments
+    var lastGridRef: Surface3DGrid? = null
+    var lastYaw: Float = Float.NaN
+    var lastPitch: Float = Float.NaN
+    var lastZoom: Float = Float.NaN
+    var lastW: Float = Float.NaN
+    var lastH: Float = Float.NaN
+    var cachedQuadCount: Int = 0
+    var cachedTriCount: Int = 0
 }
 
 object Surface3DEngine {
@@ -185,6 +207,20 @@ object Surface3DEngine {
         // Skip quads spanning vertical asymptote jumps (e.g. tan(x), 1/(x-y))
         val jumpThreshold = displaySpan * 0.68
 
+        // Build smooth domain-boundary triangles for partially-valid cells (e.g. circular rim of sqrt(16 - x^2 - y^2))
+        val boundaryTris = extractBoundaryTriangles(
+            n = n,
+            xs = xs,
+            ys = ys,
+            zs = zs,
+            ast = ast,
+            angleMode = angleMode,
+            params = mergedParams,
+            clampLo = clampLo,
+            clampHi = clampHi,
+            jumpThreshold = jumpThreshold
+        )
+
         return Surface3DGrid(
             n = n,
             bound = bound,
@@ -196,8 +232,100 @@ object Surface3DEngine {
             rawMin = rawMin,
             rawMax = rawMax,
             jumpThreshold = jumpThreshold,
-            detectedParams = detectedParams
+            detectedParams = detectedParams,
+            boundaryTris = boundaryTris
         )
+    }
+
+    private fun extractBoundaryTriangles(
+        n: Int,
+        xs: DoubleArray,
+        ys: DoubleArray,
+        zs: DoubleArray,
+        ast: ExpressionNode,
+        angleMode: AngleMode,
+        params: Map<String, Double>,
+        clampLo: Double,
+        clampHi: Double,
+        jumpThreshold: Double
+    ): FloatArray {
+        val out = ArrayList<Float>(512)
+        val polyX = DoubleArray(8)
+        val polyY = DoubleArray(8)
+        val polyZ = DoubleArray(8)
+        val cx = DoubleArray(4)
+        val cy = DoubleArray(4)
+        val cz = DoubleArray(4)
+        val cv = BooleanArray(4)
+
+        fun evalValid(x: Double, y: Double): Double {
+            val v = GraphEngine.evalImplicitFast(ast, x, y, angleMode, params = params)
+            return if (v.isFinite() && v in clampLo..clampHi) v else Double.NaN
+        }
+
+        fun bisectEdge(vx: Double, vy: Double, vz: Double, ix: Double, iy: Double): Triple<Double, Double, Double> {
+            var gx = vx; var gy = vy; var gz = vz
+            var bx = ix; var by = iy
+            repeat(8) {
+                val mx = (gx + bx) * 0.5
+                val my = (gy + by) * 0.5
+                val mv = evalValid(mx, my)
+                if (mv.isFinite()) {
+                    gx = mx; gy = my; gz = mv
+                } else {
+                    bx = mx; by = my
+                }
+            }
+            return Triple(gx, gy, gz)
+        }
+
+        for (j in 0 until n - 1) {
+            val r0 = j * n
+            val r1 = (j + 1) * n
+            for (i in 0 until n - 1) {
+                val i00 = r0 + i
+                val i10 = i00 + 1
+                val i11 = r1 + i + 1
+                val i01 = r1 + i
+                cz[0] = zs[i00]; cz[1] = zs[i10]; cz[2] = zs[i11]; cz[3] = zs[i01]
+                cv[0] = cz[0].isFinite(); cv[1] = cz[1].isFinite(); cv[2] = cz[2].isFinite(); cv[3] = cz[3].isFinite()
+                val validCnt = (if (cv[0]) 1 else 0) + (if (cv[1]) 1 else 0) + (if (cv[2]) 1 else 0) + (if (cv[3]) 1 else 0)
+                if (validCnt == 0 || validCnt == 4) continue
+
+                cx[0] = xs[i]; cx[1] = xs[i + 1]; cx[2] = xs[i + 1]; cx[3] = xs[i]
+                cy[0] = ys[j]; cy[1] = ys[j]; cy[2] = ys[j + 1]; cy[3] = ys[j + 1]
+
+                var pCount = 0
+                for (e in 0 until 4) {
+                    val nxt = (e + 1) and 3
+                    if (cv[e]) {
+                        polyX[pCount] = cx[e]; polyY[pCount] = cy[e]; polyZ[pCount] = cz[e]; pCount++
+                        if (!cv[nxt]) {
+                            val (bx, by, bz) = bisectEdge(cx[e], cy[e], cz[e], cx[nxt], cy[nxt])
+                            polyX[pCount] = bx; polyY[pCount] = by; polyZ[pCount] = bz; pCount++
+                        }
+                    } else if (cv[nxt]) {
+                        val (bx, by, bz) = bisectEdge(cx[nxt], cy[nxt], cz[nxt], cx[e], cy[e])
+                        polyX[pCount] = bx; polyY[pCount] = by; polyZ[pCount] = bz; pCount++
+                    }
+                }
+                if (pCount < 3) continue
+                var pMin = polyZ[0]
+                var pMax = polyZ[0]
+                for (k in 1 until pCount) {
+                    if (polyZ[k] < pMin) pMin = polyZ[k]
+                    if (polyZ[k] > pMax) pMax = polyZ[k]
+                }
+                if (pMax - pMin > jumpThreshold) continue
+
+                for (t in 1 until pCount - 1) {
+                    out += polyX[0].toFloat(); out += polyY[0].toFloat(); out += polyZ[0].toFloat()
+                    out += polyX[t].toFloat(); out += polyY[t].toFloat(); out += polyZ[t].toFloat()
+                    out += polyX[t + 1].toFloat(); out += polyY[t + 1].toFloat(); out += polyZ[t + 1].toFloat()
+                }
+            }
+        }
+        return FloatArray(out.size) { out[it] }
     }
 
     /**
@@ -230,7 +358,10 @@ object Surface3DEngine {
         val invBound = (1.0 / grid.bound).toFloat()
         val zSpan = grid.zSpan.toFloat()
         val zMid = ((grid.zMax + grid.zMin) * 0.5).toFloat()
-        val zScale = (1.18f / zSpan).coerceAtMost(0.75f)
+        // Keep bounded surfaces (like hemispheres sqrt(16-x^2-y^2)) visually isotropic instead of stretching Z vertically
+        val isotropicZScale = invBound * 1.05f
+        val autoZScale = (1.15f / zSpan).coerceAtMost(0.75f)
+        val zScale = if (zSpan >= grid.bound.toFloat() * 0.45f) min(autoZScale, isotropicZScale) else autoZScale
 
         val px = scratch.px
         val py = scratch.py
@@ -329,6 +460,60 @@ object Surface3DEngine {
         if (validCount > 1) {
             quickSortIndices(quadOrder, quadDepth, 0, validCount - 1)
         }
+
+        // Project and depth-sort smooth domain-boundary rim triangles into scratch
+        val tris = grid.boundaryTris
+        val totalTris = min(grid.boundaryTriCount, scratch.maxBoundaryTris)
+        val triPx = scratch.triPx
+        val triPy = scratch.triPy
+        val triDepth = scratch.triDepth
+        val triShade = scratch.triShade
+        val triNormZ = scratch.triNormZ
+        val triOrder = scratch.triOrder
+        val zMinF = grid.zMin.toFloat()
+        for (t in 0 until totalTris) {
+            val b = t * 9
+            val ax = tris[b] * invBound; val ay = tris[b + 1] * invBound; val az = (tris[b + 2] - zMid) * zScale
+            val bx = tris[b + 3] * invBound; val by = tris[b + 4] * invBound; val bz = (tris[b + 5] - zMid) * zScale
+            val cxw = tris[b + 6] * invBound; val cyw = tris[b + 7] * invBound; val czw = (tris[b + 8] - zMid) * zScale
+
+            val ax1 = ax * cosY + ay * sinY; val az1 = -ax * sinY + ay * cosY; val ay2 = az * cosP - az1 * sinP; val az2 = az * sinP + az1 * cosP
+            val ak = viewScale * (camDist / (camDist - az2).coerceAtLeast(1.4f))
+            val bx1 = bx * cosY + by * sinY; val bz1 = -bx * sinY + by * cosY; val by2 = bz * cosP - bz1 * sinP; val bz2 = bz * sinP + bz1 * cosP
+            val bk = viewScale * (camDist / (camDist - bz2).coerceAtLeast(1.4f))
+            val cx1 = cxw * cosY + cyw * sinY; val cz1 = -cxw * sinY + cyw * cosY; val cy2 = czw * cosP - cz1 * sinP; val cz2 = czw * sinP + cz1 * cosP
+            val ck = viewScale * (camDist / (camDist - cz2).coerceAtLeast(1.4f))
+
+            val pBase = t * 3
+            triPx[pBase] = cx + ax1 * ak; triPy[pBase] = cy - ay2 * ak
+            triPx[pBase + 1] = cx + bx1 * bk; triPy[pBase + 1] = cy - by2 * bk
+            triPx[pBase + 2] = cx + cx1 * ck; triPy[pBase + 2] = cy - cy2 * ck
+
+            val ux = bx - ax; val uy = by - ay; val uz = bz - az
+            val vx = cxw - ax; val vy = cyw - ay; val vz = czw - az
+            val nrmX = uy * vz - uz * vy
+            val nrmY = uz * vx - ux * vz
+            val nrmZ = ux * vy - uy * vx
+            val nLen = sqrt(nrmX * nrmX + nrmY * nrmY + nrmZ * nrmZ).coerceAtLeast(1e-5f)
+            val dot = abs((nrmX * lx + nrmY * ly + nrmZ * lz) / nLen)
+            triShade[t] = (0.52f + 0.48f * dot).coerceIn(0.45f, 1.05f)
+            triDepth[t] = (az2 + bz2 + cz2) / 3f
+            val avgRawZ = (tris[b + 2] + tris[b + 5] + tris[b + 8]) / 3f
+            triNormZ[t] = ((avgRawZ - zMinF) / zSpan).coerceIn(0f, 1f)
+            triOrder[t] = t
+        }
+        if (totalTris > 1) {
+            quickSortIndices(triOrder, triDepth, 0, totalTris - 1)
+        }
+
+        scratch.lastGridRef = grid
+        scratch.lastYaw = yawDeg
+        scratch.lastPitch = pitchDeg
+        scratch.lastZoom = zoomScale
+        scratch.lastW = viewportW
+        scratch.lastH = viewportH
+        scratch.cachedQuadCount = validCount
+        scratch.cachedTriCount = totalTris
         return validCount
     }
 

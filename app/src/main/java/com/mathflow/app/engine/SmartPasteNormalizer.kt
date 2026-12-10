@@ -35,6 +35,7 @@ object SmartPasteNormalizer {
         if (s.isEmpty()) return ""
         // Strip leading/trailing '=' or common currency signs pasted from invoices/chats
         s = s.removeSuffix("=").trim()
+            .replace("\u202F", "")
             .replace("\u00A0", " ")
             .replace("₽", "")
             .replace("$", "")

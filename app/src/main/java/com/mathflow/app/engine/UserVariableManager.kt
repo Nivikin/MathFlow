@@ -24,10 +24,11 @@ object UserVariableManager {
     )
     private val zeroRange = SourceRange(0, 0)
 
-    fun isValidVariableName(rawName: String): Boolean {
+    fun isValidVariableName(rawName: String, allowUppercaseI: Boolean = false): Boolean {
         val name = rawName.trim()
         if (!NAME_REGEX.matches(name)) return false
         if (name.endsWith('_') || "__" in name) return false
+        if (allowUppercaseI && name == "I") return true
         val lower = name.lowercase()
         if (lower in RESERVED_LOWERCASE) return false
         if (FunctionRegistry.isFunction(lower)) return false
@@ -43,8 +44,8 @@ object UserVariableManager {
 
     fun resolve(variables: Map<String, UserVariable>, name: String): UserVariable? {
         variables[name]?.let { return it }
-        // Preserve strict case distinction between physical constants 'g' and 'G' unless explicitly matched.
-        if (name == "g" || name == "G") {
+        // Preserve strict case distinction between physical constants 'g'/'G' and imaginary 'i' vs variable 'I'.
+        if (name == "g" || name == "G" || name == "i" || name == "I") {
             return variables[name]
         }
         return variables.values.firstOrNull { candidate ->
@@ -55,7 +56,7 @@ object UserVariableManager {
     fun containsVariable(variables: Map<String, UserVariable>, name: String): Boolean =
         resolve(variables, name) != null
 
-    fun parseAssignmentCandidate(source: String): Pair<String, String>? {
+    fun parseAssignmentCandidate(source: String, allowUppercaseI: Boolean = false): Pair<String, String>? {
         val text = source.trim()
         if (text.isEmpty() || '\n' in text) return null
         var depth = 0
@@ -77,7 +78,7 @@ object UserVariableManager {
         if (depth != 0 || eqIdx <= 0) return null
         val lhs = text.substring(0, eqIdx).trim()
         val rhs = text.substring(eqIdx + 1).trim()
-        if (rhs.isEmpty() || !isValidVariableName(lhs)) return null
+        if (rhs.isEmpty() || !isValidVariableName(lhs, allowUppercaseI)) return null
         return lhs to rhs
     }
 
@@ -91,7 +92,7 @@ object UserVariableManager {
         return when (node) {
             is Constant -> {
                 if (node.name.lowercase() in boundVars) return false
-                if (node.name.equals("i", ignoreCase = true)) return true
+                if (node.name == "i") return true
                 val resolved = resolve(variables, node.name) ?: return false
                 val key = resolved.name.lowercase()
                 if (!visited.add(key)) return false
@@ -201,10 +202,11 @@ object UserVariableManager {
         existingVariables: Map<String, UserVariable>,
         angleMode: AngleMode = AngleMode.DEG,
         precision: Int = 8,
-        lastAnswer: String? = null
+        lastAnswer: String? = null,
+        allowUppercaseI: Boolean = false
     ): UserVariableEvaluation {
         val cleanName = name.trim()
-        if (!isValidVariableName(cleanName)) {
+        if (!isValidVariableName(cleanName, allowUppercaseI)) {
             return UserVariableEvaluation.Invalid(
                 "Недопустимое имя: используйте буквы, цифры и _, без зарезервированных слов"
             )
@@ -213,7 +215,10 @@ object UserVariableManager {
         if (cleanExpr.isEmpty()) {
             return UserVariableEvaluation.Invalid("Введите число или выражение")
         }
-        val withoutSelf = existingVariables.filterKeys { !it.equals(cleanName, ignoreCase = true) }
+        val withoutSelf = existingVariables.filterKeys { key ->
+            if (cleanName == "I" || cleanName == "i") key != cleanName
+            else !key.equals(cleanName, ignoreCase = true)
+        }
         val tree = try {
             ExpressionParser(cleanExpr, withoutSelf.keys).parse()
         } catch (error: MathEngineError) {

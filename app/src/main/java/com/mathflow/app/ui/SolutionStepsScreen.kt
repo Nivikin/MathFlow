@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.SolutionStep
+import com.mathflow.app.export.MathLatexExporter
 import com.mathflow.app.input.MathFieldSerializer
 import com.mathflow.app.ui.components.FullMotionDurationScale
 import com.mathflow.app.ui.components.LiquidHeaderActionPill
@@ -83,6 +84,8 @@ import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.export.MathCardExporter
+import com.mathflow.app.ui.export.MathPdfExporter
+import com.mathflow.app.ui.export.PdfSection
 import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
@@ -181,6 +184,45 @@ fun SolutionStepsScreen(
                             )
                         }
                     }
+                    LiquidHeaderActionPill(
+                        text = "LaTeX",
+                        onClick = {
+                            val latexBody = buildString {
+                                append(MathLatexExporter.expressionToLatex(expression))
+                                val resLatex = MathLatexExporter.expressionToLatex(result)
+                                if (resLatex.isNotBlank()) {
+                                    append(" = ")
+                                    append(resLatex)
+                                }
+                            }
+                            copyFormulaQuietly(latexBody)
+                        }
+                    )
+                    LiquidHeaderActionPill(
+                        text = "PDF",
+                        onClick = {
+                            val sections = buildList {
+                                add(PdfSection("Исходное выражение", MathDisplayFormatter.format(expression, decimalSeparator)))
+                                steps.forEachIndexed { idx, s ->
+                                    add(
+                                        PdfSection(
+                                            heading = "Шаг ${idx + 1}. ${s.title}",
+                                            body = MathDisplayFormatter.format(s.formula, decimalSeparator),
+                                            detail = s.explanation
+                                        )
+                                    )
+                                }
+                            }
+                            MathPdfExporter.shareVectorPdf(
+                                context = context,
+                                fileName = "mathflow_solution.pdf",
+                                title = "Ход решения",
+                                subtitle = "MathFlow · пошаговый разбор",
+                                sections = sections,
+                                footer = "Ответ: ${MathDisplayFormatter.format(result, decimalSeparator)}"
+                            )
+                        }
+                    )
                     LiquidHeaderActionPill(
                         text = "PNG",
                         onClick = {

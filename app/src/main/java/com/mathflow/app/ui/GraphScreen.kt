@@ -158,7 +158,7 @@ fun GraphScreen(
     regressionPlot: RegressionResult? = null,
     decimalSeparator: Char = ','
 ) {
-    val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
+    val angle = AngleMode.fromCode(angleMode)
     val reduceMotion = LocalReduceMotion.current
 
     var curveEntries by remember(expression, regressionPlot) {
@@ -896,7 +896,7 @@ fun GraphScreen(
                             drawPath(path = scratchPath, color = color, style = curveStroke)
                         }
 
-                        fun paramThetaMax(): Double = (if (angle == AngleMode.DEG) 360.0 else 2.0 * PI) * paramTurns
+                        fun paramThetaMax(): Double = angle.fullTurn() * paramTurns
 
                         fun drawPolarCurve(polar: CompiledGraphSpec.PolarCurve) {
                             val samples = 720
@@ -909,7 +909,7 @@ fun GraphScreen(
                                     hasPoint = false
                                     continue
                                 }
-                                val thRad = if (angle == AngleMode.DEG) th * PI / 180.0 else th
+                                val thRad = angle.toRadians(th)
                                 val wx = r * cos(thRad)
                                 val wy = r * sin(thRad)
                                 val sx = toScreenX(wx)
@@ -1308,63 +1308,85 @@ fun GraphScreen(
             }
 
             if (interactionMode == GraphInteractionMode.TABLE && spec != null) {
-                val stepOptions = remember { listOf(0.5, 1.0, 2.0) }
-                val rows = remember(spec, centerX, tableStep, angle, paramsSnapshot) {
-                    GraphEngine.buildValueTable(spec, centerX, tableStep, halfCount = 12, angleMode = angle, params = paramsSnapshot)
+                var tableStartText by rememberSaveable { mutableStateOf("-5") }
+                var tableEndText by rememberSaveable { mutableStateOf("5") }
+                var tableStepText by rememberSaveable { mutableStateOf("1") }
+                val parsedStart = tableStartText.trim().replace(',', '.').replace('−', '-').toDoubleOrNull() ?: -5.0
+                val parsedEnd = tableEndText.trim().replace(',', '.').replace('−', '-').toDoubleOrNull() ?: 5.0
+                val parsedStep = tableStepText.trim().replace(',', '.').replace('−', '-').toDoubleOrNull()?.takeIf { it > 0.0 } ?: tableStep
+                val rows = remember(spec, parsedStart, parsedEnd, parsedStep, angle, paramsSnapshot) {
+                    GraphEngine.buildValueTableRange(
+                        spec = spec,
+                        start = parsedStart,
+                        end = parsedEnd,
+                        step = parsedStep,
+                        angleMode = angle,
+                        params = paramsSnapshot
+                    )
                 }
                 Surface(
                     modifier = Modifier
-                        .weight(0.44f)
+                        .weight(0.50f)
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(MathFlowChromeTokens.CardRadius),
                     color = glassSurface,
                     border = BorderStroke(1.dp, glassBorder)
                 ) {
-                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Таблица значений",
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                            OutlinedTextField(
+                                value = tableStartText,
+                                onValueChange = { tableStartText = it.take(10) },
+                                label = { Text("Start", fontSize = 10.sp) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
                             )
-                            LiquidSegmentedSlider(
-                                options = stepOptions,
-                                selected = tableStep,
-                                label = { s ->
-                                    when (s) {
-                                        0.5 -> "0${decimalSeparator}5"
-                                        2.0 -> "2"
-                                        else -> "1"
-                                    }
-                                },
-                                onSelect = { tableStep = it },
-                                modifier = Modifier.width(142.dp),
-                                height = 32.dp,
-                                cornerRadius = 16.dp,
-                                fontSize = 11.5.sp
+                            OutlinedTextField(
+                                value = tableEndText,
+                                onValueChange = { tableEndText = it.take(10) },
+                                label = { Text("End", fontSize = 10.sp) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = tableStepText,
+                                onValueChange = { tableStepText = it.take(10) },
+                                label = { Text("Step", fontSize = 10.sp) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("x", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold)
-                            Text("f(x)", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold)
+                            Text("x", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.85f))
+                            Text("f(x)", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.1f))
+                            Text("f'(x)", style = MaterialTheme.typography.labelSmall, color = labelColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 2.dp)
                         ) {
-                            itemsIndexed(rows) { _, (rx, ry) ->
+                            itemsIndexed(rows) { _, row ->
+                                val rx = row.x
+                                val ry = row.y
+                                val rdy = row.dy
                                 val xStr = GraphEngine.formatAxisNumber(rx, decimalSeparator)
                                 val yStr = if (ry.isFinite()) GraphEngine.formatAxisNumber(ry, decimalSeparator) else "—"
+                                val dyStr = if (rdy.isFinite()) GraphEngine.formatAxisNumber(rdy, decimalSeparator) else "—"
                                 val isRowSelected = selectedPoint != null && abs(selectedPoint!!.x - rx) < 1e-6
                                 Row(
                                     modifier = Modifier
@@ -1383,21 +1405,31 @@ fun GraphScreen(
                                             centerX = rx
                                             centerY = ry
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = xStr,
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (isRowSelected) FontWeight.SemiBold else FontWeight.Normal
+                                        fontWeight = if (isRowSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(0.85f),
+                                        maxLines = 1
                                     )
                                     Text(
                                         text = yStr,
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = if (ry.isFinite()) primaryColor else labelColor,
-                                        fontWeight = if (ry.isFinite()) FontWeight.SemiBold else FontWeight.Normal
+                                        fontWeight = if (ry.isFinite()) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1.1f),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = dyStr,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = if (rdy.isFinite()) MaterialTheme.colorScheme.tertiary else labelColor,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1
                                     )
                                 }
                             }
