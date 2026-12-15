@@ -1,5 +1,7 @@
 package com.mathflow.app.ui.components
 
+import com.mathflow.app.ui.theme.currentLiquidPalette
+
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
@@ -258,7 +260,7 @@ fun <T> LiquidSegmentedSlider(
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
 
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
     val isAmoled = colorScheme.background == Color.Black
 
     val trackColor = remember(colorScheme, isDark, isAmoled) {
@@ -630,7 +632,7 @@ fun <T> LiquidScrollableTabRibbon(
     val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
 
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
     val isAmoled = colorScheme.background == Color.Black
 
     val trackColor = remember(colorScheme, isDark, isAmoled) {

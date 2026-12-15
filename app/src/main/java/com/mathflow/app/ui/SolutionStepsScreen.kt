@@ -1,9 +1,8 @@
 package com.mathflow.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
+import com.mathflow.app.ui.components.rememberCopyController
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -110,13 +109,13 @@ fun SolutionStepsScreen(
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val reduceMotion = LocalReduceMotion.current
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val isAmoled = liquid.isAmoled
+    val copyController = rememberCopyController("MathFlow")
 
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val glassSurface = liquid.cardSurface
+    val glassBorder = liquid.cardBorder
 
     var walkthroughMode by remember { mutableStateOf(StepWalkthroughMode.ALL) }
     var activeStepIdx by remember(steps.size) { mutableIntStateOf(0) }
@@ -145,9 +144,7 @@ fun SolutionStepsScreen(
     fun copyFormulaQuietly(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow", clean))
+        copyController.copy(clean)
         copiedFlag = true
     }
 

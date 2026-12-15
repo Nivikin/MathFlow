@@ -1,5 +1,7 @@
 package com.mathflow.app.ui
 
+import com.mathflow.app.ui.theme.currentLiquidPalette
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -68,8 +70,9 @@ fun VariablesScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val isAmoled = liquid.isAmoled
 
     val glassSurface = remember(colorScheme, isDark, isAmoled) {
         liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)

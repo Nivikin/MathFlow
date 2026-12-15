@@ -66,6 +66,7 @@ import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -106,7 +107,7 @@ fun Surface3DScreen(
     val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
 
     // 3D Cartesian plotting standard is RAD (so sin/cos waves render accurately even if Calculator is in DEG)
     var surfaceAngleMode by remember { mutableStateOf(AngleMode.RAD) }

@@ -1,5 +1,7 @@
 package com.mathflow.app.ui.scanner
 
+import com.mathflow.app.ui.theme.currentLiquidPalette
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -78,7 +80,7 @@ fun HandwritingMathPad(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
     val isAmoled = colorScheme.background == Color.Black
     val glassSurface = remember(colorScheme, isDark, isAmoled) {
         liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)

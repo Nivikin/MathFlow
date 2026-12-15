@@ -11,6 +11,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import java.io.File
 import java.io.FileOutputStream
 
@@ -61,14 +63,14 @@ object MathCardExporter {
         val footerHeight = if (!highlightFooter.isNullOrBlank()) 150 else 86
         val height = (headerHeight + cleanLines.size * lineHeight + footerHeight + 90).coerceIn(480, 1920)
 
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(width, height)
         val canvas = Canvas(bmp)
 
         // Deep Liquid Glass dark gradient backdrop
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(Color.parseColor("#0D1220"), Color.parseColor("#16213B"), Color.parseColor("#0F1524")),
+                intArrayOf("#0D1220".toColorInt(), "#16213B".toColorInt(), "#0F1524".toColorInt()),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -90,7 +92,7 @@ object MathCardExporter {
 
         // Brand badge + Title
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#A9C4FF")
+            color = "#A9C4FF".toColorInt()
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -111,7 +113,7 @@ object MathCardExporter {
 
         // Content rows
         val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E6ECF8")
+            color = "#E6ECF8".toColorInt()
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
@@ -131,7 +133,7 @@ object MathCardExporter {
             canvas.drawRoundRect(footerRect, 26f, 26f, footerFill)
 
             val ansPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#DCE6FF")
+                color = "#DCE6FF".toColorInt()
                 textSize = 38f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }

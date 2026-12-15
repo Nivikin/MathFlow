@@ -267,7 +267,7 @@ object ComerPreprocessor {
 
     private fun inkBounds(image: GrayImage, focusCenterLine: Boolean = true): Bounds? {
         // Фильтруем случайные тёмные шумовые точки, обрезанные соседние строки и тени по краям
-        val allComponents = MathStructureDetector.extractComponents(image)
+        val allComponents = ImagePreprocessor.extractConnectedComponents(image)
         if (allComponents.isNotEmpty()) {
             val w = image.width
             val h = image.height

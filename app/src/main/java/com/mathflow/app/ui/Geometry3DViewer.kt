@@ -1,5 +1,7 @@
 package com.mathflow.app.ui
 
+import com.mathflow.app.ui.theme.currentLiquidPalette
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.exponentialDecay
@@ -150,7 +152,7 @@ fun Geometry3DViewer(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
     val isAmoled = colorScheme.background == Color.Black
     val cardSurface = remember(colorScheme, isDark, isAmoled) {
         liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)

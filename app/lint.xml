@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        Intentional dependency pins for MathFlow v3.4.0 (AGP 8.13.2 / compileSdk 36 / APK < 18 MB).
+        Every other Lint check (including code, Compose, resources, NewApi, Aligned16KB) remains active.
+    -->
+    <issue id="NewerVersionAvailable">
+        <!-- Strictly pinned to 1.23.0: 1.32.0 increases arm64-v8a release APK above the 18 MB cap (21.73 MB). -->
+        <ignore regexp="onnxruntime-android" />
+    </issue>
+    <issue id="GradleDependency">
+        <!-- Compose BOM 2026.12.00, activity-compose 1.13.0, and lifecycle 2.11.1 require compileSdk 37 + AGP 9.1.0+. -->
+        <ignore regexp="androidx\.compose:compose-bom" />
+        <ignore regexp="androidx\.activity:activity-compose" />
+        <ignore regexp="androidx\.lifecycle:lifecycle-runtime-compose" />
+    </issue>
+    <issue id="AndroidGradlePluginVersion">
+        <!-- Gradle 8.13 wrapper is SHA-256 pinned for reproducible builds under AGP 8.13.2. -->
+        <ignore path="**/gradle-wrapper.properties" />
+    </issue>
+</lint>

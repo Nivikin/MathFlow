@@ -46,14 +46,20 @@ class CopyFeedbackController(
         val clean = text.trim()
         if (clean.isEmpty()) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText(clipLabel, clean))
+        copyToClipboard(context, clipLabel, clean)
         message = toastMessage
         bannerNonce += 1
     }
 
     internal fun dismiss() {
         bannerNonce = 0
+    }
+
+    companion object {
+        fun copyToClipboard(context: Context, label: String, text: String) {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        }
     }
 }
 

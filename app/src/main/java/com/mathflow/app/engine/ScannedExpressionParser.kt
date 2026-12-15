@@ -272,11 +272,6 @@ object ScannedExpressionParser {
         )
     }
 
-    fun parseAndValidateBoxes(boxes: List<OcrTokenBox>): ScannedParseResult {
-        val reconstructed = Formula2DReconstructor.reconstruct(boxes)
-        return parseAndValidate(reconstructed)
-    }
-
     private fun expandUnicodeSuperscripts(input: String): String {
         val sb = StringBuilder(input.length + 4)
         var i = 0

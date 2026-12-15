@@ -14,8 +14,12 @@ data class LiquidVisualPalette(
     val isAmoled: Boolean,
     val cardSurface: Color,
     val actionSurface: Color,
+    val modalSurface: Color,
+    val displaySurface: Color,
     val cardBorder: Brush
 )
+
+typealias LiquidGlassTokens = LiquidVisualPalette
 
 val LocalLiquidPalette = staticCompositionLocalOf<LiquidVisualPalette?> { null }
 
@@ -28,6 +32,8 @@ fun rememberLiquidVisualPalette(isDark: Boolean, isAmoled: Boolean): LiquidVisua
             isAmoled = isAmoled,
             cardSurface = liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f),
             actionSurface = liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.76f else 0.90f),
+            modalSurface = liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.92f else 0.97f),
+            displaySurface = liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.72f else 0.88f),
             cardBorder = liquidGlassBorderBrush(isDark)
         )
     }

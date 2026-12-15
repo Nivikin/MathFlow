@@ -2,6 +2,7 @@ package com.mathflow.app.ui.scanner
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import androidx.core.graphics.scale
 import com.mathflow.app.engine.GrayImage
 import com.mathflow.app.engine.ImagePreprocessor
 import kotlin.math.max
@@ -14,11 +15,9 @@ object ScannerImageUtils {
         val maxSide = max(source.width, source.height)
         val scaled = if (maxSide > maxDimension) {
             val scale = maxDimension.toFloat() / maxSide.toFloat()
-            Bitmap.createScaledBitmap(
-                source,
+            source.scale(
                 (source.width * scale).roundToInt().coerceAtLeast(1),
-                (source.height * scale).roundToInt().coerceAtLeast(1),
-                true
+                (source.height * scale).roundToInt().coerceAtLeast(1)
             )
         } else {
             source

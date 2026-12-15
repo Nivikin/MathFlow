@@ -1,12 +1,14 @@
 package com.mathflow.app.ui.scanner
 
+import com.mathflow.app.ui.theme.currentLiquidPalette
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -136,32 +139,6 @@ private enum class ScannerInputMode(val label: String) {
 
 private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
 
-private fun reticleTopBottom(halfH: Float): Pair<Float, Float> {
-    val top = (0.44f - halfH).coerceAtLeast(0.14f)
-    val bottom = (0.44f + halfH).coerceAtMost(0.74f).coerceAtLeast(top + 0.12f)
-    return top to bottom
-}
-
-private fun rotateBitmap90(src: Bitmap): Bitmap {
-    val matrix = Matrix().apply { postRotate(90f) }
-    return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-}
-
-private fun invertBitmapColors(src: Bitmap): Bitmap {
-    val w = src.width
-    val h = src.height
-    val pixels = IntArray(w * h)
-    src.getPixels(pixels, 0, w, 0, 0, w, h)
-    for (i in pixels.indices) {
-        val c = pixels[i]
-        val a = c and 0xFF000000.toInt()
-        val r = 255 - ((c ushr 16) and 0xFF)
-        val g = 255 - ((c ushr 8) and 0xFF)
-        val b = 255 - (c and 0xFF)
-        pixels[i] = a or (r shl 16) or (g shl 8) or b
-    }
-    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-}
 
 @Composable
 fun CameraScanScreen(
@@ -212,24 +189,35 @@ fun CameraScanScreen(
     var statusError by remember { mutableStateOf<String?>(null) }
 
     // Живой предпросмотр формулы и индикатор резкости прямо в видоискателе
-    var livePreviewExpr by remember { mutableStateOf("") }
-    var livePreviewKind by remember { mutableStateOf(ScannedMathKind.INVALID) }
-    var liveSharpness by remember { mutableFloatStateOf(40f) }
+    val livePreviewExprState = remember { mutableStateOf("") }
+    var livePreviewExpr by livePreviewExprState
+    val livePreviewKindState = remember { mutableStateOf(ScannedMathKind.INVALID) }
+    var livePreviewKind by livePreviewKindState
+    val liveSharpnessState = remember { mutableFloatStateOf(40f) }
+    var liveSharpness by liveSharpnessState
     val liveBusy = remember { AtomicBoolean(false) }
-    var lastLiveScanMs by remember { mutableStateOf(0L) }
+    val lastLiveScanMsState = remember { mutableLongStateOf(0L) }
+    var lastLiveScanMs by lastLiveScanMsState
 
     // CameraX state
     var scannerMode by remember { mutableStateOf(ScannerInputMode.CAMERA) }
     var torchEnabled by remember { mutableStateOf(false) }
-    var hasFlashUnit by remember { mutableStateOf(false) }
-    var cameraError by remember { mutableStateOf<String?>(null) }
-    var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
-    var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    val hasFlashUnitState = remember { mutableStateOf(false) }
+    var hasFlashUnit by hasFlashUnitState
+    val cameraErrorState = remember { mutableStateOf<String?>(null) }
+    var cameraError by cameraErrorState
+    val boundCameraState = remember { mutableStateOf<Camera?>(null) }
+    var boundCamera by boundCameraState
+    val previewViewRefState = remember { mutableStateOf<PreviewView?>(null) }
+    var previewViewRef by previewViewRefState
+    val imageCaptureState = remember { mutableStateOf<ImageCapture?>(null) }
+    var imageCapture by imageCaptureState
     var previewWidthPx by remember { mutableIntStateOf(0) }
     var previewHeightPx by remember { mutableIntStateOf(0) }
-    var zoomRatio by remember { mutableFloatStateOf(1f) }
-    var focusIndicatorOffset by remember { mutableStateOf<Offset?>(null) }
+    val zoomRatioState = remember { mutableFloatStateOf(1f) }
+    var zoomRatio by zoomRatioState
+    val focusIndicatorOffsetState = remember { mutableStateOf<Offset?>(null) }
+    var focusIndicatorOffset by focusIndicatorOffsetState
 
     LaunchedEffect(focusIndicatorOffset) {
         if (focusIndicatorOffset != null) {
@@ -239,7 +227,8 @@ fun CameraScanScreen(
     }
 
     // Регулируемая высота рамки захвата (0.08..0.32 от высоты видоискателя)
-    var boxHalfHeightFrac by remember { mutableFloatStateOf(0.14f) }
+    val boxHalfHeightFracState = remember { mutableFloatStateOf(0.14f) }
+    var boxHalfHeightFrac by boxHalfHeightFracState
     val boxLeftFrac = 0.07f
     val boxRightFrac = 0.93f
 
@@ -431,184 +420,39 @@ fun CameraScanScreen(
                         previewHeightPx = sz.height
                     }
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        val previewView = PreviewView(ctx).apply {
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                        }
-                        previewViewRef = previewView
-                        val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                        providerFuture.addListener({
-                            runCatching {
-                                val provider = providerFuture.get()
-                                val preview = Preview.Builder().build().also {
-                                    it.surfaceProvider = previewView.surfaceProvider
-                                }
-                                val capture = ImageCapture.Builder()
-                                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                                    .build()
-                                val analysis = ImageAnalysis.Builder()
-                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                    .build()
-                                    .also { imageAnalysis ->
-                                        imageAnalysis.setAnalyzer(analysisExecutor) { proxy ->
-                                            val grayCrop = try {
-                                                val now = SystemClock.elapsedRealtime()
-                                                if (latestCapturing || now - lastLiveScanMs < 900L || !liveBusy.compareAndSet(false, true)) {
-                                                    null
-                                                } else {
-                                                    lastLiveScanMs = now
-                                                    val (topF, botF) = reticleTopBottom(latestHalfH)
-                                                    extractYuvReticleGrayImage(
-                                                        image = proxy,
-                                                        previewViewWidth = latestViewW,
-                                                        previewViewHeight = latestViewH,
-                                                        leftFrac = boxLeftFrac,
-                                                        topFrac = topF,
-                                                        rightFrac = boxRightFrac,
-                                                        bottomFrac = botF
-                                                    )
-                                                }
-                                            } catch (_: Throwable) {
-                                                null
-                                            } finally {
-                                                proxy.close()
-                                            }
-                                            if (grayCrop == null) {
-                                                liveBusy.set(false)
-                                                return@setAnalyzer
-                                            }
-                                            val sharpnessScore = ImagePreprocessor.estimateSharpness(grayCrop)
-                                            scope.launch {
-                                                liveSharpness = sharpnessScore
-                                                try {
-                                                    val res = runCatching { ocrEngine?.recognize(grayCrop, beamWidth = 1) }.getOrNull()
-                                                    if (res != null && res.parsed.isValid && res.parsed.cleanedExpression.isNotBlank()) {
-                                                        livePreviewExpr = res.parsed.cleanedExpression
-                                                        livePreviewKind = res.parsed.kind
-                                                    }
-                                                } finally {
-                                                    liveBusy.set(false)
-                                                }
-                                            }
-                                        }
-                                    }
-                                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                                    CameraSelector.DEFAULT_BACK_CAMERA
-                                } else {
-                                    CameraSelector.DEFAULT_FRONT_CAMERA
-                                }
-                                provider.unbindAll()
-                                val cam = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
-                                boundCamera = cam
-                                imageCapture = capture
-                                hasFlashUnit = cam.cameraInfo.hasFlashUnit()
-                                cameraError = null
-                                // Auto-focus immediately on the center of the formula scan window
-                                previewView.post {
-                                    runCatching {
-                                        val cx = previewView.width * 0.5f
-                                        val cy = previewView.height * 0.44f
-                                        if (cx > 1f && cy > 1f) {
-                                            val pt = previewView.meteringPointFactory.createPoint(cx, cy)
-                                            val action = FocusMeteringAction.Builder(pt)
-                                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                                .build()
-                                            cam.cameraControl.startFocusAndMetering(action)
-                                        }
-                                    }
-                                }
-                            }.onFailure { err ->
-                                cameraError = err.localizedMessage ?: "Камера недоступна на этом устройстве"
-                            }
-                        }, ContextCompat.getMainExecutor(ctx))
-                        previewView
-                    }
-                )
-
-                // Darkened overlay with crisp EvenOdd scan window + sharpness-colored focus corners
                 val accentColor = MaterialTheme.colorScheme.primary
-                val reticleColor = when {
-                    liveSharpness >= 32f -> Color(0xFF34D399) // Crisp focus (emerald)
-                    liveSharpness < 16f -> Color(0xFFFBBF24)  // Blurry / out-of-focus (amber)
-                    else -> accentColor
-                }
-                val maskPath = remember { Path() }
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(boundCamera, previewViewRef) {
-                            detectTapGestures { tapOffset ->
-                                focusIndicatorOffset = tapOffset
-                                val pv = previewViewRef ?: return@detectTapGestures
-                                val cam = boundCamera ?: return@detectTapGestures
-                                runCatching {
-                                    val pt = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
-                                    val action = FocusMeteringAction.Builder(pt)
-                                        .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                        .build()
-                                    cam.cameraControl.startFocusAndMetering(action)
-                                }
-                            }
-                        }
-                        .pointerInput(boundCamera) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                if (kotlin.math.abs(zoom - 1f) > 0.01f) {
-                                    val cam = boundCamera
-                                    val state = cam?.cameraInfo?.zoomState?.value
-                                    val minZ = state?.minZoomRatio ?: 1f
-                                    val maxZ = (state?.maxZoomRatio ?: 4f).coerceAtMost(5f)
-                                    val nextZ = (zoomRatio * zoom).coerceIn(minZ, maxZ)
-                                    zoomRatio = nextZ
-                                    runCatching { cam?.cameraControl?.setZoomRatio(nextZ) }
-                                } else if (kotlin.math.abs(pan.y) > kotlin.math.abs(pan.x)) {
-                                    val delta = pan.y / size.height.toFloat().coerceAtLeast(1f)
-                                    boxHalfHeightFrac = (boxHalfHeightFrac + delta * 0.65f).coerceIn(0.08f, 0.30f)
-                                }
-                            }
-                        }
-                ) {
-                    val l = size.width * boxLeftFrac
-                    val r = size.width * boxRightFrac
-                    val (topF, botF) = reticleTopBottom(boxHalfHeightFrac)
-                    val t = size.height * topF
-                    val b = size.height * botF
-                    val radius = 18.dp.toPx()
-
-                    maskPath.reset()
-                    maskPath.fillType = PathFillType.EvenOdd
-                    maskPath.addRect(Rect(0f, 0f, size.width, size.height))
-                    maskPath.addRoundRect(RoundRect(l, t, r, b, CornerRadius(radius, radius)))
-                    drawPath(maskPath, Color.Black.copy(alpha = 0.56f))
-
-                    val strokeW = 3.2.dp.toPx()
-                    val cornerLen = 24.dp.toPx()
-                    drawLine(reticleColor, Offset(l, t + cornerLen), Offset(l, t), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(l, t), Offset(l + cornerLen, t), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(r - cornerLen, t), Offset(r, t), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(r, t), Offset(r, t + cornerLen), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(l, b - cornerLen), Offset(l, b), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(l, b), Offset(l + cornerLen, b), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(r - cornerLen, b), Offset(r, b), strokeW, StrokeCap.Round)
-                    drawLine(reticleColor, Offset(r, b), Offset(r, b - cornerLen), strokeW, StrokeCap.Round)
-
-                    focusIndicatorOffset?.let { pt ->
-                        drawCircle(
-                            color = accentColor,
-                            radius = 28.dp.toPx(),
-                            center = pt,
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.85f),
-                            radius = 4.dp.toPx(),
-                            center = pt
-                        )
-                    }
-                }
-
+                CameraPreviewBinder(
+                    lifecycleOwner = lifecycleOwner,
+                    analysisExecutor = analysisExecutor,
+                    scope = scope,
+                    ocrEngine = ocrEngine,
+                    boxLeftFrac = boxLeftFrac,
+                    boxRightFrac = boxRightFrac,
+                    latestHalfH = latestHalfH,
+                    latestViewW = latestViewW,
+                    latestViewH = latestViewH,
+                    latestCapturing = latestCapturing,
+                    liveBusy = liveBusy,
+                    lastLiveScanMsState = lastLiveScanMsState,
+                    liveSharpnessState = liveSharpnessState,
+                    livePreviewExprState = livePreviewExprState,
+                    livePreviewKindState = livePreviewKindState,
+                    previewViewRefState = previewViewRefState,
+                    boundCameraState = boundCameraState,
+                    imageCaptureState = imageCaptureState,
+                    hasFlashUnitState = hasFlashUnitState,
+                    cameraErrorState = cameraErrorState
+                )
+                CropOverlayView(
+                    boundCamera = boundCamera,
+                    previewViewRef = previewViewRef,
+                    liveSharpness = liveSharpness,
+                    boxLeftFrac = boxLeftFrac,
+                    boxRightFrac = boxRightFrac,
+                    boxHalfHeightFracState = boxHalfHeightFracState,
+                    zoomRatioState = zoomRatioState,
+                    focusIndicatorOffsetState = focusIndicatorOffsetState
+                )
                 // Top controls (Mode switcher Камера | Рисовать + clean vector flash icon)
                 Column(
                     modifier = Modifier
@@ -921,234 +765,3 @@ fun CameraScanScreen(
     }
 }
 
-@Composable
-private fun ScannerPermissionView(
-    permissionRequested: Boolean,
-    onRequestCamera: () -> Unit,
-    onPickGallery: () -> Unit,
-    onClose: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val cardSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.92f)
-    }
-    val cardBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
-            }
-            Text(
-                text = "Сканер формул",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 6.dp)
-            )
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = cardSurface,
-                border = BorderStroke(1.dp, cardBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.primary.copy(alpha = 0.14f),
-                        modifier = Modifier.size(64.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painterResource(R.drawable.ic_camera_scan),
-                                contentDescription = null,
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Распознавание формул офлайн",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "Камера используется только для съёмки формул. " +
-                            "Распознавание дробей, степеней, логарифмов, уравнений и систем выполняется локально на устройстве без интернета.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    if (permissionRequested) {
-                        Text(
-                            text = "Доступ к камере не выдан. Вы можете разрешить его в настройках или выбрать фото из галереи.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.error,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Button(
-                        onClick = onRequestCamera,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Разрешить камеру")
-                    }
-                    OutlinedButton(
-                        onClick = onPickGallery,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Выбрать фото из галереи")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Прямое извлечение GrayImage из Y-плоскости кадра CameraX ImageAnalysis с учётом поворота
- * и центрального кропа FILL_CENTER (0 промежуточных Bitmap-аллокаций).
- */
-private fun extractYuvReticleGrayImage(
-    image: ImageProxy,
-    previewViewWidth: Int,
-    previewViewHeight: Int,
-    leftFrac: Float,
-    topFrac: Float,
-    rightFrac: Float,
-    bottomFrac: Float
-): GrayImage? = runCatching {
-    val planes = image.planes
-    if (planes.isEmpty()) return null
-    val yPlane = planes[0]
-    val yBuf = yPlane.buffer
-    val rowStride = yPlane.rowStride
-    val pixelStride = yPlane.pixelStride
-    val rawW = image.width
-    val rawH = image.height
-    val rot = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
-
-    val upW = if (rot == 90 || rot == 270) rawH else rawW
-    val upH = if (rot == 90 || rot == 270) rawW else rawH
-
-    val (visLeft, visTop, visW, visH) = if (previewViewWidth > 0 && previewViewHeight > 0) {
-        val viewAspect = previewViewWidth.toFloat() / previewViewHeight.toFloat()
-        val imgAspect = upW.toFloat() / upH.toFloat()
-        if (imgAspect > viewAspect) {
-            val vw = upH * viewAspect
-            floatArrayOf((upW - vw) * 0.5f, 0f, vw, upH.toFloat())
-        } else {
-            val vh = upW / viewAspect
-            floatArrayOf(0f, (upH - vh) * 0.5f, upW.toFloat(), vh)
-        }
-    } else {
-        floatArrayOf(0f, 0f, upW.toFloat(), upH.toFloat())
-    }
-
-    val l = (visLeft + visW * leftFrac).roundToInt().coerceIn(0, upW - 2)
-    val t = (visTop + visH * topFrac).roundToInt().coerceIn(0, upH - 2)
-    val r = (visLeft + visW * rightFrac).roundToInt().coerceIn(l + 2, upW)
-    val b = (visTop + visH * bottomFrac).roundToInt().coerceIn(t + 2, upH)
-    val cropW = r - l
-    val cropH = b - t
-    val pixels = IntArray(cropW * cropH)
-
-    val bufLimit = yBuf.limit()
-    for (uy in 0 until cropH) {
-        val py = t + uy
-        val outOff = uy * cropW
-        for (ux in 0 until cropW) {
-            val px = l + ux
-            val (sx, sy) = when (rot) {
-                90 -> py to (rawH - 1 - px)
-                180 -> (rawW - 1 - px) to (rawH - 1 - py)
-                270 -> (rawW - 1 - py) to px
-                else -> px to py
-            }
-            val bufIdx = sy * rowStride + sx * pixelStride
-            pixels[outOff + ux] = if (bufIdx in 0 until bufLimit) yBuf.get(bufIdx).toInt() and 0xFF else 255
-        }
-    }
-    GrayImage(cropW, cropH, pixels)
-}.getOrNull()
-
-private fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? = runCatching {
-    val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
-        runCatching {
-            ExifInterface(stream).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    } ?: ExifInterface.ORIENTATION_NORMAL
-
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
-        sample *= 2
-    }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        ?: return null
-    val rotDeg = when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-        else -> 0f
-    }
-    if (rotDeg == 0f) {
-        decoded
-    } else {
-        val m = Matrix().apply { postRotate(rotDeg) }
-        val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-        if (rotated !== decoded) decoded.recycle()
-        rotated
-    }
-}.getOrNull()
-
-private fun imageProxyToBitmap(image: ImageProxy): Bitmap? = runCatching {
-    val planes = image.planes
-    if (planes.size == 1) {
-        val buffer: ByteBuffer = planes[0].buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-    } else {
-        val yPlane = planes[0]
-        val w = image.width
-        val h = image.height
-        val yBuf = yPlane.buffer
-        val rowStride = yPlane.rowStride
-        val pixelStride = yPlane.pixelStride
-        val argb = IntArray(w * h)
-        for (row in 0 until h) {
-            val rowOff = row * rowStride
-            val outOff = row * w
-            for (col in 0 until w) {
-                val lum = yBuf.get(rowOff + col * pixelStride).toInt() and 0xFF
-                argb[outOff + col] = (0xFF shl 24) or (lum shl 16) or (lum shl 8) or lum
-            }
-        }
-        Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888)
-    }
-}.getOrNull()

@@ -13,6 +13,7 @@
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
+        tools:targetApi="tiramisu"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:label="MathFlow"

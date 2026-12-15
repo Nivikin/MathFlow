@@ -1,9 +1,8 @@
 package com.mathflow.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
+import com.mathflow.app.ui.components.CopyFeedbackController
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -93,8 +92,9 @@ fun ConverterScreen(
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val isAmoled = liquid.isAmoled
 
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -184,8 +184,7 @@ fun ConverterScreen(
         val clean = value.trim()
         if (clean.isEmpty() || clean == "—") return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow", clean))
+        CopyFeedbackController.copyToClipboard(context, "MathFlow", clean)
         if (slot != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             copiedSlot = slot
         }
@@ -831,7 +830,7 @@ private fun ConverterPadButton(
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
+    val isDark = currentLiquidPalette().isDark
     val bg = when (role) {
         ConverterPadRole.DIGIT -> if (isDark) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainerLow
         ConverterPadRole.UTILITY -> colorScheme.surfaceVariant

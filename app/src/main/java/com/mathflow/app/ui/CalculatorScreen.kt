@@ -93,7 +93,8 @@ import com.mathflow.app.R
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.CalculationRecord
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
+import com.mathflow.app.ui.components.CopyFeedbackController
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import com.mathflow.app.engine.ExpressionStatus
 import com.mathflow.app.engine.LimitDirection
@@ -254,8 +255,7 @@ fun CalculatorScreen(
     val onLongPressCopy: (String) -> Unit = remember(context, triggerHaptic) {
         { textToCopy ->
             triggerHaptic(HapticFeedbackType.LongPress)
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("MathFlow", textToCopy))
+            CopyFeedbackController.copyToClipboard(context, "MathFlow", textToCopy)
         }
     }
 
@@ -555,71 +555,16 @@ fun CalculatorScreen(
             .fillMaxSize()
             .focusRequester(focusRequester)
             .focusable()
-            .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (ev.isCtrlPressed) {
-                    when (ev.key) {
-                        Key.C -> {
-                            val cleanCopy = MathDisplayFormatter.stripGroupingSpaces(displayResultText)
-                                .trim().removePrefix("≈").trim()
-                            if (hasResult && cleanCopy.isNotBlank()) onLongPressCopy(cleanCopy)
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.V -> {
-                            performSmartPaste()
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.Z -> {
-                            if (ev.isShiftPressed) vm.redo() else vm.undo()
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.Y -> {
-                            vm.redo()
-                            return@onPreviewKeyEvent true
-                        }
-                        else -> Unit
-                    }
-                }
-                when (ev.key) {
-                    Key.Enter, Key.NumPadEnter -> {
-                        onMainKey("=")
-                        return@onPreviewKeyEvent true
-                    }
-                    Key.Backspace -> {
-                        onEditAction("⌫")
-                        return@onPreviewKeyEvent true
-                    }
-                    Key.Escape, Key.Delete -> {
-                        onMainKey("AC")
-                        return@onPreviewKeyEvent true
-                    }
-                    Key.DirectionLeft -> {
-                        onEditAction("←")
-                        return@onPreviewKeyEvent true
-                    }
-                    Key.DirectionRight -> {
-                        onEditAction("→")
-                        return@onPreviewKeyEvent true
-                    }
-                    else -> Unit
-                }
-                val ch = ev.utf16CodePoint.takeIf { it > 0 }?.toChar() ?: return@onPreviewKeyEvent false
-                when (ch) {
-                    in '0'..'9' -> { onMainKey(ch.toString()); true }
-                    '.', ',' -> { onMainKey(decSep.toString()); true }
-                    '+' -> { onMainKey("+"); true }
-                    '-', '−' -> { onMainKey("−"); true }
-                    '*', '×' -> { onMainKey("×"); true }
-                    '/', '÷' -> { onMainKey("÷"); true }
-                    '^' -> { onEditAction("^"); true }
-                    '(' -> { onEditAction("("); true }
-                    ')' -> { onEditAction(")"); true }
-                    '%' -> { onMainKey("%"); true }
-                    '!' -> { vm.applyBinaryOperatorInput { it.insertText("!") }; true }
-                    '=' -> { onMainKey("="); true }
-                    else -> false
-                }
-            }
+            .calculatorHardwareKeys(
+                vm = vm,
+                decSep = decSep,
+                hasResult = hasResult,
+                displayResultText = displayResultText,
+                onMainKey = onMainKey,
+                onEditAction = onEditAction,
+                onLongPressCopy = onLongPressCopy,
+                performSmartPaste = performSmartPaste
+            )
             .then(
                 if (onboardingActive) {
                     Modifier.onGloballyPositioned { coords ->
@@ -1182,196 +1127,3 @@ fun CalculatorScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PullDownHistoryDrawer(
-    entries: List<CalculationEntity>,
-    decimalSeparator: Char,
-    groupingEnabled: Boolean = true,
-    onTapResult: (CalculationEntity) -> Unit,
-    onLongPressRestore: (CalculationEntity) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val surfaceColor = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.92f else 0.97f)
-    }
-    val borderBrush = remember(isDark) { liquidGlassBorderBrush(isDark) }
-    var dragSum by remember { mutableIntStateOf(0) }
-
-    Surface(
-        modifier = modifier.pointerInput(onClose) {
-            var accY = 0f
-            detectVerticalDragGestures(
-                onDragStart = { accY = 0f; dragSum = 0 },
-                onVerticalDrag = { _, dragAmount ->
-                    accY += dragAmount
-                    if (accY < -72f) {
-                        onClose()
-                    }
-                }
-            )
-        },
-        shape = RoundedCornerShape(24.dp),
-        color = surfaceColor,
-        border = BorderStroke(1.dp, borderBrush),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
-    ) {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Последние расчёты",
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
-                    color = colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Surface(
-                    onClick = onClose,
-                    shape = RoundedCornerShape(999.dp),
-                    color = colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    contentColor = colorScheme.onSurfaceVariant
-                ) {
-                    Text(
-                        text = "Скрыть",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            if (entries.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Пока нет вычислений",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Text(
-                    text = "Нажатие — вставить результат · Удержание — открыть выражение",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 4.dp)
-                ) {
-                    itemsIndexed(entries.take(6), key = { idx, item -> "${item.id}_$idx" }) { _, item ->
-                        val exprPretty = remember(item.expression, decimalSeparator, groupingEnabled) {
-                            MathDisplayFormatter.format(item.expression, decimalSeparator, groupingEnabled)
-                        }
-                        val resPretty = remember(item.result, decimalSeparator, groupingEnabled) {
-                            MathDisplayFormatter.format(item.result, decimalSeparator, groupingEnabled)
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .combinedClickable(
-                                    onClick = { onTapResult(item) },
-                                    onLongClick = { onLongPressRestore(item) }
-                                ),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.78f),
-                            border = BorderStroke(0.8.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = exprPretty,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                                    color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "= $resPretty",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 14.5.sp,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalculatorHeader(
-    onOpenSettings: () -> Unit,
-    onOpenScanner: () -> Unit,
-    angleMode: String,
-    onSelectAngle: (String) -> Unit,
-    hapticsEnabled: Boolean,
-    compact: Boolean
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().height(if (compact) 40.dp else 46.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            "MathFlow",
-            style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp) else MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onBackground,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        LiquidTogglePill(
-            options = remember { listOf("DEG", "RAD", "GRAD") },
-            selected = angleMode,
-            label = { if (it == "GRAD") "GRD" else it },
-            onSelect = { chosen ->
-                if (chosen != angleMode) {
-                    onSelectAngle(chosen)
-                }
-            },
-            height = if (compact) 32.dp else 36.dp,
-            fontSize = 11.sp,
-            horizontalItemPadding = 5.dp,
-            hapticsEnabled = hapticsEnabled,
-            modifier = Modifier
-                .width(if (compact) 118.dp else 132.dp)
-                .padding(end = 2.dp)
-        )
-        IconButton(onClick = onOpenScanner, modifier = Modifier.size(44.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_camera_scan),
-                contentDescription = "Сканер формул",
-                tint = colorScheme.onBackground
-            )
-        }
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_settings),
-                contentDescription = "Настройки",
-                tint = colorScheme.onBackground
-            )
-        }
-    }
-}

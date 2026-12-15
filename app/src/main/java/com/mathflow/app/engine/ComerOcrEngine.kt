@@ -253,7 +253,6 @@ class ComerOcrEngine(
         return OcrResult(
             rawText = latex,
             reconstructedExpression = primaryExpr,
-            boxes = emptyList(),
             parsed = parsed,
             latex = latex,
             alternativeExpressions = alternatives

@@ -564,213 +564,46 @@ fun MathFlowApp(
 
                 // Top-level root overlays: One UI horizontal slide + live Predictive Back (FullMotionDurationScale, 0 recompositions)
                 if (isOverlayMounted || activeOverlay != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val enterT = overlayTransitionAnim.value.coerceIn(0f, 1f)
-                                val backProgress = if (reduceMotion) 0f else predictiveProgressAnim.value
-                                val swipeDir = if (predictiveEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                                val s = 1f - 0.10f * backProgress
-                                scaleX = s
-                                scaleY = s
-                                translationX = (1f - enterT) * size.width * 0.28f + swipeDir * size.width * 0.08f * backProgress
-                                alpha = (enterT * 1.15f).coerceIn(0f, 1f)
-                                if (backProgress > 0.005f) {
-                                    shape = RoundedCornerShape((24f * backProgress).dp)
-                                    clip = true
-                                } else {
-                                    clip = false
-                                }
-                            }
-                            .background(colorScheme.background)
-                            .imePadding()
+                    OverlayPredictiveBackContainer(
+                        overlayTransitionAnim = overlayTransitionAnim,
+                        predictiveProgressAnim = predictiveProgressAnim,
+                        predictiveEdge = predictiveEdge,
+                        reduceMotion = reduceMotion
                     ) {
-                        when (val ov = activeOverlay ?: lastRenderedOverlay) {
-                            AppOverlay.Settings -> SettingsScreen(
-                                settingsRepository = settingsRepository,
-                                settings = settings,
-                                onBack = closeTopOverlay,
-                                onReplayOnboarding = {
-                                    clearOverlays()
-                                    replayOnboardingNonce += 1L
-                                    replayOnboardingRequested = true
-                                    scope.launch {
-                                        settingsRepository.setOnboardingCompleted(false)
-                                    }
-                                    if (pagerState.currentPage != 0) animateToTab(0)
+                        OverlayRouter(
+                            overlay = activeOverlay ?: lastRenderedOverlay,
+                            appContext = appContext,
+                            scope = scope,
+                            settingsRepository = settingsRepository,
+                            userVariableRepository = userVariableRepository,
+                            settings = settings,
+                            userVariables = userVariables,
+                            history = history,
+                            onCloseTopOverlay = closeTopOverlay,
+                            onPushOverlay = ::pushOverlay,
+                            onInsertToCalculator = ::insertToCalculatorAndClose,
+                            onReplayOnboarding = {
+                                clearOverlays()
+                                replayOnboardingNonce += 1L
+                                replayOnboardingRequested = true
+                                scope.launch {
+                                    settingsRepository.setOnboardingCompleted(false)
                                 }
-                            )
-                            AppOverlay.StatsRegression -> StatsRegressionScreen(
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay,
-                                onOpenRegressionGraph = { reg ->
-                                    pushOverlay(
-                                        AppOverlay.Graph(
-                                            expression = reg.expressionForGraph,
-                                            regressionPlot = reg
-                                        )
-                                    )
-                                }
-                            )
-                            AppOverlay.Converter -> ConverterScreen(
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                initialCategory = UnitCategory.entries.firstOrNull {
-                                    it.name == settings.lastConverterCategory
-                                } ?: UnitCategory.LENGTH,
-                                onCategoryChanged = { cat ->
-                                    scope.launch { settingsRepository.setLastConverterCategory(cat.name) }
-                                },
-                                onClose = closeTopOverlay,
-                                onInsertResult = ::insertToCalculatorAndClose
-                            )
-                            AppOverlay.Finance -> FinanceScreen(
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay,
-                                onInsertResult = ::insertToCalculatorAndClose
-                            )
-                            AppOverlay.Geometry3D -> Geometry3DScreen(
-                                angleMode = settings.angleMode,
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay,
-                                onInsertResult = ::insertToCalculatorAndClose
-                            )
-                            AppOverlay.Variables -> VariablesScreen(
-                                variables = userVariables,
-                                angleMode = settings.angleMode,
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                lastAnswer = history.firstOrNull { it.calculationType != "ALGEBRA" }?.result,
-                                onSaveVariable = { variable ->
-                                    scope.launch { userVariableRepository.saveVariable(variable) }
-                                },
-                                onDeleteVariable = { name ->
-                                    scope.launch { userVariableRepository.deleteVariable(name) }
-                                },
-                                onClearAll = {
-                                    scope.launch { userVariableRepository.clearAll() }
-                                },
-                                onInsertVariable = ::insertToCalculatorAndClose,
-                                onClose = closeTopOverlay
-                            )
-                            AppOverlay.Scanner -> CameraScanScreen(
-                                angleMode = settings.angleMode,
-                                precision = settings.precision,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay,
-                                onSendToCalculator = { scannedExpr, isAlgebra ->
-                                    clearOverlays()
-                                    val nextNonce = restoreCounter + 1L
-                                    restoreCounter = nextNonce
-                                    pendingRestore = RestoredCalculation(
-                                        nonce = nextNonce,
-                                        expression = scannedExpr,
-                                        calculationType = if (isAlgebra) "ALGEBRA" else "BASIC",
-                                        encodedDocument = null
-                                    )
-                                    if (pagerState.currentPage != 0) animateToTab(0)
-                                },
-                                onOpenGraph = { scannedExpr ->
-                                    pushOverlay(AppOverlay.Graph(expression = scannedExpr))
-                                }
-                            )
-                            AppOverlay.TrigCircle -> TrigUnitCircleScreen(
-                                angleMode = settings.angleMode,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onInsertResult = ::insertToCalculatorAndClose,
-                                onClose = closeTopOverlay
-                            )
-                            AppOverlay.LiveSheet -> {
-                                val savedSheetLines by settingsRepository.liveSheetLines.collectAsStateWithLifecycle(initialValue = null)
-                                val liveSheetRepo = remember(appContext) {
-                                    LiveSheetRepository(CalculationDatabase.getInstance(appContext).liveSheetDao())
-                                }
-                                val roomSheets by liveSheetRepo.sheets.collectAsStateWithLifecycle(initialValue = emptyList())
-                                val roomTemplates by liveSheetRepo.templates.collectAsStateWithLifecycle(initialValue = emptyList())
-                                LaunchedEffect(liveSheetRepo, savedSheetLines) {
-                                    withContext(Dispatchers.IO) {
-                                        liveSheetRepo.ensureInitializedFromLegacy(savedSheetLines)
-                                    }
-                                }
-                                LiveSheetScreen(
-                                    angleMode = settings.angleMode,
-                                    precision = settings.precision,
-                                    decimalSeparator = settings.decimalSeparatorChar,
-                                    userVariables = userVariables,
-                                    sheets = roomSheets,
-                                    userTemplates = roomTemplates,
-                                    initialSavedLines = savedSheetLines,
-                                    onCreateSheet = { title, initLines ->
-                                        scope.launch(Dispatchers.IO) { liveSheetRepo.createSheet(title, initLines) }
-                                    },
-                                    onUpdateSheetLines = { sheetId, nextLines ->
-                                        scope.launch(Dispatchers.IO) { liveSheetRepo.updateLines(sheetId, nextLines) }
-                                    },
-                                    onRenameSheet = { sheetId, nextTitle ->
-                                        scope.launch(Dispatchers.IO) { liveSheetRepo.renameSheet(sheetId, nextTitle) }
-                                    },
-                                    onDeleteSheet = { sheetId ->
-                                        scope.launch(Dispatchers.IO) { liveSheetRepo.deleteSheet(sheetId) }
-                                    },
-                                    onSaveAsTemplate = { title, tplLines ->
-                                        scope.launch(Dispatchers.IO) { liveSheetRepo.saveAsTemplate(title, tplLines) }
-                                    },
-                                    onSaveLines = { nextLines ->
-                                        scope.launch { settingsRepository.setLiveSheetLines(nextLines) }
-                                    },
-                                    onOpenGraph = { graphExpr ->
-                                        pushOverlay(AppOverlay.Graph(expression = graphExpr))
-                                    },
-                                    onInsertResult = ::insertToCalculatorAndClose,
-                                    onClose = closeTopOverlay
+                                if (pagerState.currentPage != 0) animateToTab(0)
+                            },
+                            onSendScannedToCalculator = { scannedExpr, isAlgebra ->
+                                clearOverlays()
+                                val nextNonce = restoreCounter + 1L
+                                restoreCounter = nextNonce
+                                pendingRestore = RestoredCalculation(
+                                    nonce = nextNonce,
+                                    expression = scannedExpr,
+                                    calculationType = if (isAlgebra) "ALGEBRA" else "BASIC",
+                                    encodedDocument = null
                                 )
+                                if (pagerState.currentPage != 0) animateToTab(0)
                             }
-                            AppOverlay.Surface3D -> Surface3DScreen(
-                                angleMode = settings.angleMode,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay
-                            )
-                            AppOverlay.Bitwise -> BitwiseCalculatorScreen(
-                                onInsertResult = ::insertToCalculatorAndClose,
-                                onClose = closeTopOverlay
-                            )
-                            AppOverlay.Geometry2D -> InteractiveGeometry2DScreen(
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onOpenSteps = { expr, res, steps ->
-                                    pushOverlay(AppOverlay.SolutionSteps(expr, res, steps))
-                                },
-                                onClose = closeTopOverlay
-                            )
-                            AppOverlay.AdvancedAnalysis -> AdvancedAnalysisScreen(
-                                angleMode = settings.angleMode,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay,
-                                onOpenGraph = { graphExpr ->
-                                    pushOverlay(AppOverlay.Graph(expression = graphExpr))
-                                },
-                                onOpenSteps = { exprText, resText, stepsList ->
-                                    pushOverlay(AppOverlay.SolutionSteps(exprText, resText, stepsList))
-                                }
-                            )
-                            is AppOverlay.SolutionSteps -> SolutionStepsScreen(
-                                expression = ov.expression,
-                                result = ov.result,
-                                steps = ov.steps,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay
-                            )
-                            is AppOverlay.Graph -> GraphScreen(
-                                expression = ov.expression,
-                                angleMode = settings.angleMode,
-                                regressionPlot = ov.regressionPlot,
-                                decimalSeparator = settings.decimalSeparatorChar,
-                                onClose = closeTopOverlay
-                            )
-                            null -> Unit
-                        }
+                        )
                     }
                 }
 

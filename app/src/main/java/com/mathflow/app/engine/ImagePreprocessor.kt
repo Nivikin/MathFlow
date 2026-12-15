@@ -574,4 +574,102 @@ object ImagePreprocessor {
         }
         return DoubleArray(8) { a[it][8] }
     }
+
+    /** Extracts 8-connected dark ink components from a binary grayscale image (O(W*H)). */
+    fun extractConnectedComponents(binary: GrayImage): List<InkComponent> {
+        val w = binary.width
+        val h = binary.height
+        val visited = BooleanArray(w * h)
+        val queueX = IntArray(w * h)
+        val queueY = IntArray(w * h)
+        val minPixels = max(5, (w * h) / 14_000)
+        val components = ArrayList<InkComponent>()
+        var nextId = 0
+
+        for (sy in 0 until h) {
+            val rowOff = sy * w
+            for (sx in 0 until w) {
+                val startIdx = rowOff + sx
+                if (visited[startIdx] || binary.pixels[startIdx] >= 128) continue
+
+                var head = 0
+                var tail = 0
+                queueX[tail] = sx
+                queueY[tail] = sy
+                tail++
+                visited[startIdx] = true
+
+                var minX = sx
+                var maxX = sx
+                var minY = sy
+                var maxY = sy
+
+                while (head < tail) {
+                    val cx = queueX[head]
+                    val cy = queueY[head]
+                    head++
+
+                    if (cx < minX) minX = cx
+                    if (cx > maxX) maxX = cx
+                    if (cy < minY) minY = cy
+                    if (cy > maxY) maxY = cy
+
+                    val y0 = max(0, cy - 1)
+                    val y1 = min(h - 1, cy + 1)
+                    val x0 = max(0, cx - 1)
+                    val x1 = min(w - 1, cx + 1)
+                    for (ny in y0..y1) {
+                        val nRow = ny * w
+                        for (nx in x0..x1) {
+                            val nIdx = nRow + nx
+                            if (!visited[nIdx] && binary.pixels[nIdx] < 128) {
+                                visited[nIdx] = true
+                                queueX[tail] = nx
+                                queueY[tail] = ny
+                                tail++
+                            }
+                        }
+                    }
+                }
+
+                val count = tail
+                val bw = maxX - minX + 1
+                val bh = maxY - minY + 1
+                val touchesFrameBorder = (minX == 0 && bw > w * 0.75) || (minY == 0 && bh > h * 0.75)
+                if (count >= minPixels && !touchesFrameBorder && bw < w * 0.96 && bh < h * 0.96) {
+                    components += InkComponent(
+                        id = nextId++,
+                        rect = IntRect(minX, minY, maxX + 1, maxY + 1),
+                        pixelCount = count
+                    )
+                }
+            }
+        }
+        return components
+    }
 }
+
+data class IntRect(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val width: Int get() = (right - left).coerceAtLeast(1)
+    val height: Int get() = (bottom - top).coerceAtLeast(1)
+    val centerX: Float get() = (left + right) * 0.5f
+    val centerY: Float get() = (top + bottom) * 0.5f
+    val area: Int get() = width * height
+    fun union(other: IntRect): IntRect = IntRect(
+        left = min(left, other.left),
+        top = min(top, other.top),
+        right = max(right, other.right),
+        bottom = max(bottom, other.bottom)
+    )
+}
+
+data class InkComponent(
+    val id: Int,
+    val rect: IntRect,
+    val pixelCount: Int
+)

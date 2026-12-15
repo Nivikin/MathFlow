@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import androidx.core.graphics.toColorInt
 import java.io.File
 import java.io.FileOutputStream
 
@@ -113,35 +114,35 @@ object MathPdfExporter {
         val pdf = PdfDocument()
         try {
             val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#111827")
+                color = "#111827".toColorInt()
                 textSize = 20f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#4B5563")
+                color = "#4B5563".toColorInt()
                 textSize = 11f
             }
             val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1D4ED8")
+                color = "#1D4ED8".toColorInt()
                 textSize = 12.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#111827")
+                color = "#111827".toColorInt()
                 textSize = 12.5f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             }
             val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#6B7280")
+                color = "#6B7280".toColorInt()
                 textSize = 10.5f
             }
             val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1E3A8A")
+                color = "#1E3A8A".toColorInt()
                 textSize = 13.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#D1D5DB")
+                color = "#D1D5DB".toColorInt()
                 strokeWidth = 1f
             }
 

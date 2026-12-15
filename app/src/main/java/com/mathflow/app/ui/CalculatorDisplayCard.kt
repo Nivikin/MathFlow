@@ -79,9 +79,8 @@ import com.mathflow.app.export.MathLatexExporter
 import com.mathflow.app.input.MathFieldDocument
 import com.mathflow.app.input.MathSlotRef
 import com.mathflow.app.ui.components.LocalHapticsEnabled
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.horizontalFadingEdge
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
-import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
@@ -99,7 +98,6 @@ fun CalculatorDisplayCard(
     onChipClick: (AlternativeChip) -> Unit,
     onLongPressCopy: (String) -> Unit,
     resultIsError: Boolean,
-    errorRange: SourceRange? = null,
     isIncomplete: Boolean,
     hasResult: Boolean,
     showDecimalPrimary: Boolean,
@@ -110,6 +108,8 @@ fun CalculatorDisplayCard(
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    modifier: Modifier = Modifier,
+    errorRange: SourceRange? = null,
     onSmartPaste: (() -> Unit)? = null,
     onSwipeBackspace: (() -> Unit)? = null,
     variableCount: Int = 0,
@@ -130,17 +130,14 @@ fun CalculatorDisplayCard(
     onToggleHistoryDrawer: (Boolean) -> Unit = {},
     onPullingHistoryChanged: (Boolean) -> Unit = {},
     onFormulaPositioned: ((LayoutCoordinates) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     onSystemAction: (SystemRowAction) -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
     val glassShape = remember { RoundedCornerShape(26.dp) }
-    val surfaceColor = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.72f else 0.88f)
-    }
-    val borderBrush = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val surfaceColor = liquid.displaySurface
+    val borderBrush = liquid.cardBorder
 
     val answerPulseScale = remember { Animatable(1f) }
     val cardTopSheenPulse = remember { Animatable(0f) }

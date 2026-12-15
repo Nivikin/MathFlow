@@ -115,4 +115,22 @@ class ImagePreprocessorTest {
         assertEquals(h, processed.height)
         assertTrue(processed.pixels.all { it == 0 || it == 255 })
     }
+
+    @Test
+    fun extractConnectedComponentsFindsSeparateInkBlobs() {
+        val w = 40
+        val h = 20
+        val pixels = IntArray(w * h) { 255 }
+        for (y in 4..10) {
+            for (x in 3..8) pixels[y * w + x] = 0
+            for (x in 22..29) pixels[y * w + x] = 0
+        }
+        val components = ImagePreprocessor.extractConnectedComponents(GrayImage(w, h, pixels))
+        assertEquals(2, components.size)
+        val sorted = components.sortedBy { it.rect.left }
+        assertEquals(3, sorted[0].rect.left)
+        assertEquals(9, sorted[0].rect.right)
+        assertEquals(22, sorted[1].rect.left)
+        assertEquals(30, sorted[1].rect.right)
+    }
 }

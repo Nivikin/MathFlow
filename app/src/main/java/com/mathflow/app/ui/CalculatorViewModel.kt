@@ -62,37 +62,6 @@ enum class CalculatorKeyboardMode(val label: String) {
     ANALYSIS("Анализ")
 }
 
-@Immutable
-data class AlternativeChip(
-    val label: String,
-    val copyValue: String,
-    val togglesFormat: Boolean = false,
-    val preferDecimal: Boolean = false,
-    val togglesEng: Boolean = false,
-    val opensGraph: Boolean = false,
-    val opensSteps: Boolean = false,
-    val evaluateComplexRealRoot: Boolean = false,
-    val targetVariable: String? = null,
-    val saveVariable: UserVariable? = null
-)
-
-@Immutable
-data class CalculationInputSnapshot(
-    val expression: String,
-    val encodedDocument: String,
-    val hasPlaceholders: Boolean,
-    val angleMode: String,
-    val numberFormatMode: String = "NORM",
-    val implicitMultHigherPrecedence: Boolean = false,
-    val precision: Int,
-    val decimalSeparator: Char,
-    val keyboardMode: CalculatorKeyboardMode,
-    val lastAnswer: String?,
-    val targetVariable: String? = null,
-    val userVariables: Map<String, UserVariable> = emptyMap(),
-    val isScrubbing: Boolean = false,
-    val suppressHistorySave: Boolean = false
-)
 
 @Stable
 class CalculatorViewModel(initialEncodedDocument: String = "") {
@@ -706,23 +675,11 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     companion object {
         private val CONTAINS_TRIG_REGEX = Regex("\\b(sin|cos|tan|cot|asin|acos|atan)\\b", RegexOption.IGNORE_CASE)
 
-        fun secondaryFunctionFor(name: String): String? = when (name) {
-            "sin" -> "asin"
-            "cos" -> "acos"
-            "tan" -> "atan"
-            "sqrt" -> "cbrt"
-            "log" -> "log_base"
-            else -> null
-        }
+        fun secondaryFunctionFor(name: String): String? =
+            AlternativeChipBuilder.secondaryFunctionFor(name)
 
-        fun secondaryFunctionHint(name: String): String? = when (name) {
-            "sin" -> "sin⁻¹"
-            "cos" -> "cos⁻¹"
-            "tan" -> "tan⁻¹"
-            "sqrt" -> "∛"
-            "log" -> "logₐ"
-            else -> null
-        }
+        fun secondaryFunctionHint(name: String): String? =
+            AlternativeChipBuilder.secondaryFunctionHint(name)
 
         fun buildAlternativeChips(
             result: MathResult?,
@@ -736,294 +693,22 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             precision: Int = 8,
             lastAnswer: String? = null,
             showEngPrimary: Boolean = false
-        ): List<AlternativeChip> {
-            val pctAllowedByExpr = '%' in serializedExpression
-            val list = when (result) {
-                is MathResult.ExactScalar -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val approxBd = RationalDisplay.toBigDecimalApprox(result.value)
-                    val numericVal = parseExactRatioAsDouble(result.value)
-                    val preferSciPrimary = RationalDisplay.shouldPreferScientificPrimary(result.value)
-                    if (preferSciPrimary) {
-                        val sciDisplay = RationalDisplay.scientificFor(result.value, decimalSeparator, precision)
-                        if (sciDisplay != null) {
-                            out += AlternativeChip(sciDisplay, sciDisplay.removePrefix("≈").trim(), togglesFormat = true, preferDecimal = false)
-                        }
-                        val exactFormatted = MathDisplayFormatter.format(result.value, decimalSeparator)
-                        if (exactFormatted.length <= 42) {
-                            out += AlternativeChip("Точно: $exactFormatted", exactFormatted, togglesFormat = true, preferDecimal = true)
-                        } else {
-                            out += AlternativeChip("Копировать точно (${result.value.length} симв.)", exactFormatted)
-                        }
-                    } else if ('/' in result.value) {
-                        val formattedFrac = MathDisplayFormatter.format(result.value, decimalSeparator)
-                        out += AlternativeChip(formattedFrac, formattedFrac, togglesFormat = true, preferDecimal = false)
-                        RationalDisplay.mixedFractionFor(result.value)?.let { mixed ->
-                            val cleanMixed = MathDisplayFormatter.format(mixed, decimalSeparator)
-                            out += AlternativeChip(cleanMixed, cleanMixed)
-                        }
-                        if (rawSecondary.isNotBlank()) {
-                            val formattedDec = MathDisplayFormatter.format(rawSecondary, decimalSeparator)
-                            out += AlternativeChip(formattedDec, formattedDec, togglesFormat = true, preferDecimal = true)
-                            if ('(' in rawSecondary) {
-                                RationalDisplay.roundedDecimalFor(result.value, decimalSeparator)?.let { rounded ->
-                                    val cleanRounded = MathDisplayFormatter.format(rounded, decimalSeparator)
-                                    out += AlternativeChip(cleanRounded, cleanRounded)
-                                }
-                            }
-                        }
-                        if (pctAllowedByExpr || (numericVal != null && numericVal != 0.0 && kotlin.math.abs(numericVal) <= 2.0)) {
-                            MathDisplayFormatter.formatPercentage(result.value, decimalSeparator)?.let { pct ->
-                                out += AlternativeChip(pct, pct)
-                            }
-                        }
-                    }
-                    if (approxBd != null) {
-                        MathDisplayFormatter.formatEngineeringSi(approxBd, decimalSeparator)?.let { eng ->
-                            out += AlternativeChip(
-                                label = if (showEngPrimary) "Обычн." else "ENG · $eng",
-                                copyValue = eng,
-                                togglesEng = true
-                            )
-                        }
-                    }
-                    // Smart integer chips: prime factorization + HEX / BIN for clean integer results
-                    val rawInt = result.value.trim().replace('−', '-').toLongOrNull()
-                    if (rawInt != null && kotlin.math.abs(rawInt) in 2L..1_000_000_000_000L) {
-                        val factors = NumberTheoryHelper.primeFactorizationDisplay(rawInt)
-                        if (factors != null) {
-                            out += AlternativeChip("Множ.: $factors", factors)
-                        } else if (rawInt > 1L && rawInt <= 1_000_000L && NumberTheoryHelper.isPrime(rawInt)) {
-                            out += AlternativeChip("Простое число", rawInt.toString())
-                        }
-                        if (kotlin.math.abs(rawInt) in 10L..1_000_000_000L) {
-                            val hex = NumberTheoryHelper.formatBase(rawInt, 16)
-                            out += AlternativeChip("HEX $hex", hex)
-                        }
-                        if (rawInt in 2L..4095L) {
-                            val bin = NumberTheoryHelper.formatBase(rawInt, 2)
-                            out += AlternativeChip("BIN $bin", bin)
-                        }
-                    }
-                    out
-                }
-                is MathResult.ApproximateScalar -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val exact = result.exactDisplay
-                    if (exact != null) {
-                        val cleanExact = MathDisplayFormatter.format(exact, decimalSeparator)
-                        val rawApprox = MathDisplayFormatter.format(
-                            if (result.isExactDecimal) result.formatted else "≈ ${result.formatted}",
-                            decimalSeparator
-                        )
-                        if (rawApprox != cleanExact) {
-                            out += AlternativeChip(cleanExact, cleanExact, togglesFormat = true, preferDecimal = false)
-                            out += AlternativeChip(rawApprox, rawApprox.removePrefix("≈").trim(), togglesFormat = true, preferDecimal = true)
-                        }
-                    }
-                    if (pctAllowedByExpr || (result.value != 0.0 && kotlin.math.abs(result.value) <= 2.0)) {
-                        MathDisplayFormatter.formatPercentage(result.formatted, decimalSeparator)?.let { pct ->
-                            out += AlternativeChip(pct, pct)
-                        }
-                    }
-                    MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)?.let { eng ->
-                        out += AlternativeChip(
-                            label = if (showEngPrimary) "Обычн." else "ENG · $eng",
-                            copyValue = eng,
-                            togglesEng = true
-                        )
-                    }
-                    if (angleMode == "DEG" && result.value.isFinite() && result.value != 0.0 && kotlin.math.abs(result.value) <= 36000.0 && result.value % 1.0 != 0.0) {
-                        MathDisplayFormatter.formatDms(result.value, decimalSeparator)?.let { dms ->
-                            out += AlternativeChip("DMS · $dms", dms)
-                        }
-                    }
-                    out
-                }
-                is MathResult.Equation -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    result.alternateVariableSolutions.forEach { (altVar, altSummary) ->
-                        val formattedAlt = MathDisplayFormatter.format(altSummary, decimalSeparator)
-                        out += AlternativeChip(
-                            label = "Для $altVar: $formattedAlt",
-                            copyValue = formattedAlt,
-                            targetVariable = altVar
-                        )
-                    }
-                    result.roots.filter { it.exactValue == null && it.approximateValue != null }.forEach { root ->
-                        val approx = com.mathflow.app.engine.NumericExpressionEngine.formatApproximation(root.approximateValue!!, 4)
-                        val formatted = "≈ ${MathDisplayFormatter.format(approx, decimalSeparator)}"
-                        out += AlternativeChip(formatted, MathDisplayFormatter.format(approx, decimalSeparator))
-                    }
-                    result.domainRestrictions.forEach { odz ->
-                        val fOdz = MathDisplayFormatter.format(odz, decimalSeparator)
-                        out += AlternativeChip(fOdz, fOdz)
-                    }
-                    result.normalizedEquation?.let {
-                        val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                        out += AlternativeChip("Норм.: $clean", clean)
-                    }
-                    result.factorizedForm?.let {
-                        val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                        out += AlternativeChip("Множ.: $clean", clean)
-                    }
-                    result.discriminant?.let {
-                        val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                        out += AlternativeChip("D = $clean", clean)
-                    }
-                    out
-                }
-                is MathResult.Inequality -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val fForm = MathDisplayFormatter.format(result.inequalityForm, decimalSeparator)
-                    out += AlternativeChip(fForm, fForm)
-                    result.domainRestrictions.forEach { odz ->
-                        val fOdz = MathDisplayFormatter.format(odz, decimalSeparator)
-                        out += AlternativeChip(fOdz, fOdz)
-                    }
-                    result.normalizedExpression?.let {
-                        val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                        out += AlternativeChip("Норм.: $clean", clean)
-                    }
-                    out
-                }
-                is MathResult.LinearSystem -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    result.parametricHint?.let { hint ->
-                        val clean = MathDisplayFormatter.format(hint, decimalSeparator)
-                        out += AlternativeChip(clean, clean)
-                    }
-                    out
-                }
-                is MathResult.CalculusResult -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val clean = MathDisplayFormatter.format(result.display, decimalSeparator)
-                    out += AlternativeChip(clean, clean)
-                    result.approximateValue?.let { approx ->
-                        val cleanApprox = MathDisplayFormatter.format(approx, decimalSeparator)
-                        out += AlternativeChip("≈ $cleanApprox", cleanApprox)
-                    }
-                    out
-                }
-                is MathResult.ComplexResult -> {
-                    val alg = MathDisplayFormatter.format(result.algebraic, decimalSeparator)
-                    val mod = MathDisplayFormatter.format(result.modulus, decimalSeparator)
-                    val pol = MathDisplayFormatter.format(result.polar, decimalSeparator)
-                    val conj = MathDisplayFormatter.format(result.conjugate, decimalSeparator)
-                    val expForm = result.exponential.takeIf { it.isNotBlank() }?.let { MathDisplayFormatter.format(it, decimalSeparator) }
-                    val out = mutableListOf<AlternativeChip>()
-                    if (result.preferPolarPrimary) {
-                        out += AlternativeChip("|z| = $mod", mod)
-                        out += AlternativeChip("z̄ = $conj", conj)
-                        if (expForm != null) out += AlternativeChip(expForm, expForm)
-                    } else {
-                        out += AlternativeChip(alg, alg, togglesFormat = true, preferDecimal = false)
-                        out += AlternativeChip(pol, pol, togglesFormat = true, preferDecimal = true)
-                        out += AlternativeChip("|z| = $mod", mod)
-                        out += AlternativeChip("z̄ = $conj", conj)
-                        if (expForm != null) out += AlternativeChip(expForm, expForm)
-                    }
-                    out
-                }
-                is MathResult.Expression -> {
-                    val clean = MathDisplayFormatter.format(result.display, decimalSeparator)
-                    mutableListOf(AlternativeChip(clean, clean))
-                }
-                is MathResult.Matrix -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val exactText = result.rows.formatMatrixText(decimalSeparator)
-                    val decText = result.decimalRows?.formatMatrixText(decimalSeparator)
-                    if (decText != null && decText != exactText) {
-                        out += AlternativeChip("Дроби", exactText, togglesFormat = true, preferDecimal = false)
-                        out += AlternativeChip("Десятичные", decText, togglesFormat = true, preferDecimal = true)
-                    }
-                    result.determinant?.let { d ->
-                        val clean = MathDisplayFormatter.format(d, decimalSeparator)
-                        out += AlternativeChip("det = $clean", clean)
-                    }
-                    result.rank?.let { r ->
-                        out += AlternativeChip("rank = $r", r.toString())
-                    }
-                    result.trace?.let { tr ->
-                        val clean = MathDisplayFormatter.format(tr, decimalSeparator)
-                        out += AlternativeChip("trace = $clean", clean)
-                    }
-                    out
-                }
-                is MathResult.Vector -> {
-                    val out = mutableListOf<AlternativeChip>()
-                    val exactVec = "(${result.components.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
-                    val decVec = "(${result.decimalComponents.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
-                    if (decVec != exactVec) {
-                        out += AlternativeChip("Дроби", exactVec, togglesFormat = true, preferDecimal = false)
-                        out += AlternativeChip("Десятичные", decVec, togglesFormat = true, preferDecimal = true)
-                    }
-                    result.norm?.let { n ->
-                        val cleanN = MathDisplayFormatter.format(n, decimalSeparator)
-                        out += AlternativeChip("|v| = $cleanN", cleanN)
-                    }
-                    result.normDecimal?.takeIf { it != result.norm }?.let { nd ->
-                        val cleanNd = MathDisplayFormatter.format(nd, decimalSeparator)
-                        out += AlternativeChip("≈ $cleanNd", cleanNd)
-                    }
-                    out
-                }
-                else -> mutableListOf()
-            }.toMutableList()
+        ): List<AlternativeChip> = AlternativeChipBuilder.buildAlternativeChips(
+            result = result,
+            rawPrimary = rawPrimary,
+            rawSecondary = rawSecondary,
+            serializedExpression = serializedExpression,
+            decimalSeparator = decimalSeparator,
+            activePrimaryDisplay = activePrimaryDisplay,
+            userVariables = userVariables,
+            angleMode = angleMode,
+            precision = precision,
+            lastAnswer = lastAnswer,
+            showEngPrimary = showEngPrimary
+        )
 
-            val stepsList = result?.solutionSteps().orEmpty()
-            var insertIdx = 0
-            UserVariableManager.parseAssignmentCandidate(serializedExpression)?.let { (varName, rhsText) ->
-                val engineAngle = AngleMode.fromCode(angleMode)
-                val varEval = UserVariableManager.evaluateDefinition(
-                    name = varName,
-                    expression = rhsText,
-                    existingVariables = userVariables,
-                    angleMode = engineAngle,
-                    precision = precision,
-                    lastAnswer = lastAnswer
-                )
-                if (varEval is UserVariableEvaluation.Valid) {
-                    val existing = UserVariableManager.resolve(userVariables, varName)
-                    if (existing?.expression != rhsText || existing.name != varName) {
-                        val cleanVal = MathDisplayFormatter.format(varEval.displayValue, decimalSeparator)
-                        list.add(
-                            insertIdx++,
-                            AlternativeChip(
-                                label = "Запомнить $varName = $cleanVal",
-                                copyValue = "",
-                                saveVariable = UserVariable(
-                                    name = varName,
-                                    expression = rhsText,
-                                    displayValue = varEval.displayValue,
-                                    isComplex = varEval.isComplex
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-            if (stepsList.size >= 2) {
-                list.add(insertIdx++, AlternativeChip("Ход решения (${stepsList.size})", "", opensSteps = true))
-            }
-            if (canShowGraphFor(serializedExpression, result)) {
-                list.add(insertIdx, AlternativeChip("График", "", opensGraph = true))
-            }
-            val activeNorm = normalizeChipCompare(MathDisplayFormatter.format(activePrimaryDisplay, decimalSeparator))
-            return list
-                .distinctBy { normalizeChipCompare(it.label) }
-                .filter { chip ->
-                    chip.opensGraph || chip.opensSteps || chip.togglesEng || chip.saveVariable != null || normalizeChipCompare(chip.label) != activeNorm
-                }
-        }
-
-        fun formatEngineeringForResult(result: MathResult?, decimalSeparator: Char): String? = when (result) {
-            is MathResult.ExactScalar -> RationalDisplay.toBigDecimalApprox(result.value)?.let {
-                MathDisplayFormatter.formatEngineeringSi(it, decimalSeparator)
-            }
-            is MathResult.ApproximateScalar -> MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)
-            else -> null
-        }
+        fun formatEngineeringForResult(result: MathResult?, decimalSeparator: Char): String? =
+            AlternativeChipBuilder.formatEngineeringForResult(result, decimalSeparator)
 
         fun buildErrorAlternativeChips(
             serializedExpression: String,
@@ -1033,64 +718,21 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             decimalSeparator: Char,
             userVariables: Map<String, UserVariable> = emptyMap(),
             lastAnswer: String? = null
-        ): List<AlternativeChip> {
-            if (validation.status != ExpressionStatus.DOMAIN_ERROR) return emptyList()
-            val msg = validation.message.orEmpty()
-            if (!msg.contains("вещественного корня", ignoreCase = true) &&
-                !msg.contains("корень из отриц", ignoreCase = true)
-            ) return emptyList()
-            val angle = AngleMode.fromCode(angleMode)
-            val res = LocalMathEngine.evaluateComplexExpression(
-                expression = serializedExpression,
-                angleMode = angle,
-                precision = precision,
-                userVariables = userVariables,
-                lastAnswer = lastAnswer
-            ) ?: return emptyList()
-            val primaryRaw = res.primaryDisplay().orEmpty()
-            if (primaryRaw.isBlank()) return emptyList()
-            val formatted = MathDisplayFormatter.format(primaryRaw, decimalSeparator)
-            return listOf(
-                AlternativeChip(
-                    label = "Посчитать с i → $formatted",
-                    copyValue = formatted,
-                    evaluateComplexRealRoot = true
-                )
-            )
-        }
+        ): List<AlternativeChip> = AlternativeChipBuilder.buildErrorAlternativeChips(
+            serializedExpression = serializedExpression,
+            validation = validation,
+            angleMode = angleMode,
+            precision = precision,
+            decimalSeparator = decimalSeparator,
+            userVariables = userVariables,
+            lastAnswer = lastAnswer
+        )
 
-        private fun normalizeChipCompare(text: String): String =
-            text.trim().removePrefix("≈").replace(" ", "")
+        internal fun parseExactRatioAsDouble(text: String): Double? =
+            AlternativeChipBuilder.parseExactRatioAsDouble(text)
 
-        private fun parseExactRatioAsDouble(text: String): Double? {
-            val parts = text.trim().replace('−', '-').split('/')
-            return when (parts.size) {
-                1 -> parts[0].replace(',', '.').toDoubleOrNull()
-                2 -> {
-                    val n = parts[0].trim().toDoubleOrNull() ?: return null
-                    val d = parts[1].trim().toDoubleOrNull()?.takeIf { it != 0.0 } ?: return null
-                    n / d
-                }
-                else -> null
-            }
-        }
-
-        internal fun canShowGraphFor(serializedExpression: String, result: MathResult?): Boolean {
-            if (serializedExpression.isBlank() || '\n' in serializedExpression) return false
-            if (result is MathResult.LinearSystem || result is MathResult.ComplexResult || result is MathResult.Matrix || result is MathResult.Vector) return false
-            if (result is MathResult.CalculusResult && result.operation != "diff") return false
-            if (serializedExpression.any { it in setOf('<', '>', '≤', '≥') }) return false
-            val imagRegex = Regex("(?<![a-zA-Z])i(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
-            if (imagRegex.containsMatchIn(serializedExpression)) return false
-            if (result is MathResult.Equation && result.availableVariables.isNotEmpty()) {
-                val allowed = setOf("x", "y", "r", "θ", "theta", "t")
-                return result.availableVariables.all { it.lowercase() in allowed }
-            }
-            val graphVarToken = Regex("(?<![a-zA-Z])(x|theta|θ)(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
-            if (graphVarToken.containsMatchIn(serializedExpression)) return true
-            if (';' in serializedExpression && GraphEngine.compile(serializedExpression) != null) return true
-            return false
-        }
+        internal fun canShowGraphFor(serializedExpression: String, result: MathResult?): Boolean =
+            AlternativeChipBuilder.canShowGraphFor(serializedExpression, result)
 
         fun validateAndEvaluate(
             expression: String,
@@ -1105,388 +747,25 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             userVariables: Map<String, UserVariable> = emptyMap(),
             numberFormatMode: String = "NORM",
             implicitMultHigherPrecedence: Boolean = false
-        ): EvaluatedPreview {
-            val plan: ValidatedPlan = ExpressionValidator.validatePlan(
-                source = expression,
-                mode = validationMode,
-                checkNumericDomain = false,
-                hasAns = lastAnswer != null,
-                userVariables = userVariables,
-                implicitMultHigherPrecedence = implicitMultHigherPrecedence
-            )
-            if (!plan.validation.canEvaluate) {
-                return EvaluatedPreview(plan.validation, null, "", "", null)
-            }
-            val result = evaluatePlan(
-                expression = expression,
-                angleMode = angleMode,
-                precision = precision,
-                mode = mode,
-                plan = plan,
-                lastAnswer = lastAnswer,
-                targetVariable = targetVariable,
-                userVariables = userVariables,
-                numberFormatMode = numberFormatMode,
-                implicitMultHigherPrecedence = implicitMultHigherPrecedence
-            )
-            val finalValidation = when (result) {
-                is MathResult.Failure -> {
-                    val isDomain = listOf(
-                        "ноль", "не определ", "не существует", "определён только для чисел больше",
-                        "нет вещественного корня", "вещественного корня", "корень из отриц",
-                        "должен быть", "нет предыдущего результата", "не сходится"
-                    ).any { result.message.contains(it, ignoreCase = true) }
-                    plan.validation.copy(
-                        status = if (isDomain) ExpressionStatus.DOMAIN_ERROR else ExpressionStatus.INVALID_SYNTAX,
-                        message = result.message,
-                        errorRange = result.sourceRange ?: plan.validation.errorRange
-                    )
-                }
-                is MathResult.Undefined -> plan.validation.copy(status = ExpressionStatus.DOMAIN_ERROR, message = result.reason)
-                is MathResult.Unsupported -> plan.validation.copy(status = ExpressionStatus.UNSUPPORTED, message = result.reason)
-                else -> plan.validation
-            }
-            val echoSuppressed = finalValidation.canEvaluate && isTrivialSingleInputEcho(plan.expressionTree, result, expression)
-            val record = if (finalValidation.canEvaluate && !echoSuppressed) {
-                result.toCalculationRecord(expression, angleMode, precision, decimalSeparator, mode.name, encodedDocument)
-            } else null
-            val primary = if (echoSuppressed) "" else (record?.result ?: result.primaryDisplay().orEmpty())
-            val secondary = if (echoSuppressed) "" else (record?.decimalResult ?: result.secondaryDisplay(decimalSeparator, precision).orEmpty())
-            return EvaluatedPreview(
-                validation = finalValidation,
-                result = if (echoSuppressed) null else result,
-                primary = primary,
-                secondary = secondary,
-                record = record
-            )
-        }
-
-        private fun unwrapAstGroup(node: ExpressionNode): ExpressionNode =
-            if (node is GroupExpression) unwrapAstGroup(node.expression) else node
-
-        private fun isTrivialSingleInputEcho(
-            tree: ExpressionNode?,
-            result: MathResult,
-            serializedExpression: String
-        ): Boolean {
-            if (tree == null) return false
-            val unwrapped = unwrapAstGroup(tree)
-            if (unwrapped is NumberLiteral) return true
-            if (unwrapped is UnaryExpression &&
-                (unwrapped.operator == UnaryOperator.MINUS || unwrapped.operator == UnaryOperator.PLUS) &&
-                unwrapAstGroup(unwrapped.operand) is NumberLiteral
-            ) return true
-            if (unwrapped is Constant ||
-                (unwrapped is UnaryExpression &&
-                    (unwrapped.operator == UnaryOperator.MINUS || unwrapped.operator == UnaryOperator.PLUS) &&
-                    unwrapAstGroup(unwrapped.operand) is Constant)
-            ) {
-                if (result is MathResult.Expression) return true
-            }
-            if (result is MathResult.Expression) {
-                val normInput = MathDisplayFormatter.format(serializedExpression, '.')
-                    .replace(" ", "")
-                    .replace("*", "")
-                val normOutput = MathDisplayFormatter.format(result.display, '.')
-                    .replace(" ", "")
-                    .replace("*", "")
-                if (normInput.equals(normOutput, ignoreCase = true) && hasOnlySingleVariableOrMonomial(unwrapped)) {
-                    return true
-                }
-            }
-            return false
-        }
-
-        private fun hasOnlySingleVariableOrMonomial(node: ExpressionNode): Boolean = when (node) {
-            is NumberLiteral, is Constant -> true
-            is UnaryExpression -> node.operator != UnaryOperator.SQUARE_ROOT && hasOnlySingleVariableOrMonomial(node.operand)
-            is BinaryExpression -> node.operator in setOf(BinaryOperator.MULTIPLY, BinaryOperator.POWER) &&
-                hasOnlySingleVariableOrMonomial(node.left) && hasOnlySingleVariableOrMonomial(node.right)
-            is GroupExpression -> hasOnlySingleVariableOrMonomial(node.expression)
-            else -> false
-        }
-
-        private fun evaluatePlan(
-            expression: String,
-            angleMode: String,
-            precision: Int,
-            mode: CalculatorKeyboardMode,
-            plan: ValidatedPlan,
-            lastAnswer: String?,
-            targetVariable: String?,
-            userVariables: Map<String, UserVariable>,
-            numberFormatMode: String = "NORM",
-            implicitMultHigherPrecedence: Boolean = false
-        ): MathResult {
-            val angle = AngleMode.fromCode(angleMode)
-            val formatMode = NumberFormatMode.fromCode(numberFormatMode)
-            if (mode == CalculatorKeyboardMode.ALGEBRA) {
-                if ('\n' in expression) {
-                    return LocalMathEngine.solveSystemImmediate(expression)
-                }
-                if (expression.any { it in setOf('<', '>', '≤', '≥') }) {
-                    return LocalMathEngine.solveInequalityImmediate(expression)
-                }
-                val left = plan.leftPolynomial
-                val right = plan.rightPolynomial
-                if (left != null && right != null) {
-                    return LocalMathEngine.solveParsedImmediate(expression, left, right, targetVariable)
-                }
-                if ('=' in expression) {
-                    return LocalMathEngine.solveEquationImmediate(expression, targetVariable, angle)
-                }
-                val tree = plan.expressionTree
-                if (tree != null) {
-                    if (UserVariableManager.usesComplexSemantics(tree, userVariables) ||
-                        MatrixExpressionEngine.usesMatrixSemantics(tree) ||
-                        VectorEngine.usesVectorSemantics(tree) ||
-                        !ExpressionValidator.containsFreeVariable(tree, userVariables)
-                    ) {
-                        return LocalMathEngine.evaluateTreeImmediate(
-                            tree,
-                            NumericRequest(expression, angle, precision, lastAnswer, userVariables, formatMode, implicitMultHigherPrecedence)
-                        )
-                    }
-                    return LocalMathEngine.simplifyTreeImmediate(tree)
-                }
-                return LocalMathEngine.evaluateImmediate(
-                    NumericRequest(expression, angle, precision, lastAnswer, userVariables, formatMode, implicitMultHigherPrecedence)
-                )
-            }
-            val assignment = UserVariableManager.parseAssignmentCandidate(expression)
-            if (assignment != null) {
-                val (lhs, rhs) = assignment
-                val scopedVars = userVariables.filterKeys { !it.equals(lhs, ignoreCase = true) }
-                val rhsTree = plan.expressionTree
-                return if (rhsTree != null) {
-                    LocalMathEngine.evaluateTreeImmediate(
-                        rhsTree,
-                        NumericRequest(rhs, angle, precision, lastAnswer, scopedVars, formatMode, implicitMultHigherPrecedence)
-                    )
-                } else {
-                    LocalMathEngine.evaluateImmediate(
-                        NumericRequest(rhs, angle, precision, lastAnswer, scopedVars, formatMode, implicitMultHigherPrecedence)
-                    )
-                }
-            }
-            val tree = plan.expressionTree
-            return if (tree != null) {
-                LocalMathEngine.evaluateTreeImmediate(
-                    tree,
-                    NumericRequest(expression, angle, precision, lastAnswer, userVariables, formatMode, implicitMultHigherPrecedence)
-                )
-            } else {
-                LocalMathEngine.evaluateImmediate(
-                    NumericRequest(expression, angle, precision, lastAnswer, userVariables, formatMode, implicitMultHigherPrecedence)
-                )
-            }
-        }
-
-        private fun extractTrailingBinaryOperation(expression: String): Pair<String, String>? {
-            val tree = runCatching { com.mathflow.app.engine.ExpressionParser(expression).parse() }.getOrNull() ?: return null
-            val unwrapped = unwrapAstGroup(tree) as? BinaryExpression ?: return null
-            val opSym = when (unwrapped.operator) {
-                BinaryOperator.ADD -> "+"
-                BinaryOperator.SUBTRACT -> "−"
-                BinaryOperator.MULTIPLY -> "×"
-                BinaryOperator.DIVIDE -> "÷"
-                BinaryOperator.POWER -> "^"
-            }
-            val rightRange = unwrapped.right.sourceRange
-            val rhsText = if (rightRange.start in 0..expression.length && rightRange.endExclusive in rightRange.start..expression.length) {
-                expression.substring(rightRange.start, rightRange.endExclusive).trim()
-            } else return null
-            if (rhsText.isEmpty() || rhsText.contains("ans", ignoreCase = true)) return null
-            return opSym to rhsText
-        }
-
-        private fun emptyPreview() = EvaluatedPreview(
-            validation = ExpressionValidation(ExpressionStatus.EMPTY),
-            result = null,
-            primary = "",
-            secondary = "",
-            record = null
+        ): EvaluatedPreview = CalculatorEvaluationPipeline.validateAndEvaluate(
+            expression = expression,
+            angleMode = angleMode,
+            precision = precision,
+            decimalSeparator = decimalSeparator,
+            mode = mode,
+            validationMode = validationMode,
+            lastAnswer = lastAnswer,
+            encodedDocument = encodedDocument,
+            targetVariable = targetVariable,
+            userVariables = userVariables,
+            numberFormatMode = numberFormatMode,
+            implicitMultHigherPrecedence = implicitMultHigherPrecedence
         )
+
+        internal fun extractTrailingBinaryOperation(expression: String): Pair<String, String>? =
+            CalculatorEvaluationPipeline.extractTrailingBinaryOperation(expression)
+
+        internal fun emptyPreview(): EvaluatedPreview =
+            CalculatorEvaluationPipeline.emptyPreview()
     }
-}
-
-private fun MathResult.toCalculationRecord(
-    expression: String,
-    angleMode: String,
-    precision: Int,
-    decimalSeparator: Char,
-    calculationType: String,
-    encodedDocument: String?
-): CalculationRecord? = when (this) {
-    is MathResult.ExactScalar -> {
-        val sciPrimary = if (RationalDisplay.shouldPreferScientificPrimary(value)) {
-            RationalDisplay.scientificFor(value, decimalSeparator, precision)
-        } else null
-        if (sciPrimary != null) {
-            CalculationRecord(
-                expression,
-                sciPrimary,
-                if (value.length <= 42) value else null,
-                angleMode,
-                calculationType,
-                encodedDocument
-            )
-        } else {
-            CalculationRecord(
-                expression,
-                value,
-                RationalDisplay.cleanDecimalFor(value, decimalSeparator, precision),
-                angleMode,
-                calculationType,
-                encodedDocument
-            )
-        }
-    }
-    is MathResult.ApproximateScalar -> {
-        val exact = exactDisplay
-        if (exact != null) {
-            val decText = MathDisplayFormatter.format(
-                if (isExactDecimal) formatted else "≈ $formatted",
-                decimalSeparator
-            )
-            val normExact = MathDisplayFormatter.format(exact, decimalSeparator)
-            CalculationRecord(
-                expression,
-                exact,
-                if (decText == normExact) null else decText,
-                angleMode,
-                calculationType,
-                encodedDocument
-            )
-        } else {
-            CalculationRecord(
-                expression,
-                formatApproximateScalarDisplay(this),
-                null,
-                angleMode,
-                calculationType,
-                encodedDocument
-            )
-        }
-    }
-    is MathResult.Expression -> CalculationRecord(expression, display, null, angleMode, calculationType, encodedDocument)
-    is MathResult.Equation -> {
-        val details = listOfNotNull(
-            normalizedEquation?.let { "Нормальная форма: $it" },
-            discriminant?.let { "D = $it" },
-            factorizedForm?.let { "Факторизация: $it" }
-        ).plus(domainRestrictions).joinToString(" · ").ifBlank { null }
-        CalculationRecord(expression, summary, details, angleMode, calculationType, encodedDocument)
-    }
-    is MathResult.Inequality -> CalculationRecord(
-        expression,
-        summary,
-        listOf(inequalityForm).plus(domainRestrictions).joinToString(" · "),
-        angleMode,
-        calculationType,
-        encodedDocument
-    )
-    is MathResult.LinearSystem -> CalculationRecord(
-        expression,
-        summary,
-        parametricHint ?: "Система ${equationCount} ур.",
-        angleMode,
-        "ALGEBRA",
-        encodedDocument
-    )
-    is MathResult.CalculusResult -> CalculationRecord(
-        expression,
-        display,
-        approximateValue,
-        angleMode,
-        calculationType,
-        encodedDocument
-    )
-    is MathResult.ComplexResult -> CalculationRecord(
-        expression,
-        if (preferPolarPrimary) polar else algebraic,
-        if (preferPolarPrimary) algebraic else polar,
-        angleMode,
-        calculationType,
-        encodedDocument
-    )
-    is MathResult.Matrix -> CalculationRecord(
-        expression,
-        rows.formatMatrixText(decimalSeparator),
-        listOfNotNull(
-            determinant?.let { "det = ${MathDisplayFormatter.format(it, decimalSeparator)}" },
-            rank?.let { "rank = $it" },
-            trace?.let { "trace = ${MathDisplayFormatter.format(it, decimalSeparator)}" }
-        ).joinToString(" · ").ifBlank { null },
-        angleMode,
-        calculationType,
-        encodedDocument
-    )
-    is MathResult.Vector -> CalculationRecord(
-        expression,
-        "(${components.joinToString("; ")})",
-        norm?.let { "|v| = $it" },
-        angleMode,
-        calculationType,
-        encodedDocument
-    )
-    else -> null
-}
-
-private fun List<List<String>>.formatMatrixText(decimalSeparator: Char): String =
-    "[${joinToString("; ") { row -> "[${row.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }}]" }}]"
-
-private fun MathResult.primaryDisplay(): String? = when (this) {
-    is MathResult.ExactScalar -> value
-    is MathResult.ApproximateScalar -> exactDisplay ?: formatApproximateScalarDisplay(this)
-    is MathResult.Expression -> display
-    is MathResult.Equation -> summary
-    is MathResult.Inequality -> summary
-    is MathResult.LinearSystem -> summary
-    is MathResult.CalculusResult -> display
-    is MathResult.ComplexResult -> if (preferPolarPrimary) polar else algebraic
-    is MathResult.Matrix -> rows.formatMatrixText(',')
-    is MathResult.Vector -> "(${components.joinToString("; ")})"
-    else -> null
-}
-
-private fun MathResult.secondaryDisplay(decimalSeparator: Char, precision: Int): String? = when (this) {
-    is MathResult.ExactScalar -> RationalDisplay.cleanDecimalFor(value, decimalSeparator, precision)
-    is MathResult.ApproximateScalar -> exactDisplay?.let { exact ->
-        val dec = if (isExactDecimal) formatted else "≈ $formatted"
-        if (MathDisplayFormatter.format(dec, decimalSeparator) == MathDisplayFormatter.format(exact, decimalSeparator)) {
-            null
-        } else {
-            MathDisplayFormatter.format(dec, decimalSeparator)
-        }
-    }
-    is MathResult.Equation -> listOfNotNull(
-        normalizedEquation?.let { "Нормальная форма: $it" },
-        discriminant?.let { "D = $it" },
-        factorizedForm?.let { "Факторизация: $it" }
-    ).plus(domainRestrictions).joinToString(" · ").ifBlank { null }
-    is MathResult.Inequality -> listOf(inequalityForm).plus(domainRestrictions).joinToString(" · ")
-    is MathResult.LinearSystem -> parametricHint
-    is MathResult.CalculusResult -> approximateValue
-    is MathResult.ComplexResult -> if (preferPolarPrimary) algebraic else polar
-    is MathResult.Matrix -> decimalRows?.formatMatrixText(decimalSeparator)
-    is MathResult.Vector -> "(${decimalComponents.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
-    else -> null
-}
-
-private fun formatApproximateScalarDisplay(approx: MathResult.ApproximateScalar): String {
-    if (approx.formatted == "0") return "0"
-    val parsed = approx.formatted.replace(',', '.').toBigDecimalOrNull()?.toDouble()
-    val fracDigits = approx.formatted.substringAfter('.', "").length
-    val isExactDecimal = parsed != null &&
-        kotlin.math.abs(approx.value - parsed) <= 1e-13 &&
-        fracDigits < approx.precision.coerceAtMost(8)
-    return if (isExactDecimal) approx.formatted else "≈ ${approx.formatted}"
-}
-
-private fun MathResult.userMessage(): String = when (this) {
-    is MathResult.Failure -> message
-    is MathResult.Undefined -> reason
-    is MathResult.Unsupported -> reason
-    else -> "Не удалось вычислить выражение"
 }

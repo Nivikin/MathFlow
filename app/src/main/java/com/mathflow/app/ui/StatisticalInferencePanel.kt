@@ -16,9 +16,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mathflow.app.ui.theme.currentLiquidPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -76,15 +81,13 @@ fun StatisticalInferencePanel(
     decimalSeparator: Char
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val glassSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
-    }
-    val glassBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val glassSurface = liquid.cardSurface
+    val glassBorder = liquid.cardBorder
 
     var testType by remember { mutableStateOf(InferenceTestType.ONE_SAMPLE) }
-    var alpha by remember { mutableStateOf(0.05) }
+    var alpha by remember { mutableDoubleStateOf(0.05) }
     var sample1Input by remember { mutableStateOf("5.2 5.8 6.1 5.5 5.9 6.2 5.7 5.4") }
     var sample2Input by remember { mutableStateOf("4.9 5.1 5.3 5.0 5.2 4.8 5.1 4.9") }
     var mu0Input by remember { mutableStateOf("5.0") }
@@ -102,84 +105,87 @@ fun StatisticalInferencePanel(
         MathDisplayFormatter.format(text, decimalSeparator)
     }
 
-    val outcome = remember(
+    val outcome by produceState<Result<InferenceOutcome>?>(
+        initialValue = null,
         testType, alpha, sample1Input, sample2Input, mu0Input, observedInput, expectedInput
     ) {
-        runCatching {
-            when (testType) {
-                InferenceTestType.ONE_SAMPLE -> {
-                    val sample = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
-                    val mu0 = StatsRegressionEngine.parseNumber(mu0Input)
-                        ?: throw IllegalArgumentException("Введите μ₀")
-                    val result = StatisticalInferenceEngine.oneSampleTTest(sample, mu0, alpha)
-                    val ci = StatisticalInferenceEngine.confidenceIntervalMean(sample, 1.0 - alpha)
-                    InferenceOutcome(
-                        result,
-                        ci,
-                        "μ",
-                        InferencePlot(
-                            xMin = -max(4.0, abs(result.statistic) + 1.0),
-                            xMax = max(4.0, abs(result.statistic) + 1.0),
-                            pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
-                            leftTail = -abs(result.statistic),
-                            rightTail = abs(result.statistic)
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                when (testType) {
+                    InferenceTestType.ONE_SAMPLE -> {
+                        val sample = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
+                        val mu0 = StatsRegressionEngine.parseNumber(mu0Input)
+                            ?: throw IllegalArgumentException("Введите μ₀")
+                        val result = StatisticalInferenceEngine.oneSampleTTest(sample, mu0, alpha)
+                        val ci = StatisticalInferenceEngine.confidenceIntervalMean(sample, 1.0 - alpha)
+                        InferenceOutcome(
+                            result,
+                            ci,
+                            "μ",
+                            InferencePlot(
+                                xMin = -max(4.0, abs(result.statistic) + 1.0),
+                                xMax = max(4.0, abs(result.statistic) + 1.0),
+                                pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
+                                leftTail = -abs(result.statistic),
+                                rightTail = abs(result.statistic)
+                            )
                         )
-                    )
-                }
-                InferenceTestType.WELCH -> {
-                    val sample1 = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
-                    val sample2 = StatsRegressionEngine.parseSampleNumbers(sample2Input).toDoubleArray()
-                    val result = StatisticalInferenceEngine.welchTTest(sample1, sample2, alpha)
-                    val ci = StatisticalInferenceEngine.confidenceIntervalDifference(
-                        sample1, sample2, 1.0 - alpha
-                    )
-                    InferenceOutcome(
-                        result,
-                        ci,
-                        "μ₁ − μ₂",
-                        InferencePlot(
-                            xMin = -max(4.0, abs(result.statistic) + 1.0),
-                            xMax = max(4.0, abs(result.statistic) + 1.0),
-                            pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
-                            leftTail = -abs(result.statistic),
-                            rightTail = abs(result.statistic)
+                    }
+                    InferenceTestType.WELCH -> {
+                        val sample1 = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
+                        val sample2 = StatsRegressionEngine.parseSampleNumbers(sample2Input).toDoubleArray()
+                        val result = StatisticalInferenceEngine.welchTTest(sample1, sample2, alpha)
+                        val ci = StatisticalInferenceEngine.confidenceIntervalDifference(
+                            sample1, sample2, 1.0 - alpha
                         )
-                    )
-                }
-                InferenceTestType.PAIRED -> {
-                    val sample1 = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
-                    val sample2 = StatsRegressionEngine.parseSampleNumbers(sample2Input).toDoubleArray()
-                    val result = StatisticalInferenceEngine.pairedTTest(sample1, sample2, alpha)
-                    InferenceOutcome(
-                        result,
-                        null,
-                        null,
-                        InferencePlot(
-                            xMin = -max(4.0, abs(result.statistic) + 1.0),
-                            xMax = max(4.0, abs(result.statistic) + 1.0),
-                            pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
-                            leftTail = -abs(result.statistic),
-                            rightTail = abs(result.statistic)
+                        InferenceOutcome(
+                            result,
+                            ci,
+                            "μ₁ − μ₂",
+                            InferencePlot(
+                                xMin = -max(4.0, abs(result.statistic) + 1.0),
+                                xMax = max(4.0, abs(result.statistic) + 1.0),
+                                pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
+                                leftTail = -abs(result.statistic),
+                                rightTail = abs(result.statistic)
+                            )
                         )
-                    )
-                }
-                InferenceTestType.CHI_SQUARE -> {
-                    val observed = StatsRegressionEngine.parseSampleNumbers(observedInput).toDoubleArray()
-                    val expected = StatsRegressionEngine.parseSampleNumbers(expectedInput).toDoubleArray()
-                    val result = StatisticalInferenceEngine.chiSquaredTest(observed, expected, alpha)
-                    val df = result.degreesOfFreedom
-                    InferenceOutcome(
-                        result,
-                        null,
-                        null,
-                        InferencePlot(
-                            xMin = 0.0,
-                            xMax = max(result.statistic * 1.35, df + 4.0 * sqrt(2.0 * df) + 1.0),
-                            pdf = { StatisticalInferenceEngine.chiSquaredPdf(it, df) },
-                            leftTail = null,
-                            rightTail = result.statistic
+                    }
+                    InferenceTestType.PAIRED -> {
+                        val sample1 = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
+                        val sample2 = StatsRegressionEngine.parseSampleNumbers(sample2Input).toDoubleArray()
+                        val result = StatisticalInferenceEngine.pairedTTest(sample1, sample2, alpha)
+                        InferenceOutcome(
+                            result,
+                            null,
+                            null,
+                            InferencePlot(
+                                xMin = -max(4.0, abs(result.statistic) + 1.0),
+                                xMax = max(4.0, abs(result.statistic) + 1.0),
+                                pdf = { StatisticalInferenceEngine.studentTPdf(it, result.degreesOfFreedom) },
+                                leftTail = -abs(result.statistic),
+                                rightTail = abs(result.statistic)
+                            )
                         )
-                    )
+                    }
+                    InferenceTestType.CHI_SQUARE -> {
+                        val observed = StatsRegressionEngine.parseSampleNumbers(observedInput).toDoubleArray()
+                        val expected = StatsRegressionEngine.parseSampleNumbers(expectedInput).toDoubleArray()
+                        val result = StatisticalInferenceEngine.chiSquaredTest(observed, expected, alpha)
+                        val df = result.degreesOfFreedom
+                        InferenceOutcome(
+                            result,
+                            null,
+                            null,
+                            InferencePlot(
+                                xMin = 0.0,
+                                xMax = max(result.statistic * 1.35, df + 4.0 * sqrt(2.0 * df) + 1.0),
+                                pdf = { StatisticalInferenceEngine.chiSquaredPdf(it, df) },
+                                leftTail = null,
+                                rightTail = result.statistic
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -279,18 +285,27 @@ fun StatisticalInferencePanel(
                 }
             }
 
-            outcome.fold(
-                onSuccess = { data ->
-                    ResultCard(data, alpha, format)
-                },
-                onFailure = { error ->
-                    Text(
-                        error.message ?: "Проверьте введённые данные",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            )
+            val currentOutcome = outcome
+            if (currentOutcome == null) {
+                Text(
+                    "Вычисляем статистику…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else {
+                currentOutcome.fold(
+                    onSuccess = { data ->
+                        ResultCard(data, alpha, format)
+                    },
+                    onFailure = { error ->
+                        Text(
+                            error.message ?: "Проверьте введённые данные",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                )
+            }
         }
     }
 }

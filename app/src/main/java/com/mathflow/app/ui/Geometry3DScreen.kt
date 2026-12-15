@@ -1,9 +1,8 @@
 package com.mathflow.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
+import com.mathflow.app.ui.components.CopyFeedbackController
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -87,8 +86,9 @@ fun Geometry3DScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val isAmoled = liquid.isAmoled
 
     var selectedShape by remember { mutableStateOf(GeometryShape.CONE) }
     val availableModes = remember(selectedShape) { GeometryGivenMode.modesFor(selectedShape) }
@@ -122,8 +122,7 @@ fun Geometry3DScreen(
         val clean = text.trim()
         if (clean.isEmpty()) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow 3D", clean))
+        CopyFeedbackController.copyToClipboard(context, "MathFlow 3D", clean)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             copiedLabel = clean
         }

@@ -1,8 +1,6 @@
 package com.mathflow.app.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import com.mathflow.app.ui.components.rememberCopyController
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -111,8 +109,7 @@ fun FinanceScreen(
     onClose: () -> Unit,
     onInsertResult: (String) -> Unit
 ) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val copyController = rememberCopyController("MathFlow Финансы")
 
     var selectedTab by remember { mutableStateOf(FinanceTab.MORTGAGE) }
     var copiedBannerNonce by remember { mutableIntStateOf(0) }
@@ -127,9 +124,7 @@ fun FinanceScreen(
     fun copyToClipboard(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("MathFlow Финансы", trimmed))
+        copyController.copy(trimmed)
         copiedBannerNonce += 1
     }
 

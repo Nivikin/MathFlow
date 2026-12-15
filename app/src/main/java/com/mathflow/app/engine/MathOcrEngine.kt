@@ -4,7 +4,6 @@ package com.mathflow.app.engine
 data class OcrResult(
     val rawText: String,
     val reconstructedExpression: String,
-    val boxes: List<OcrTokenBox>,
     val parsed: ScannedParseResult,
     /** LaTeX, produced by the CoMER decoder, kept for display and manual correction. */
     val latex: String = "",

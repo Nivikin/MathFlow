@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,7 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.ui.components.LocalReduceMotion
-import com.mathflow.app.ui.theme.liquidGlassBorderBrush
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -153,12 +154,10 @@ fun OnboardingOverlay(
     }
 
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
-    val cardSurface = remember(colorScheme, isDark, isAmoled) {
-        liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.90f else 0.96f)
-    }
-    val cardBorder = remember(isDark) { liquidGlassBorderBrush(isDark) }
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val cardSurface = liquid.modalSurface
+    val cardBorder = liquid.cardBorder
     val primaryColor = colorScheme.primary
     val reduceMotion = LocalReduceMotion.current
     val targetRect = anchors.rectFor(step)
@@ -189,7 +188,7 @@ fun OnboardingOverlay(
 
     // Single shared draw-phase infinite pulse (0 recompositions per frame)
     val phaseState = if (reduceMotion) {
-        remember { mutableStateOf(0.55f) }
+        remember { mutableFloatStateOf(0.55f) }
     } else {
         val transition = rememberInfiniteTransition(label = "onboarding_shared_phase")
         transition.animateFloat(

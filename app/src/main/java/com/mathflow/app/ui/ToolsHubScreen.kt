@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.UnitConverter
 import com.mathflow.app.ui.components.MathFlowChromeTokens
+import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 
@@ -109,8 +110,9 @@ fun ToolsHubScreen(
     onOpenSettings: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.background.red < 0.5f && colorScheme.background.green < 0.5f
-    val isAmoled = colorScheme.background == Color.Black
+    val liquid = currentLiquidPalette()
+    val isDark = liquid.isDark
+    val isAmoled = liquid.isAmoled
     val cardSurface = remember(colorScheme, isDark, isAmoled) {
         liquidGlassSurfaceColor(colorScheme, isDark, isAmoled, alpha = if (isDark) 0.78f else 0.90f)
     }

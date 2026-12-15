@@ -72,17 +72,11 @@ class ScannedExpressionParserTest {
     }
 
     @Test
-    fun endToEndBoxesPipelineProducesValidFractionEquation() {
-        val boxes = listOf(
-            OcrTokenBox("x", left = 20f, top = 10f, right = 36f, bottom = 36f),
-            OcrTokenBox("+", left = 42f, top = 14f, right = 54f, bottom = 32f),
-            OcrTokenBox("2", left = 60f, top = 10f, right = 76f, bottom = 36f),
-            OcrTokenBox("—", left = 14f, top = 42f, right = 82f, bottom = 48f),
-            OcrTokenBox("3", left = 40f, top = 56f, right = 56f, bottom = 82f)
-        )
-        val parsed = ScannedExpressionParser.parseAndValidateBoxes(boxes)
-        assertTrue(parsed.isValid)
-        assertEquals("(x + 2)/3", parsed.cleanedExpression)
+    fun endToEndLatexPipelineProducesValidFractionExpression() {
+        val latexConverted = LatexMathParser.parse("\\frac{x + 2}{3}").mathFlow
+        val parsed = ScannedExpressionParser.parseAndValidate(latexConverted)
+        assertTrue(parsed.isValid, "Expected valid parsed expression from '$latexConverted', got ${parsed.errorMessage}")
+        assertTrue(parsed.cleanedExpression.contains("/"))
         assertTrue(parsed.isGraphable)
     }
 }
