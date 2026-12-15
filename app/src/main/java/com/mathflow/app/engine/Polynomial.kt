@@ -57,22 +57,42 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
     operator fun times(other: Polynomial): Polynomial {
         if (isZero || other.isZero) return ZERO
         if (terms.size.toLong() * other.terms.size > MAX_TERMS.toLong() * 4) {
-            throw ExpressionTooComplex("Умножение создаёт слишком много промежуточных членов")
+            throw ExpressionTooComplex(
+                EngineStrings.t(
+                    "Умножение создаёт слишком много промежуточных членов",
+                    "Multiplication creates too many intermediate terms"
+                )
+            )
         }
         val budget = CalculationBudgetScope.currentOrNull()
         val result = mutableMapOf<Monomial, Rational>()
         for ((leftMonomial, leftCoefficient) in terms) for ((rightMonomial, rightCoefficient) in other.terms) {
             budget?.check()
             val monomial = leftMonomial * rightMonomial
-            if (monomial.degree > MAX_TOTAL_DEGREE) throw ExpressionTooComplex("Степень многочлена превышает $MAX_TOTAL_DEGREE")
+            if (monomial.degree > MAX_TOTAL_DEGREE) throw ExpressionTooComplex(
+                EngineStrings.t(
+                    "Степень многочлена превышает $MAX_TOTAL_DEGREE",
+                    "Polynomial degree exceeds $MAX_TOTAL_DEGREE"
+                )
+            )
             result[monomial] = (result[monomial] ?: Rational.ZERO) + leftCoefficient * rightCoefficient
-            if (result.size > MAX_TERMS) throw ExpressionTooComplex("Многочлен содержит больше $MAX_TERMS членов")
+            if (result.size > MAX_TERMS) throw ExpressionTooComplex(
+                EngineStrings.t(
+                    "Многочлен содержит больше $MAX_TERMS членов",
+                    "Polynomial contains more than $MAX_TERMS terms"
+                )
+            )
         }
         return create(result)
     }
 
     fun pow(exponent: Int): Polynomial {
-        if (exponent !in 0..MAX_TOTAL_DEGREE) throw ExpressionTooComplex("Степень многочлена должна быть от 0 до $MAX_TOTAL_DEGREE")
+        if (exponent !in 0..MAX_TOTAL_DEGREE) throw ExpressionTooComplex(
+            EngineStrings.t(
+                "Степень многочлена должна быть от 0 до $MAX_TOTAL_DEGREE",
+                "Polynomial exponent must be between 0 and $MAX_TOTAL_DEGREE"
+            )
+        )
         val budget = CalculationBudgetScope.currentOrNull()
         var result = ONE
         var factor = this
@@ -129,7 +149,9 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
         require(coefficient != Rational.ZERO)
         val result = mutableMapOf<Monomial, Rational>()
         terms.forEach { (monomial, value) ->
-            val quotient = monomial.divideIfPossible(divisor) ?: throw IllegalArgumentException("Моном не делится на общий множитель")
+            val quotient = monomial.divideIfPossible(divisor) ?: throw IllegalArgumentException(
+                EngineStrings.t("Моном не делится на общий множитель", "Monomial is not divisible by the common factor")
+            )
             result[quotient] = value / coefficient
         }
         return create(result)
@@ -197,13 +219,22 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
         private fun convert(node: ExpressionNode): Polynomial = when (node) {
             is NumberLiteral -> constant(node.value)
             is Constant -> if (FunctionRegistry.isConstant(node.name) && node.name != "ans") {
-                throw UnsupportedOperation("Константа ${node.name} не является полиномиальной переменной", node.sourceRange)
+                throw UnsupportedOperation(
+                    EngineStrings.t(
+                        "Константа ${node.name} не является полиномиальной переменной",
+                        "Constant ${node.name} is not a polynomial variable"
+                    ),
+                    node.sourceRange
+                )
             } else variable(node.name).also(::checkVariables)
             is GroupExpression -> convert(node.expression)
             is UnaryExpression -> when (node.operator) {
                 UnaryOperator.PLUS -> convert(node.operand)
                 UnaryOperator.MINUS -> -convert(node.operand)
-                UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation("Корни не являются полиномиальными операциями", node.sourceRange)
+                UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation(
+                    EngineStrings.t("Корни не являются полиномиальными операциями", "Roots are not polynomial operations"),
+                    node.sourceRange
+                )
             }
             is BinaryExpression -> {
                 val left = convert(node.left)
@@ -214,32 +245,67 @@ class Polynomial private constructor(terms: Map<Monomial, Rational>) {
                     BinaryOperator.MULTIPLY -> left * right
                     BinaryOperator.DIVIDE -> {
                         val denominator = right.constantValue
-                            ?: throw UnsupportedOperation("Деление на переменную сохраняется без сокращения", node.sourceRange)
+                            ?: throw UnsupportedOperation(
+                                EngineStrings.t(
+                                    "Деление на переменную сохраняется без сокращения",
+                                    "Division by a variable cannot be reduced as a polynomial"
+                                ),
+                                node.sourceRange
+                            )
                         if (denominator == Rational.ZERO) throw DivisionByZero(node.sourceRange)
                         create(left.terms.mapValues { it.value / denominator })
                     }
                     BinaryOperator.POWER -> {
                         val exponent = right.constantValue
-                        if (exponent == null || !exponent.isInteger()) throw UnsupportedOperation("Для полинома нужна целая неотрицательная степень", node.sourceRange)
-                        if (exponent.numerator.bitLength() > 31) throw ExpressionTooComplex("Слишком большая степень", node.sourceRange)
+                        if (exponent == null || !exponent.isInteger()) throw UnsupportedOperation(
+                            EngineStrings.t(
+                                "Для полинома нужна целая неотрицательная степень",
+                                "Polynomial requires a non-negative integer exponent"
+                            ),
+                            node.sourceRange
+                        )
+                        if (exponent.numerator.bitLength() > 31) throw ExpressionTooComplex(
+                            EngineStrings.t("Слишком большая степень", "Exponent is too large"),
+                            node.sourceRange
+                        )
                         left.pow(exponent.numerator.toInt())
                     }
                 }
             }
-            is FunctionCall -> throw UnsupportedOperation("Функция ${node.name} не является полиномиальной операцией", node.sourceRange)
-            is PostfixExpression -> throw UnsupportedOperation("Постфиксная операция не поддерживается для многочленов", node.sourceRange)
+            is FunctionCall -> throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Функция ${node.name} не является полиномиальной операцией",
+                    "Function ${node.name} is not a polynomial operation"
+                ),
+                node.sourceRange
+            )
+            is PostfixExpression -> throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Постфиксная операция не поддерживается для многочленов",
+                    "Postfix operation is not supported for polynomials"
+                ),
+                node.sourceRange
+            )
         }
 
         private fun create(terms: Map<Monomial, Rational>): Polynomial {
             val result = Polynomial(terms)
-            if (result.terms.size > MAX_TERMS) throw ExpressionTooComplex("Многочлен содержит больше $MAX_TERMS членов")
-            if (result.variables.size > MAX_VARIABLES) throw ExpressionTooComplex("Многочлен содержит больше $MAX_VARIABLES переменных")
-            if (result.degree > MAX_TOTAL_DEGREE) throw ExpressionTooComplex("Степень многочлена превышает $MAX_TOTAL_DEGREE")
+            if (result.terms.size > MAX_TERMS) throw ExpressionTooComplex(
+                EngineStrings.t("Многочлен содержит больше $MAX_TERMS членов", "Polynomial contains more than $MAX_TERMS terms")
+            )
+            if (result.variables.size > MAX_VARIABLES) throw ExpressionTooComplex(
+                EngineStrings.t("Многочлен содержит больше $MAX_VARIABLES переменных", "Polynomial contains more than $MAX_VARIABLES variables")
+            )
+            if (result.degree > MAX_TOTAL_DEGREE) throw ExpressionTooComplex(
+                EngineStrings.t("Степень многочлена превышает $MAX_TOTAL_DEGREE", "Polynomial degree exceeds $MAX_TOTAL_DEGREE")
+            )
             return result
         }
 
         private fun checkVariables(polynomial: Polynomial) {
-            if (polynomial.variables.size > MAX_VARIABLES) throw ExpressionTooComplex("Многочлен содержит больше $MAX_VARIABLES переменных")
+            if (polynomial.variables.size > MAX_VARIABLES) throw ExpressionTooComplex(
+                EngineStrings.t("Многочлен содержит больше $MAX_VARIABLES переменных", "Polynomial contains more than $MAX_VARIABLES variables")
+            )
         }
 
         private fun rationalAst(value: Rational): ExpressionNode {

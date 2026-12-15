@@ -20,22 +20,24 @@ internal fun EquationSolver.solvePolynomialsImpl(
         return solveMultivariablePolynomial(source, polynomial, variables, requestedVar)
     }
     val variable = requestedVar ?: variables.singleOrNull()
-    if (variable != null && variables.any { it != variable }) throw UnsupportedOperation("Уравнение содержит переменные кроме $variable")
+    if (variable != null && variables.any { it != variable }) throw UnsupportedOperation(
+        EngineStrings.t("Уравнение содержит переменные кроме $variable", "Equation contains variables other than $variable")
+    )
     if (polynomial.isZero) return EquationSolveResult(
         source, variable, polynomial, EquationSolutionSet.InfiniteSolutions(variable),
         steps = listOf(
-            SolutionStep("Нормальная форма", "0 = 0"),
-            SolutionStep("Вывод", "Тождество: бесконечно много решений")
+            SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), "0 = 0"),
+            SolutionStep(EngineStrings.t("Вывод", "Conclusion"), EngineStrings.t("Тождество: бесконечно много решений", "Identity: infinitely many solutions"))
         )
     )
     if (polynomial.degree == 0) return EquationSolveResult(
         source, variable, polynomial, EquationSolutionSet.NoSolutions,
         steps = listOf(
-            SolutionStep("Нормальная форма", "${fmtRat(polynomial.constantValue ?: Rational.ZERO)} = 0"),
-            SolutionStep("Вывод", "Противоречие: решений нет")
+            SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), "${fmtRat(polynomial.constantValue ?: Rational.ZERO)} = 0"),
+            SolutionStep(EngineStrings.t("Вывод", "Conclusion"), EngineStrings.t("Противоречие: решений нет", "Contradiction: no solutions"))
         )
     )
-    if (variable == null) throw IllegalStateException("Переменная не определена")
+    if (variable == null) throw IllegalStateException(EngineStrings.t("Переменная не определена", "Variable is undefined"))
     if (polynomial.degree == 3) {
         return solveCubic(source, polynomial, variable)
     }
@@ -47,7 +49,12 @@ internal fun EquationSolver.solvePolynomialsImpl(
         if (parsedEq != null) {
             solveNumericalEquation(source, parsedEq.left, parsedEq.right, variable, AngleMode.RAD)?.let { return it }
         }
-        throw UnsupportedOperation("Поддерживаются линейные, квадратные, кубические, биквадратные и численные уравнения")
+        throw UnsupportedOperation(
+            EngineStrings.t(
+                "Поддерживаются линейные, квадратные, кубические, биквадратные и численные уравнения",
+                "Linear, quadratic, cubic, biquadratic, and numerical equations are supported"
+            )
+        )
     }
 
     val factored = Factorizer.factorPolynomialResult(polynomial).takeIf { it.factoredSuccessfully }?.factored
@@ -62,11 +69,11 @@ internal fun EquationSolver.solvePolynomialsImpl(
             else -> "${fmtRat(b)}$variable"
         }
         val linearSteps = buildList {
-            add(SolutionStep("Нормальная форма", normalFormula))
+            add(SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalFormula))
             if (b != Rational.ONE || c != Rational.ZERO) {
-                add(SolutionStep("Разделение слагаемых", "$linTerm = ${fmtRat(-c)}"))
+                add(SolutionStep(EngineStrings.t("Разделение слагаемых", "Isolating terms"), "$linTerm = ${fmtRat(-c)}"))
             }
-            add(SolutionStep("Ответ", "$variable = ${fmtRat(root)}"))
+            add(SolutionStep(EngineStrings.t("Ответ", "Answer"), "$variable = ${fmtRat(root)}"))
         }
         return EquationSolveResult(
             source, variable, polynomial,
@@ -95,10 +102,10 @@ internal fun EquationSolver.solvePolynomialsImpl(
             EquationSolutionSet.NoRealSolutions(variable, discriminant, listOf(complex1, complex2), complexSummary),
             factored,
             steps = listOf(
-                SolutionStep("Нормальная форма", normalFormula),
-                SolutionStep("Дискриминант", discFormula),
-                SolutionStep("Оценка", "D < 0 ⇒ корни комплексные"),
-                SolutionStep("Корни", complexSummary)
+                SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalFormula),
+                SolutionStep(EngineStrings.t("Дискриминант", "Discriminant"), discFormula),
+                SolutionStep(EngineStrings.t("Оценка", "Analysis"), EngineStrings.t("D < 0 ⇒ корни комплексные", "D < 0 ⇒ complex roots")),
+                SolutionStep(EngineStrings.t("Корни", "Roots"), complexSummary)
             )
         )
     }
@@ -106,8 +113,8 @@ internal fun EquationSolver.solvePolynomialsImpl(
     val roots: List<EquationRoot>
     var formattedSummary: String? = null
     val rootSteps = mutableListOf(
-        SolutionStep("Нормальная форма", normalFormula),
-        SolutionStep("Дискриминант", discFormula)
+        SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalFormula),
+        SolutionStep(EngineStrings.t("Дискриминант", "Discriminant"), discFormula)
     )
     if (exactSqrt != null) {
         val first = (-b - exactSqrt) / denominator
@@ -118,9 +125,9 @@ internal fun EquationSolver.solvePolynomialsImpl(
             listOf(EquationRoot.Exact(first), EquationRoot.Exact(second)).sortedBy { (it as EquationRoot.Exact).value }
         }
         if (discriminant != Rational.ZERO) {
-            rootSteps += SolutionStep("Корень дискриминанта", "√D = ${fmtRat(exactSqrt)}")
+            rootSteps += SolutionStep(EngineStrings.t("Корень дискриминанта", "Square root of discriminant"), "√D = ${fmtRat(exactSqrt)}")
         }
-        rootSteps += SolutionStep("Корни", EquationSolveResult.formatRootList(variable, roots))
+        rootSteps += SolutionStep(EngineStrings.t("Корни", "Roots"), EquationSolveResult.formatRootList(variable, roots))
     } else {
         val radRaw = RadicalMath.simplifySquareRootOfRational(discriminant, allowImaginary = false)
         val radCoeff = (radRaw.coefficient / denominator).abs()
@@ -136,8 +143,8 @@ internal fun EquationSolver.solvePolynomialsImpl(
             EquationRoot.Approximate(highVal, exactHigh)
         )
         formattedSummary = "$variable = ${RadicalMath.formatConjugateQuadratic(rationalPart, normRad)}"
-        rootSteps += SolutionStep("Упрощение радикала", "√D = ${radRaw.format(includeSign = false)}")
-        rootSteps += SolutionStep("Корни", formattedSummary)
+        rootSteps += SolutionStep(EngineStrings.t("Упрощение радикала", "Radical simplification"), "√D = ${radRaw.format(includeSign = false)}")
+        rootSteps += SolutionStep(EngineStrings.t("Корни", "Roots"), formattedSummary)
     }
     return EquationSolveResult(
         source, variable, polynomial,
@@ -160,7 +167,7 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
     val c = polynomial.coefficient(variable, 1)
     val d = polynomial.coefficient(variable, 0)
     val normalFormula = "${formatPrettyPolynomial(polynomial)} = 0"
-    val steps = mutableListOf(SolutionStep("Нормальная форма", normalFormula))
+    val steps = mutableListOf(SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalFormula))
 
     // 1. Try exact rational root via Rational Root Theorem (for clean integer-scaled coefficients)
     val rationalRoot = findRationalCubicRoot(a, b, c, d)
@@ -172,7 +179,15 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
         val shift = if (rationalRoot.numerator.signum() < 0) "($variable + ${fmtRat(rationalRoot.abs())})" else "($variable − ${fmtRat(rationalRoot)})"
         val xPoly = Polynomial.variable(variable)
         val quadPoly = Polynomial.constant(qA) * xPoly * xPoly + Polynomial.constant(qB) * xPoly + Polynomial.constant(qC)
-        steps += SolutionStep("Рациональный корень", "$variable₁ = ${fmtRat(rationalRoot)}, разложение: $shift·(${formatPrettyPolynomial(quadPoly)}) = 0")
+        val rootFmt = fmtRat(rationalRoot)
+        val quadFmt = formatPrettyPolynomial(quadPoly)
+        steps += SolutionStep(
+            EngineStrings.t("Рациональный корень", "Rational root"),
+            EngineStrings.t(
+                "$variable₁ = $rootFmt, разложение: $shift·($quadFmt) = 0",
+                "$variable₁ = $rootFmt, factored: $shift·($quadFmt) = 0"
+            )
+        )
         val disc = qB * qB - Rational.of(4) * qA * qC
         val denom = Rational.of(2) * qA
         val collected = mutableListOf<EquationRoot>(EquationRoot.Exact(rationalRoot))
@@ -195,7 +210,7 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
             }
             val merged = mergeCubicRoots(collected)
             val summary = EquationSolveResult.formatRootList(variable, merged)
-            steps += SolutionStep("Корни кубического уравнения", summary)
+            steps += SolutionStep(EngineStrings.t("Корни кубического уравнения", "Roots of cubic equation"), summary)
             return EquationSolveResult(
                 original = source,
                 variable = variable,
@@ -208,8 +223,11 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
             val sqrtNeg = RadicalMath.simplifySquareRootOfRational(disc, allowImaginary = true)
             val normRad = sqrtNeg.copy(coefficient = (sqrtNeg.coefficient / denom).abs())
             val complexPair = RadicalMath.formatConjugateQuadratic(ratPart, normRad)
-            steps += SolutionStep("Квадратный множитель (D < 0)", "Комплексные корни: $variable = $complexPair")
-            steps += SolutionStep("Вещественный корень", "$variable = ${fmtRat(rationalRoot)}")
+            steps += SolutionStep(
+                EngineStrings.t("Квадратный множитель (D < 0)", "Quadratic factor (D < 0)"),
+                EngineStrings.t("Комплексные корни: $variable = $complexPair", "Complex roots: $variable = $complexPair")
+            )
+            steps += SolutionStep(EngineStrings.t("Вещественный корень", "Real root"), "$variable = $rootFmt")
             return EquationSolveResult(
                 original = source,
                 variable = variable,
@@ -218,7 +236,10 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
                     variable = variable,
                     roots = listOf(EquationRoot.Exact(rationalRoot)),
                     discriminant = disc,
-                    formattedSummary = "$variable₁ = ${fmtRat(rationalRoot)} (комплексные: $complexPair)"
+                    formattedSummary = EngineStrings.t(
+                        "$variable₁ = $rootFmt (комплексные: $complexPair)",
+                        "$variable₁ = $rootFmt (complex: $complexPair)"
+                    )
                 ),
                 steps = steps
             )
@@ -235,7 +256,7 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
     val q = (2.0 * bD * bD * bD - 9.0 * aD * bD * cD + 27.0 * aD * aD * dD) / (27.0 * aD * aD * aD)
     val delta = (q * 0.5) * (q * 0.5) + (p / 3.0) * (p / 3.0) * (p / 3.0)
     steps += SolutionStep(
-        "Приведённая форма Кардано",
+        EngineStrings.t("Приведённая форма Кардано", "Depressed cubic (Cardano's form)"),
         "t³ + (${NumericExpressionEngine.formatApproximation(p, 6)})t + (${NumericExpressionEngine.formatApproximation(q, 6)}) = 0,  Δ = ${NumericExpressionEngine.formatApproximation(delta, 6)}"
     )
 
@@ -291,7 +312,7 @@ internal fun EquationSolver.solveCubic(source: String, polynomial: Polynomial, v
             "$variable$sub ≈ ${NumericExpressionEngine.formatApproximation(rv, 6).replace('-', '−')}"
         }.joinToString(", ")
     }
-    steps += SolutionStep("Вещественные корни", summary)
+    steps += SolutionStep(EngineStrings.t("Вещественные корни", "Real roots"), summary)
     return EquationSolveResult(
         original = source,
         variable = variable,
@@ -425,10 +446,14 @@ internal fun EquationSolver.solveMultivariablePolynomial(
         )
     }
     val target = pickMultivariableTarget(polynomial, variables, requestedVar)
-        ?: throw UnsupportedOperation("Степень по выбранной переменной выше поддерживаемой")
+        ?: throw UnsupportedOperation(
+            EngineStrings.t("Степень по выбранной переменной выше поддерживаемой", "Degree in the selected variable exceeds supported limit")
+        )
 
     val primarySolved = solveForSingleMultivariableTarget(source, polynomial, target)
-        ?: throw UnsupportedOperation("Не удалось выразить переменную $target аналитически")
+        ?: throw UnsupportedOperation(
+            EngineStrings.t("Не удалось выразить переменную $target аналитически", "Could not solve analytically for variable $target")
+        )
 
     val budget = CalculationBudgetScope.currentOrNull()
     val alternates = linkedMapOf<String, String>()
@@ -443,11 +468,11 @@ internal fun EquationSolver.solveMultivariablePolynomial(
 
     val restrictions = primarySolved.second
     val multiSteps = buildList {
-        add(SolutionStep("Нормальная форма", "${formatPrettyPolynomial(polynomial)} = 0"))
+        add(SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), "${formatPrettyPolynomial(polynomial)} = 0"))
         if (restrictions.isNotEmpty()) {
-            add(SolutionStep("ОДЗ", restrictions.joinToString("; ")))
+            add(SolutionStep(EngineStrings.t("ОДЗ", "Domain"), restrictions.joinToString("; ")))
         }
-        add(SolutionStep("Выражение для $target", primarySolved.first))
+        add(SolutionStep(EngineStrings.t("Выражение для $target", "Expression for $target"), primarySolved.first))
     }
     return EquationSolveResult(
         original = source,
@@ -490,7 +515,8 @@ private fun EquationSolver.solveForSingleMultivariableTarget(
             }
             val numText = if (num.terms.size > 1) "(${formatPrettyPolynomial(num)})" else formatPrettyPolynomial(num)
             val denText = if (den.terms.size > 1) "(${formatPrettyPolynomial(den)})" else formatPrettyPolynomial(den)
-            "$target = $numText / $denText" to listOf("ОДЗ: ${formatPrettyPolynomial(den)} ≠ 0")
+            val denPretty = formatPrettyPolynomial(den)
+            "$target = $numText / $denText" to listOf(EngineStrings.t("ОДЗ: $denPretty ≠ 0", "Domain: $denPretty ≠ 0"))
         }
     }
     if (deg == 2) {
@@ -513,7 +539,8 @@ private fun EquationSolver.solveForSingleMultivariableTarget(
             }
             val numText = if (num.terms.size > 1) "(${formatPrettyPolynomial(num)})" else formatPrettyPolynomial(num)
             val denText = if (den.terms.size > 1) "(${formatPrettyPolynomial(den)})" else formatPrettyPolynomial(den)
-            return "$target = ±√($numText / $denText)" to listOf("ОДЗ: ${formatPrettyPolynomial(den)} ≠ 0")
+            val denPretty = formatPrettyPolynomial(den)
+            return "$target = ±√($numText / $denText)" to listOf(EngineStrings.t("ОДЗ: $denPretty ≠ 0", "Domain: $denPretty ≠ 0"))
         }
         val constA = aPoly.constantValue
         if (constA != null) {
@@ -602,8 +629,11 @@ internal fun EquationSolver.solveBiquadratic(source: String, polynomial: Polynom
     val tPoly = Polynomial.constant(a) * Polynomial.variable("t").pow(2) +
         Polynomial.constant(b) * Polynomial.variable("t") +
         Polynomial.constant(c)
-    val tStep = SolutionStep("Замена переменной", "t = $variable² ≥ 0 ⇒ ${formatPrettyPolynomial(tPoly)} = 0")
-    val discStep = SolutionStep("Дискриминант по t", "D = ${fmtRat(disc)}")
+    val tStep = SolutionStep(
+        EngineStrings.t("Замена переменной", "Variable substitution"),
+        "t = $variable² ≥ 0 ⇒ ${formatPrettyPolynomial(tPoly)} = 0"
+    )
+    val discStep = SolutionStep(EngineStrings.t("Дискриминант по t", "Discriminant in t"), "D = ${fmtRat(disc)}")
     if (disc.numerator.signum() < 0) {
         val sqrtNeg = RadicalMath.simplifySquareRootOfRational(disc, allowImaginary = true)
         val imagCoeff = (sqrtNeg.coefficient / denom).abs()
@@ -611,12 +641,15 @@ internal fun EquationSolver.solveBiquadratic(source: String, polynomial: Polynom
         val summary = "$variable² = ${RadicalMath.formatConjugateQuadratic(realPart, sqrtNeg.copy(coefficient = imagCoeff))}"
         return EquationSolveResult(
             source, variable, polynomial,
-            EquationSolutionSet.NoRealSolutions(variable, disc, emptyList(), "Действительных корней нет ($summary)"),
+            EquationSolutionSet.NoRealSolutions(
+                variable, disc, emptyList(),
+                EngineStrings.t("Действительных корней нет ($summary)", "No real roots ($summary)")
+            ),
             steps = listOf(
-                SolutionStep("Нормальная форма", biNormal),
+                SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), biNormal),
                 tStep,
                 discStep,
-                SolutionStep("Вывод", "D < 0 ⇒ действительных корней нет")
+                SolutionStep(EngineStrings.t("Вывод", "Conclusion"), EngineStrings.t("D < 0 ⇒ действительных корней нет", "D < 0 ⇒ no real roots"))
             )
         )
     }
@@ -678,10 +711,13 @@ internal fun EquationSolver.solveBiquadratic(source: String, polynomial: Polynom
             source, variable, polynomial,
             EquationSolutionSet.NoRealSolutions(variable, disc, negTImagRoots, complexSummary),
             steps = listOf(
-                SolutionStep("Нормальная форма", biNormal),
+                SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), biNormal),
                 tStep,
                 discStep,
-                SolutionStep("Обратная подстановка", complexSummary ?: "t < 0 ⇒ действительных корней нет")
+                SolutionStep(
+                    EngineStrings.t("Обратная подстановка", "Back-substitution"),
+                    complexSummary ?: EngineStrings.t("t < 0 ⇒ действительных корней нет", "t < 0 ⇒ no real roots")
+                )
             )
         )
     }
@@ -696,10 +732,13 @@ internal fun EquationSolver.solveBiquadratic(source: String, polynomial: Polynom
         source, variable, polynomial,
         EquationSolutionSet.Roots(variable, sortedRoots, disc, summaryStr),
         steps = listOf(
-            SolutionStep("Нормальная форма", biNormal),
+            SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), biNormal),
             tStep,
             discStep,
-            SolutionStep("Обратная подстановка", summaryStr ?: EquationSolveResult.formatRootList(variable, sortedRoots))
+            SolutionStep(
+                EngineStrings.t("Обратная подстановка", "Back-substitution"),
+                summaryStr ?: EquationSolveResult.formatRootList(variable, sortedRoots)
+            )
         )
     )
 }

@@ -14,14 +14,18 @@ internal data class RationalPolyForm(
 internal fun EquationSolver.toRationalForm(node: ExpressionNode): RationalPolyForm = when (node) {
     is NumberLiteral -> RationalPolyForm(Polynomial.constant(node.value), Polynomial.ONE, emptyList())
     is Constant -> {
-        if (FunctionRegistry.isConstant(node.name)) throw UnsupportedOperation("Трансцендентная константа")
+        if (FunctionRegistry.isConstant(node.name)) {
+            throw UnsupportedOperation(EngineStrings.t("Трансцендентная константа", "Transcendental constant"))
+        }
         RationalPolyForm(Polynomial.variable(node.name.lowercase()), Polynomial.ONE, emptyList())
     }
     is GroupExpression -> toRationalForm(node.expression)
     is UnaryExpression -> when (node.operator) {
         UnaryOperator.PLUS -> toRationalForm(node.operand)
         UnaryOperator.MINUS -> toRationalForm(node.operand).let { it.copy(numerator = -it.numerator) }
-        UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation("Радикалы в полиноме не поддерживаются")
+        UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation(
+            EngineStrings.t("Радикалы в полиноме не поддерживаются", "Radicals are not supported in polynomials")
+        )
     }
     is BinaryExpression -> {
         val l = toRationalForm(node.left)
@@ -52,9 +56,9 @@ internal fun EquationSolver.toRationalForm(node: ExpressionNode): RationalPolyFo
             }
             BinaryOperator.POWER -> {
                 val expVal = r.numerator.constantValue?.takeIf { r.denominator.constantValue == Rational.ONE }
-                    ?: throw UnsupportedOperation("Степень должна быть целым числом")
+                    ?: throw UnsupportedOperation(EngineStrings.t("Степень должна быть целым числом", "Exponent must be an integer"))
                 if (!expVal.isInteger() || abs(expVal.numerator.toLong()) > 6L) {
-                    throw UnsupportedOperation("Слишком сложная степень")
+                    throw UnsupportedOperation(EngineStrings.t("Слишком сложная степень", "Exponent is too complex"))
                 }
                 val n = expVal.numerator.toInt()
                 when {
@@ -77,7 +81,9 @@ internal fun EquationSolver.toRationalForm(node: ExpressionNode): RationalPolyFo
             }
         }
     }
-    else -> throw UnsupportedOperation("Операция не поддерживается в рациональном уравнении")
+    else -> throw UnsupportedOperation(
+        EngineStrings.t("Операция не поддерживается в рациональном уравнении", "Operation is not supported in a rational equation")
+    )
 }
 
 private fun EquationSolver.powPoly(poly: Polynomial, exp: Int): Polynomial {
@@ -104,7 +110,12 @@ internal fun EquationSolver.solveRationalEquation(
         .distinct()
 
     if (combinedNum.isZero && allRestrictions.isNotEmpty()) {
-        throw UnsupportedOperation("Тождество вида 0/g(x) = 0 требует анализа области определения")
+        throw UnsupportedOperation(
+            EngineStrings.t(
+                "Тождество вида 0/g(x) = 0 требует анализа области определения",
+                "An identity of the form 0/g(x) = 0 requires domain analysis"
+            )
+        )
     }
     val polySolve = solvePolynomials(source, combinedNum, Polynomial.ZERO, variable)
     val activeVar = polySolve.variable ?: return polySolve
@@ -112,7 +123,10 @@ internal fun EquationSolver.solveRationalEquation(
     if (polySolve.availableVariables.size > 1) {
         val varRestrictions = allRestrictions
             .filter { it.variables.size > 1 }
-            .map { "ОДЗ: ${formatPrettyPolynomial(it)} ≠ 0" }
+            .map {
+                val polyStr = formatPrettyPolynomial(it)
+                EngineStrings.t("ОДЗ: $polyStr ≠ 0", "Domain: $polyStr ≠ 0")
+            }
         val singleVarRestrictions = activeVars.flatMap { v ->
             formatDenominatorRestrictions(allRestrictions.filter { it.variables == setOf(v) }, v)
         }
@@ -123,9 +137,9 @@ internal fun EquationSolver.solveRationalEquation(
     val restrictionStrings = formatDenominatorRestrictions(allRestrictions, activeVar)
     val ratBaseSteps = buildList {
         if (restrictionStrings.isNotEmpty()) {
-            add(SolutionStep("ОДЗ (знаменатель ≠ 0)", restrictionStrings.joinToString("; ")))
+            add(SolutionStep(EngineStrings.t("ОДЗ (знаменатель ≠ 0)", "Domain (denominator ≠ 0)"), restrictionStrings.joinToString("; ")))
         }
-        add(SolutionStep("Числитель разности дробей", "${formatPrettyPolynomial(combinedNum)} = 0"))
+        add(SolutionStep(EngineStrings.t("Числитель разности дробей", "Numerator of the fraction difference"), "${formatPrettyPolynomial(combinedNum)} = 0"))
         addAll(polySolve.steps.drop(1))
     }
 
@@ -147,12 +161,18 @@ internal fun EquationSolver.solveRationalEquation(
             EquationSolutionSet.NoSolutions,
             polySolve.factorizedForm,
             restrictionStrings,
-            steps = ratBaseSteps + SolutionStep("Проверка ОДЗ", "Корни не входят в ОДЗ ⇒ решений нет")
+            steps = ratBaseSteps + SolutionStep(
+                EngineStrings.t("Проверка ОДЗ", "Domain check"),
+                EngineStrings.t("Корни не входят в ОДЗ ⇒ решений нет", "Roots are outside the domain ⇒ no solutions")
+            )
         )
     }
     val summaryOverride = if (validRoots.size == rawSet.roots.size) rawSet.formattedSummary else null
     val finalRatSteps = if (validRoots.size < rawSet.roots.size) {
-        ratBaseSteps + SolutionStep("С учётом ОДЗ", EquationSolveResult.formatRootList(activeVar, validRoots))
+        ratBaseSteps + SolutionStep(
+            EngineStrings.t("С учётом ОДЗ", "Applying domain restrictions"),
+            EquationSolveResult.formatRootList(activeVar, validRoots)
+        )
     } else {
         ratBaseSteps
     }
@@ -184,7 +204,10 @@ private fun EquationSolver.formatDenominatorRestrictions(restrictions: List<Poly
             }
         }
     }
-    return excluded.map { "ОДЗ: $variable ≠ ${it.replace('-', '−')}" }
+    return excluded.map {
+        val valStr = it.replace('-', '−')
+        EngineStrings.t("ОДЗ: $variable ≠ $valStr", "Domain: $variable ≠ $valStr")
+    }
 }
 
 internal fun EquationSolver.evaluatePolyDouble(poly: Polynomial, variable: String, x: Double): Double {

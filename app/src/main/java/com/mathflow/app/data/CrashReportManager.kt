@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.mathflow.app.engine.EngineStrings
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -108,10 +109,10 @@ object CrashReportManager {
     fun buildShareIntent(reportText: String): Intent {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Отчёт о сбое MathFlow")
+            putExtra(Intent.EXTRA_SUBJECT, EngineStrings.t("Отчёт о сбое MathFlow", "MathFlow Crash Report"))
             putExtra(Intent.EXTRA_TEXT, reportText)
         }
-        return Intent.createChooser(sendIntent, "Отправить отчёт о сбое")
+        return Intent.createChooser(sendIntent, EngineStrings.t("Отправить отчёт о сбое", "Send crash report"))
     }
 
     internal fun formatReport(

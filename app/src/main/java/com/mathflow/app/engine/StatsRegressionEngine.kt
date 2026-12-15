@@ -6,10 +6,12 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-enum class RegressionModel(val label: String) {
-    LINEAR("Линейная"),
-    QUADRATIC("Квадратичная"),
-    EXPONENTIAL("Экспоненциальная")
+enum class RegressionModel(private val labelRu: String, private val labelEn: String) {
+    LINEAR("Линейная", "Linear"),
+    QUADRATIC("Квадратичная", "Quadratic"),
+    EXPONENTIAL("Экспоненциальная", "Exponential");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
 data class DescriptiveStatsResult(
@@ -53,15 +55,23 @@ object StatsRegressionEngine {
             if (commaCount > 1) {
                 tok.split(',').filter { it.isNotBlank() }.forEach { sub ->
                     val v = sub.replace('−', '-').toDoubleOrNull()
-                        ?: throw IllegalArgumentException("Некорректное число: $sub")
-                    if (!v.isFinite()) throw IllegalArgumentException("Неконечное число: $sub")
+                        ?: throw IllegalArgumentException(
+                            EngineStrings.t("Некорректное число: $sub", "Invalid number: $sub")
+                        )
+                    if (!v.isFinite()) throw IllegalArgumentException(
+                        EngineStrings.t("Неконечное число: $sub", "Non-finite number: $sub")
+                    )
                     result += v
                 }
             } else {
                 val norm = tok.replace(',', '.').replace('−', '-')
                 val v = norm.toDoubleOrNull()
-                    ?: throw IllegalArgumentException("Некорректное число: $tok")
-                if (!v.isFinite()) throw IllegalArgumentException("Неконечное число: $tok")
+                    ?: throw IllegalArgumentException(
+                        EngineStrings.t("Некорректное число: $tok", "Invalid number: $tok")
+                    )
+                if (!v.isFinite()) throw IllegalArgumentException(
+                    EngineStrings.t("Неконечное число: $tok", "Non-finite number: $tok")
+                )
                 result += v
             }
         }
@@ -75,7 +85,9 @@ object StatsRegressionEngine {
     }
 
     fun computeStats(values: List<Double>): DescriptiveStatsResult {
-        require(values.isNotEmpty()) { "Введите хотя бы одно число" }
+        require(values.isNotEmpty()) {
+            EngineStrings.t("Введите хотя бы одно число", "Enter at least one number")
+        }
         val sorted = values.sorted()
         val n = values.size
         val sum = values.sum()
@@ -116,7 +128,9 @@ object StatsRegressionEngine {
         model: RegressionModel,
         precision: Int = 6
     ): RegressionResult {
-        require(points.size >= 2) { "Для регрессии нужно минимум 2 точки" }
+        require(points.size >= 2) {
+            EngineStrings.t("Для регрессии нужно минимум 2 точки", "At least 2 points are required for regression")
+        }
         return when (model) {
             RegressionModel.LINEAR -> linearRegression(points, precision)
             RegressionModel.QUADRATIC -> quadraticRegression(points, precision)
@@ -135,7 +149,12 @@ object StatsRegressionEngine {
             sxx += dx * dx
             sxy += dx * (y - meanY)
         }
-        require(sxx > 1e-14) { "Все значения X совпадают — невозможно построить прямую" }
+        require(sxx > 1e-14) {
+            EngineStrings.t(
+                "Все значения X совпадают — невозможно построить прямую",
+                "All X values are identical — cannot fit a line"
+            )
+        }
         val a = cleanNearZero(sxy / sxx)
         val b = cleanNearZero(meanY - a * meanX)
         val r2 = computeRSquared(points) { x -> a * x + b }
@@ -148,7 +167,12 @@ object StatsRegressionEngine {
     }
 
     private fun quadraticRegression(points: List<Pair<Double, Double>>, precision: Int): RegressionResult {
-        require(points.size >= 3) { "Для квадратичной регрессии нужно минимум 3 точки" }
+        require(points.size >= 3) {
+            EngineStrings.t(
+                "Для квадратичной регрессии нужно минимум 3 точки",
+                "At least 3 points are required for quadratic regression"
+            )
+        }
         var sx = 0.0; var sx2 = 0.0; var sx3 = 0.0; var sx4 = 0.0
         var sy = 0.0; var sxy = 0.0; var sx2y = 0.0
         val n = points.size.toDouble()
@@ -180,7 +204,12 @@ object StatsRegressionEngine {
     }
 
     private fun exponentialRegression(points: List<Pair<Double, Double>>, precision: Int): RegressionResult {
-        require(points.all { it.second > 0.0 }) { "Для экспоненциальной регрессии все значения Y должны быть > 0" }
+        require(points.all { it.second > 0.0 }) {
+            EngineStrings.t(
+                "Для экспоненциальной регрессии все значения Y должны быть > 0",
+                "All Y values must be > 0 for exponential regression"
+            )
+        }
         val logPoints = points.map { it.first to ln(it.second) }
         val lin = linearRegression(logPoints, precision)
         val b = cleanNearZero(lin.coefficients[0])
@@ -199,7 +228,12 @@ object StatsRegressionEngine {
             for (r in col + 1 until 3) {
                 if (abs(aug[r][col]) > abs(aug[pivot][col])) pivot = r
             }
-            require(abs(aug[pivot][col]) > 1e-12) { "Точки вырождены — выберите различные значения X" }
+            require(abs(aug[pivot][col]) > 1e-12) {
+                EngineStrings.t(
+                    "Точки вырождены — выберите различные значения X",
+                    "Points are degenerate — choose distinct X values"
+                )
+            }
             if (pivot != col) {
                 val tmp = aug[col]; aug[col] = aug[pivot]; aug[pivot] = tmp
             }

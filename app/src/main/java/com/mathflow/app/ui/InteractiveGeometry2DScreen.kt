@@ -48,6 +48,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -55,9 +56,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.PlanarGeometryEngine
 import com.mathflow.app.engine.SolutionStep
@@ -74,19 +77,30 @@ import kotlin.math.abs
 
 private val PLANAR_DASH = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
-private enum class Geometry2DTab(val label: String) {
-    TRIANGLE("Треугольник 2D"),
-    MATRIX_2X2("Матрица 2×2")
+private enum class Geometry2DTab(private val labelRu: String, private val labelEn: String) {
+    TRIANGLE("Треугольник 2D", "2D Triangle"),
+    MATRIX_2X2("Матрица 2×2", "2×2 Matrix");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
-private data class MatrixPreset(val label: String, val a: String, val b: String, val c: String, val d: String)
+private data class MatrixPreset(
+    private val labelRu: String,
+    private val labelEn: String,
+    val a: String,
+    val b: String,
+    val c: String,
+    val d: String
+) {
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
+}
 
 private val MATRIX_PRESETS = listOf(
-    MatrixPreset("Сдвиг", "1", "1", "0", "1"),
-    MatrixPreset("Поворот 45°", "0.707", "-0.707", "0.707", "0.707"),
-    MatrixPreset("Масштаб", "2", "0", "0", "1.5"),
-    MatrixPreset("Отражение", "-1", "0", "0", "1"),
-    MatrixPreset("Сжатие (det=0)", "1", "2", "0.5", "1")
+    MatrixPreset("Сдвиг", "Shear", "1", "1", "0", "1"),
+    MatrixPreset("Поворот 45°", "Rotate 45°", "0.707", "-0.707", "0.707", "0.707"),
+    MatrixPreset("Масштаб", "Scale", "2", "0", "0", "1.5"),
+    MatrixPreset("Отражение", "Reflect", "-1", "0", "0", "1"),
+    MatrixPreset("Сжатие (det=0)", "Collapse (det=0)", "1", "2", "0.5", "1")
 )
 
 @Composable
@@ -145,7 +159,7 @@ fun InteractiveGeometry2DScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
-                title = "Планиметрия 2D",
+                title = stringResource(R.string.g2d_title),
                 onBack = onClose
             )
 
@@ -167,11 +181,14 @@ fun InteractiveGeometry2DScreen(
             ) { tab ->
                 when (tab) {
                     Geometry2DTab.TRIANGLE -> {
-                        val triResult = remember(triMode, p1, p2, p3) {
+                        val errParam1 = stringResource(R.string.g2d_err_param1)
+                        val errParam2 = stringResource(R.string.g2d_err_param2)
+                        val errParam3 = stringResource(R.string.g2d_err_param3)
+                        val triResult = remember(triMode, p1, p2, p3, errParam1, errParam2, errParam3) {
                             runCatching {
-                                val v1 = parseD(p1) ?: error("Введите первый параметр")
-                                val v2 = parseD(p2) ?: error("Введите второй параметр")
-                                val v3 = parseD(p3) ?: error("Введите третий параметр")
+                                val v1 = parseD(p1) ?: error(errParam1)
+                                val v2 = parseD(p2) ?: error(errParam2)
+                                val v3 = parseD(p3) ?: error(errParam3)
                                 when (triMode) {
                                     TriangleSolveMode.SSS -> PlanarGeometryEngine.solveTriangleSSS(v1, v2, v3)
                                     TriangleSolveMode.SAS -> PlanarGeometryEngine.solveTriangleSAS(v1, v2, v3)
@@ -236,12 +253,18 @@ fun InteractiveGeometry2DScreen(
                             val sol = triResult.getOrNull()
                             if (sol == null) {
                                 Text(
-                                    text = triResult.exceptionOrNull()?.message ?: "Некорректные параметры треугольника",
+                                    text = triResult.exceptionOrNull()?.message ?: stringResource(R.string.g2d_err_invalid_triangle),
                                     color = colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(4.dp)
                                 )
                             } else {
+                                val stepsExprLabel = stringResource(
+                                    R.string.g2d_triangle_steps_expr,
+                                    fmt(sol.a),
+                                    fmt(sol.b),
+                                    fmt(sol.c)
+                                )
                                 LiquidPanelCard(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
@@ -249,7 +272,13 @@ fun InteractiveGeometry2DScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Живой чертёж", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                stringResource(R.string.g2d_live_drawing),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 LiquidHeaderActionPill(
                                                     text = "r / R",
@@ -258,9 +287,9 @@ fun InteractiveGeometry2DScreen(
                                                     onClick = { showCircles = !showCircles }
                                                 )
                                                 LiquidHeaderActionPill(
-                                                    text = "Шаги",
+                                                    text = stringResource(R.string.g2d_steps),
                                                     height = 30.dp,
-                                                    onClick = { onOpenSteps("Треугольник (${fmt(sol.a)}; ${fmt(sol.b)}; ${fmt(sol.c)})", "S = ${fmt(sol.area)}", sol.steps) }
+                                                    onClick = { onOpenSteps(stepsExprLabel, "S = ${fmt(sol.area)}", sol.steps) }
                                                 )
                                             }
                                         }
@@ -271,15 +300,20 @@ fun InteractiveGeometry2DScreen(
                                             modifier = Modifier.fillMaxWidth().height(210.dp)
                                         )
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricBadge("Площадь S", fmt(sol.area), Modifier.weight(1f))
-                                            MetricBadge("Периметр P", fmt(sol.perimeter), Modifier.weight(1f))
+                                            MetricBadge(stringResource(R.string.g2d_metric_area), fmt(sol.area), Modifier.weight(1f))
+                                            MetricBadge(stringResource(R.string.g2d_metric_perimeter), fmt(sol.perimeter), Modifier.weight(1f))
                                         }
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MetricBadge("Радиус r / R", "${fmt(sol.inradius)} / ${fmt(sol.circumradius)}", Modifier.weight(1f))
-                                            MetricBadge("Высота h_c / m_c", "${fmt(sol.heightC)} / ${fmt(sol.medianC)}", Modifier.weight(1f))
+                                            MetricBadge(stringResource(R.string.g2d_metric_radii), "${fmt(sol.inradius)} / ${fmt(sol.circumradius)}", Modifier.weight(1f))
+                                            MetricBadge(stringResource(R.string.g2d_metric_height_median), "${fmt(sol.heightC)} / ${fmt(sol.medianC)}", Modifier.weight(1f))
                                         }
                                         Text(
-                                            text = "Углы: α = ${fmt(sol.alphaDeg)}° · β = ${fmt(sol.betaDeg)}° · γ = ${fmt(sol.gammaDeg)}°",
+                                            text = stringResource(
+                                                R.string.g2d_angles_summary,
+                                                fmt(sol.alphaDeg),
+                                                fmt(sol.betaDeg),
+                                                fmt(sol.gammaDeg)
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colorScheme.onSurfaceVariant
                                         )
@@ -355,7 +389,11 @@ fun InteractiveGeometry2DScreen(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     painterResource(if (playingMorph) R.drawable.ic_pause else R.drawable.ic_play),
-                                                    contentDescription = if (playingMorph) "Пауза" else "Анимировать преобразование",
+                                                    contentDescription = if (playingMorph) {
+                                                        stringResource(R.string.g2d_cd_pause)
+                                                    } else {
+                                                        stringResource(R.string.g2d_cd_animate_transform)
+                                                    },
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -390,7 +428,7 @@ fun InteractiveGeometry2DScreen(
                                         MetricBadge("trace(A)", fmt(analysis.trace), Modifier.weight(1f))
                                     }
                                     Text(
-                                        text = "Собственные значения: ${analysis.eigenvaluesDisplay}",
+                                        text = stringResource(R.string.g2d_eigenvalues, analysis.eigenvaluesDisplay),
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         color = colorScheme.onSurface
@@ -426,10 +464,16 @@ private fun TriangleDrawingCanvas(
     val triStroke = remember(density) { Stroke(width = with(density) { 2.4.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     val circleStroke = remember(density) { Stroke(width = with(density) { 1.4.dp.toPx() }, pathEffect = PLANAR_DASH) }
     val path = remember { Path() }
+    val triangleCd = stringResource(
+        R.string.g2d_cd_triangle,
+        solution.a.toString(),
+        solution.b.toString(),
+        solution.c.toString()
+    )
 
     Canvas(
         modifier = modifier.semantics {
-            contentDescription = "Чертёж треугольника со сторонами ${solution.a}, ${solution.b}, ${solution.c}"
+            contentDescription = triangleCd
         }
     ) {
         val pad = 24.dp.toPx()
@@ -502,9 +546,10 @@ private fun MatrixTransformCanvas(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val unitSquarePath = remember { Path() }
+    val matrixCd = stringResource(R.string.g2d_cd_matrix_transform, (t * 100).toInt())
     Canvas(
         modifier = modifier.semantics {
-            contentDescription = "Визуализация линейного преобразования матрицы 2 на 2 при t = ${(t * 100).toInt()} процентов"
+            contentDescription = matrixCd
         }
     ) {
         val cx = size.width * 0.5f
@@ -570,12 +615,20 @@ private fun MetricBadge(
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.primary
+                color = colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

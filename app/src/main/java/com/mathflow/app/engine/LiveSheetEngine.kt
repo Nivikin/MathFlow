@@ -12,9 +12,15 @@ data class LiveSheetLineInput(
 )
 
 data class LiveSheetPreset(
-    val title: String,
+    private val titleRu: String,
+    private val titleEn: String,
     val lines: List<String>
-)
+) {
+    constructor(title: String, lines: List<String>) : this(titleRu = title, titleEn = title, lines = lines)
+
+    val title: String
+        get() = EngineStrings.t(titleRu, titleEn)
+}
 
 data class LiveSheetLineResult(
     val id: Long,
@@ -31,23 +37,28 @@ object LiveSheetEngine {
 
     val BUILT_IN_PRESETS: List<LiveSheetPreset> = listOf(
         LiveSheetPreset(
-            title = "Треугольник",
+            titleRu = "Треугольник",
+            titleEn = "Triangle",
             lines = listOf("a = 12", "b = 5", "c = hypot(a; b)", "S = a * b / 2", "P = a + b + c")
         ),
         LiveSheetPreset(
-            title = "Закон Ома",
+            titleRu = "Закон Ома",
+            titleEn = "Ohm's Law",
             lines = listOf("U = 220", "R = 44", "I = U / R", "P = U * I")
         ),
         LiveSheetPreset(
-            title = "Смета + НДС",
+            titleRu = "Смета + НДС",
+            titleEn = "Estimate + VAT",
             lines = listOf("price = 4800", "qty = 3", "base = price * qty", "nds = base * 20%", "base + nds")
         ),
         LiveSheetPreset(
-            title = "Кинематика",
+            titleRu = "Кинематика",
+            titleEn = "Kinematics",
             lines = listOf("v0 = 15", "a = 2.5", "t = 6", "v = v0 + a * t", "S = v0 * t + a * t^2 / 2")
         ),
         LiveSheetPreset(
-            title = "Дорога (СИ)",
+            titleRu = "Дорога (СИ)",
+            titleEn = "Road Trip (SI)",
             lines = listOf("S = 120 km", "t = 1.5 h", "v = S / t", "cost = 500 ₽ + 20%")
         )
     )
@@ -68,20 +79,20 @@ object LiveSheetEngine {
         "mm" to 0.001, "мм" to 0.001,
         "kg" to 1.0, "кг" to 1.0,
         "g" to 0.001, "г" to 0.001,
-        "h" to 3600.0, "ч" to 3600.0,
+        "h" to 3600.0, "hr" to 3600.0, "ч" to 3600.0, "час" to 3600.0,
         "min" to 60.0, "мин" to 60.0,
-        "s" to 1.0, "с" to 1.0,
+        "s" to 1.0, "sec" to 1.0, "с" to 1.0,
         "ms" to 0.001, "мс" to 0.001,
         "kW" to 1000.0, "кВт" to 1000.0,
         "W" to 1.0, "Вт" to 1.0,
         "V" to 1.0, "В" to 1.0,
         "A" to 1.0, "А" to 1.0,
-        "ohm" to 1.0, "Ом" to 1.0, "Ω" to 1.0,
+        "ohm" to 1.0, "Ohm" to 1.0, "Ом" to 1.0, "Ω" to 1.0,
         "₽" to 1.0, "$" to 1.0, "€" to 1.0
     )
 
     private val INLINE_UNIT_REGEX = Regex(
-        """(\d+(?:[.,]\d+)?)\s+(km|cm|mm|kg|ms|min|kW|ohm|км|см|мм|кг|мс|мин|кВт|Вт|Ом|м|г|ч|с|В|А|m|g|h|s|W|V|A|Ω|₽|\$|€)(?![A-Za-zА-Яа-я0-9_])"""
+        """(\d+(?:[.,]\d+)?)\s+(km|cm|mm|kg|ms|min|sec|hr|kW|ohm|Ohm|час|км|см|мм|кг|мс|мин|кВт|Вт|Ом|м|г|ч|с|В|А|m|g|h|s|W|V|A|Ω|₽|\$|€)(?![A-Za-zА-Яа-я0-9_])"""
     )
 
     /** Normalizes inline units (e.g. `30 cm + 0.5 m` -> `(30 * 0.01) + 0.5`) without overriding user variables. */
@@ -247,13 +258,22 @@ object LiveSheetEngine {
                     val badName = rawAssign.groupValues[1]
                     val rhs = rawAssign.groupValues[2].trim()
                     val reason = when {
-                        rhs.isEmpty() -> "Введите выражение после «=»"
-                        badName == "i" ->
-                            "«i» — мнимая единица; для переменной используйте заглавную «I»"
-                        FunctionRegistry.isFunction(badName.lowercase()) ->
-                            "«$badName» — встроенная функция; выберите другое имя"
-                        else ->
-                            "Имя «$badName» зарезервировано — выберите другое"
+                        rhs.isEmpty() -> EngineStrings.t(
+                            ru = "Введите выражение после «=»",
+                            en = "Enter an expression after \"=\""
+                        )
+                        badName == "i" -> EngineStrings.t(
+                            ru = "«i» — мнимая единица; для переменной используйте заглавную «I»",
+                            en = "\"i\" is the imaginary unit; use uppercase \"I\" for a variable"
+                        )
+                        FunctionRegistry.isFunction(badName.lowercase()) -> EngineStrings.t(
+                            ru = "«$badName» — встроенная функция; выберите другое имя",
+                            en = "\"$badName\" is a built-in function; choose another name"
+                        )
+                        else -> EngineStrings.t(
+                            ru = "Имя «$badName» зарезервировано — выберите другое",
+                            en = "Name \"$badName\" is reserved — choose another"
+                        )
                     }
                     results += LiveSheetLineResult(
                         id = line.id,

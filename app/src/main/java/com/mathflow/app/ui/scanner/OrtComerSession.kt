@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import com.mathflow.app.engine.ComerSession
 import com.mathflow.app.engine.ComerTensor
+import com.mathflow.app.engine.EngineStrings
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
@@ -35,7 +36,9 @@ class OrtComerSession(
     }
 
     override fun run(inputs: Map<String, ComerTensor>): Map<String, ComerTensor> = synchronized(lock) {
-        if (closed) throw IllegalStateException("ONNX-сессия уже закрыта")
+        if (closed) throw IllegalStateException(
+            EngineStrings.t("ONNX-сессия уже закрыта", "ONNX session is already closed")
+        )
         val ortSession = session()
         val created = LinkedHashMap<String, OnnxTensor>(inputs.size)
         try {
@@ -95,7 +98,12 @@ class OrtComerSession(
                 }
                 OnnxTensor.createTensor(environment, buffer, longShape, OnnxJavaType.BOOL)
             }
-            else -> error("Неподдерживаемый входной тензор: ${payload::class.simpleName}")
+            else -> error(
+                EngineStrings.t(
+                    "Неподдерживаемый входной тензор: ${payload::class.simpleName}",
+                    "Unsupported input tensor: ${payload::class.simpleName}"
+                )
+            )
         }
     }
 
@@ -120,7 +128,12 @@ class OrtComerSession(
                 val payload = BooleanArray(buffer.remaining()) { buffer.get(it) != 0.toByte() }
                 ComerTensor(tensorShape, payload)
             }
-            else -> error("Неподдерживаемый выходной тип ONNX: ${tensorInfo.type}")
+            else -> error(
+                EngineStrings.t(
+                    "Неподдерживаемый выходной тип ONNX: ${tensorInfo.type}",
+                    "Unsupported ONNX output type: ${tensorInfo.type}"
+                )
+            )
         }
     }
 

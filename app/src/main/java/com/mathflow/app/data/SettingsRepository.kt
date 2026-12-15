@@ -15,6 +15,7 @@ private val Context.mathFlowDataStore by preferencesDataStore(name = "mathflow_s
 @Immutable
 data class AppSettings(
     val themeMode: String = "SYSTEM",
+    val appLanguage: String = "SYSTEM",
     val accentPalette: String = "BLUE",
     val dynamicColor: Boolean = false,
     val angleMode: String = "DEG",
@@ -36,6 +37,7 @@ data class AppSettings(
 
 class SettingsRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val languageKey = stringPreferencesKey("app_language")
     private val accentKey = stringPreferencesKey("accent_palette")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val angleKey = stringPreferencesKey("angle_mode")
@@ -59,6 +61,7 @@ class SettingsRepository(private val context: Context) {
         val defaultAccent = if (rawTheme.equals("VIOLET", ignoreCase = true)) "VIOLET" else normalizeAccent(prefs[accentKey])
         AppSettings(
             themeMode = normalizedTheme,
+            appLanguage = normalizeAppLanguage(prefs[languageKey]),
             accentPalette = defaultAccent,
             dynamicColor = prefs[dynamicColorKey] ?: false,
             angleMode = normalizeAngleMode(prefs[angleKey]),
@@ -86,6 +89,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setThemeMode(value: String) {
         val normalized = normalizeThemeMode(value)
         context.mathFlowDataStore.edit { it[themeKey] = normalized }
+    }
+
+    suspend fun setAppLanguage(value: String) {
+        val normalized = normalizeAppLanguage(value)
+        context.mathFlowDataStore.edit { it[languageKey] = normalized }
     }
 
     suspend fun setAccentPalette(value: String) {
@@ -164,15 +172,19 @@ class SettingsRepository(private val context: Context) {
     companion object {
         private const val LIVE_SHEET_SEPARATOR = "\u001E"
         private val ALLOWED_THEMES = setOf("SYSTEM", "LIGHT", "DARK", "AMOLED")
+        private val ALLOWED_LANGUAGES = setOf("SYSTEM", "RU", "EN")
         private val ALLOWED_ACCENTS = setOf("BLUE", "VIOLET", "EMERALD", "ROSE", "GRAPHITE")
         private val ALLOWED_ANGLES = setOf("DEG", "RAD", "GRAD")
         private val ALLOWED_NUMBER_FORMATS = setOf("NORM", "FIX", "SCI", "ENG")
-        private val ALLOWED_PRECISIONS = setOf(2, 4, 6, 8, 10)
+        private val ALLOWED_PRECISIONS = setOf(2, 4, 6, 8, 10, 12, 15)
         private val ALLOWED_SEPARATORS = setOf(",", ".")
         private val ALLOWED_KEYPAD_HEIGHTS = setOf("COMPACT", "STANDARD", "LARGE")
 
         fun normalizeThemeMode(raw: String?): String =
             raw?.uppercase()?.takeIf { it in ALLOWED_THEMES } ?: "SYSTEM"
+
+        fun normalizeAppLanguage(raw: String?): String =
+            raw?.uppercase()?.takeIf { it in ALLOWED_LANGUAGES } ?: "SYSTEM"
 
         fun normalizeAccent(raw: String?): String =
             raw?.uppercase()?.takeIf { it in ALLOWED_ACCENTS } ?: "BLUE"

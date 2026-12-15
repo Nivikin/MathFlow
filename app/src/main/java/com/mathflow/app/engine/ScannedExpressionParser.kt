@@ -192,7 +192,14 @@ object ScannedExpressionParser {
     fun parseAndValidate(raw: String): ScannedParseResult {
         val cleaned = normalizeOcrText(raw)
         if (cleaned.isBlank()) {
-            return ScannedParseResult(raw, "", ScannedMathKind.INVALID, isValid = false, isGraphable = false, errorMessage = "Формула не найдена")
+            return ScannedParseResult(
+                raw,
+                "",
+                ScannedMathKind.INVALID,
+                isValid = false,
+                isGraphable = false,
+                errorMessage = EngineStrings.t("Формула не найдена", "No formula found")
+            )
         }
         if (containsUnrecognizedProseWord(cleaned)) {
             return ScannedParseResult(
@@ -201,7 +208,10 @@ object ScannedExpressionParser {
                 ScannedMathKind.INVALID,
                 isValid = false,
                 isGraphable = false,
-                errorMessage = "Распознан обычный текст вместо математического выражения"
+                errorMessage = EngineStrings.t(
+                    ru = "Распознан обычный текст вместо математического выражения",
+                    en = "Recognized plain text instead of a mathematical expression"
+                )
             )
         }
         // Защита от склеивания разрозненных цифр через неявное умножение (например, "5 12 12" -> 5*12*12)
@@ -212,7 +222,10 @@ object ScannedExpressionParser {
                 ScannedMathKind.INVALID,
                 isValid = false,
                 isGraphable = false,
-                errorMessage = "Пропущен знак операции между числами — проверьте формулу"
+                errorMessage = EngineStrings.t(
+                    ru = "Пропущен знак операции между числами — проверьте формулу",
+                    en = "Missing operator between numbers — please check the formula"
+                )
             )
         }
 
@@ -268,7 +281,10 @@ object ScannedExpressionParser {
             kind = ScannedMathKind.INVALID,
             isValid = false,
             isGraphable = false,
-            errorMessage = "Проверьте и поправьте распознанную формулу вручную"
+            errorMessage = EngineStrings.t(
+                ru = "Проверьте и поправьте распознанную формулу вручную",
+                en = "Please review and edit the recognized formula manually"
+            )
         )
     }
 

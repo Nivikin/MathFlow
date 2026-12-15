@@ -8,10 +8,12 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class TriangleSolveMode(val label: String) {
-    SSS("3 стороны (a, b, c)"),
-    SAS("2 стороны + угол γ"),
-    ASA("Сторона c + 2 угла")
+enum class TriangleSolveMode(private val labelRu: String, private val labelEn: String) {
+    SSS("3 стороны (a, b, c)", "3 sides (a, b, c)"),
+    SAS("2 стороны + угол γ", "2 sides + angle γ"),
+    ASA("Сторона c + 2 угла", "Side c + 2 angles");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
 data class TriangleSolution(
@@ -60,44 +62,76 @@ object PlanarGeometryEngine {
 
     fun solveTriangleSSS(a: Double, b: Double, c: Double): TriangleSolution {
         require(a > 0 && b > 0 && c > 0 && a.isFinite() && b.isFinite() && c.isFinite()) {
-            "Стороны треугольника должны быть положительными"
+            EngineStrings.t(
+                "Стороны треугольника должны быть положительными",
+                "Triangle sides must be positive"
+            )
         }
         require(a + b > c + 1e-9 && a + c > b + 1e-9 && b + c > a + 1e-9) {
-            "Нарушено неравенство треугольника (сумма двух сторон должна быть больше третьей)"
+            EngineStrings.t(
+                "Нарушено неравенство треугольника (сумма двух сторон должна быть больше третьей)",
+                "Triangle inequality violated (the sum of any two sides must exceed the third)"
+            )
         }
         val cosAlpha = ((b * b + c * c - a * a) / (2.0 * b * c)).coerceIn(-1.0, 1.0)
         val cosBeta = ((a * a + c * c - b * b) / (2.0 * a * c)).coerceIn(-1.0, 1.0)
         val alphaDeg = Math.toDegrees(acos(cosAlpha))
         val betaDeg = Math.toDegrees(acos(cosBeta))
         val gammaDeg = 180.0 - alphaDeg - betaDeg
-        return buildTriangleSolution(a, b, c, alphaDeg, betaDeg, gammaDeg, "Теорема косинусов и формула Герона")
+        return buildTriangleSolution(
+            a, b, c, alphaDeg, betaDeg, gammaDeg,
+            EngineStrings.t("Теорема косинусов и формула Герона", "Law of cosines and Heron's formula")
+        )
     }
 
     fun solveTriangleSAS(a: Double, b: Double, gammaDeg: Double): TriangleSolution {
         require(a > 0 && b > 0 && a.isFinite() && b.isFinite()) {
-            "Стороны a и b должны быть положительными"
+            EngineStrings.t(
+                "Стороны a и b должны быть положительными",
+                "Sides a and b must be positive"
+            )
         }
         require(gammaDeg > 0.0 && gammaDeg < 180.0) {
-            "Угол γ должен быть в интервале (0°; 180°)"
+            EngineStrings.t(
+                "Угол γ должен быть в интервале (0°; 180°)",
+                "Angle γ must be in the interval (0°, 180°)"
+            )
         }
         val gammaRad = Math.toRadians(gammaDeg)
         val c = sqrt((a * a + b * b - 2.0 * a * b * cos(gammaRad)).coerceAtLeast(1e-12))
         val cosAlpha = ((b * b + c * c - a * a) / (2.0 * b * c)).coerceIn(-1.0, 1.0)
         val alphaDeg = Math.toDegrees(acos(cosAlpha))
         val betaDeg = 180.0 - alphaDeg - gammaDeg
-        return buildTriangleSolution(a, b, c, alphaDeg, betaDeg, gammaDeg, "Теорема косинусов: c² = a² + b² − 2ab·cos(γ)")
+        return buildTriangleSolution(
+            a, b, c, alphaDeg, betaDeg, gammaDeg,
+            EngineStrings.t(
+                "Теорема косинусов: c² = a² + b² − 2ab·cos(γ)",
+                "Law of cosines: c² = a² + b² − 2ab·cos(γ)"
+            )
+        )
     }
 
     fun solveTriangleASA(c: Double, alphaDeg: Double, betaDeg: Double): TriangleSolution {
-        require(c > 0 && c.isFinite()) { "Сторона c должна быть положительной" }
+        require(c > 0 && c.isFinite()) {
+            EngineStrings.t("Сторона c должна быть положительной", "Side c must be positive")
+        }
         require(alphaDeg > 0.0 && betaDeg > 0.0 && alphaDeg + betaDeg < 180.0) {
-            "Углы α и β должны быть > 0°, а их сумма < 180°"
+            EngineStrings.t(
+                "Углы α и β должны быть > 0°, а их сумма < 180°",
+                "Angles α and β must be > 0° and their sum < 180°"
+            )
         }
         val gammaDeg = 180.0 - alphaDeg - betaDeg
         val sinGamma = sin(Math.toRadians(gammaDeg))
         val a = c * sin(Math.toRadians(alphaDeg)) / sinGamma
         val b = c * sin(Math.toRadians(betaDeg)) / sinGamma
-        return buildTriangleSolution(a, b, c, alphaDeg, betaDeg, gammaDeg, "Теорема синусов: a/sin(α) = b/sin(β) = c/sin(γ)")
+        return buildTriangleSolution(
+            a, b, c, alphaDeg, betaDeg, gammaDeg,
+            EngineStrings.t(
+                "Теорема синусов: a/sin(α) = b/sin(β) = c/sin(γ)",
+                "Law of sines: a/sin(α) = b/sin(β) = c/sin(γ)"
+            )
+        )
     }
 
     private fun buildTriangleSolution(
@@ -143,10 +177,19 @@ object PlanarGeometryEngine {
 
         fun f(v: Double) = NumericExpressionEngine.formatApproximation(v, 4)
         val steps = listOf(
-            SolutionStep("Метод решения", methodNote),
-            SolutionStep("Стороны и углы", "a = ${f(a)}, b = ${f(b)}, c = ${f(c)} · α = ${f(alphaDeg)}°, β = ${f(betaDeg)}°, γ = ${f(gammaDeg)}°"),
-            SolutionStep("Площадь (Герон)", "p = ${f(p)} ⇒ S = √(p(p−a)(p−b)(p−c)) = ${f(area)}"),
-            SolutionStep("Окружности и высота", "r = S/p = ${f(inradius)}, R = abc/(4S) = ${f(circumradius)}, h_c = ${f(heightC)}")
+            SolutionStep(EngineStrings.t("Метод решения", "Solution method"), methodNote),
+            SolutionStep(
+                EngineStrings.t("Стороны и углы", "Sides and angles"),
+                "a = ${f(a)}, b = ${f(b)}, c = ${f(c)} · α = ${f(alphaDeg)}°, β = ${f(betaDeg)}°, γ = ${f(gammaDeg)}°"
+            ),
+            SolutionStep(
+                EngineStrings.t("Площадь (Герон)", "Area (Heron)"),
+                "p = ${f(p)} ⇒ S = √(p(p−a)(p−b)(p−c)) = ${f(area)}"
+            ),
+            SolutionStep(
+                EngineStrings.t("Окружности и высота", "Circles and altitude"),
+                "r = S/p = ${f(inradius)}, R = abc/(4S) = ${f(circumradius)}, h_c = ${f(heightC)}"
+            )
         )
 
         return TriangleSolution(
@@ -174,7 +217,10 @@ object PlanarGeometryEngine {
                 val l2 = (tr - sd) * 0.5
                 "λ₁ = ${f(l1)}; λ₂ = ${f(l2)}"
             }
-            abs(disc) <= 1e-9 -> "λ = ${f(tr * 0.5)} (кратный)"
+            abs(disc) <= 1e-9 -> EngineStrings.t(
+                "λ = ${f(tr * 0.5)} (кратный)",
+                "λ = ${f(tr * 0.5)} (repeated)"
+            )
             else -> {
                 val re = tr * 0.5
                 val im = sqrt(-disc) * 0.5
@@ -186,12 +232,27 @@ object PlanarGeometryEngine {
         val norm2 = hypot(b, d)
         val dot = a * b + c * d
         val meaning = when {
-            abs(det) < 1e-9 -> "Вырожденное: сжимает плоскость в прямую или точку (det = 0)"
+            abs(det) < 1e-9 -> EngineStrings.t(
+                "Вырожденное: сжимает плоскость в прямую или точку (det = 0)",
+                "Singular: collapses the plane into a line or point (det = 0)"
+            )
             abs(norm1 - 1.0) < 1e-3 && abs(norm2 - 1.0) < 1e-3 && abs(dot) < 1e-3 && det > 0 ->
-                "Чистый поворот на ${f(Math.toDegrees(kotlin.math.atan2(c, a)))}° (площадь сохраняется)"
-            det < 0.0 -> "Отражение с изменением площади в ${f(abs(det))}× (меняет ориентацию)"
-            abs(b) < 1e-9 && abs(c) < 1e-9 -> "Масштабирование по осям: X в ${f(a)}×, Y в ${f(d)}×"
-            else -> "Аффинная деформация · площадь изменяется в ${f(abs(det))}×"
+                EngineStrings.t(
+                    "Чистый поворот на ${f(Math.toDegrees(kotlin.math.atan2(c, a)))}° (площадь сохраняется)",
+                    "Pure rotation by ${f(Math.toDegrees(kotlin.math.atan2(c, a)))}° (area preserved)"
+                )
+            det < 0.0 -> EngineStrings.t(
+                "Отражение с изменением площади в ${f(abs(det))}× (меняет ориентацию)",
+                "Reflection scaling area by ${f(abs(det))}× (reverses orientation)"
+            )
+            abs(b) < 1e-9 && abs(c) < 1e-9 -> EngineStrings.t(
+                "Масштабирование по осям: X в ${f(a)}×, Y в ${f(d)}×",
+                "Axis scaling: X by ${f(a)}×, Y by ${f(d)}×"
+            )
+            else -> EngineStrings.t(
+                "Аффинная деформация · площадь изменяется в ${f(abs(det))}×",
+                "Affine deformation · area scaled by ${f(abs(det))}×"
+            )
         }
 
         return Matrix2x2Analysis(

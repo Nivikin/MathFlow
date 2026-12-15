@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -65,8 +66,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.GeometryModelDimensions
 import com.mathflow.app.engine.GeometryShape
 import com.mathflow.app.ui.components.FullMotionDurationScale
@@ -213,11 +216,12 @@ fun Geometry3DViewer(
                 val hiddenEdgeColor = colorScheme.onSurfaceVariant.copy(alpha = if (isDark) 0.42f else 0.36f)
                 val labelBgColor = colorScheme.surface.copy(alpha = if (isDark) 0.88f else 0.94f)
                 val labelBorderColor = colorScheme.primary.copy(alpha = 0.32f)
+                val modelCd = stringResource(R.string.g3d_cd_model, dimensions.shape.title)
 
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .semantics { contentDescription = "Интерактивная 3D-модель фигуры ${dimensions.shape.title}" }
+                        .semantics { contentDescription = modelCd }
                         .pointerInput(Unit) {
                             detectTapGestures(onDoubleTap = { resetView() })
                         }
@@ -464,7 +468,7 @@ fun Geometry3DViewer(
                 }
             }
 
-            // Corner controls: "Размеры" toggle & "Сброс" view reset
+            // Corner controls: Dimensions toggle & Reset view
             Surface(
                 onClick = { showDimensions = !showDimensions },
                 shape = RoundedCornerShape(999.dp),
@@ -475,9 +479,11 @@ fun Geometry3DViewer(
                     .padding(10.dp)
             ) {
                 Text(
-                    text = "Размеры",
+                    text = stringResource(R.string.g3d_toggle_dimensions),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
@@ -492,9 +498,11 @@ fun Geometry3DViewer(
                     .padding(10.dp)
             ) {
                 Text(
-                    text = "Сброс",
+                    text = stringResource(R.string.g3d_reset_view),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
@@ -513,8 +521,10 @@ fun Geometry3DViewer(
                     contentColor = colorScheme.onSurfaceVariant
                 ) {
                     Text(
-                        text = "Крутите пальцем",
+                        text = stringResource(R.string.g3d_drag_hint),
                         style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -559,9 +569,11 @@ fun Geometry3DViewer(
                         contentColor = if (isUnfolded) colorScheme.onPrimary else colorScheme.onPrimaryContainer
                     ) {
                         Text(
-                            text = if (isUnfolded) "Свернуть" else "Развернуть",
+                            text = if (isUnfolded) stringResource(R.string.g3d_fold) else stringResource(R.string.g3d_unfold),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
@@ -610,13 +622,15 @@ fun Geometry3DViewer(
                             )
                         }
                         Text(
-                            text = "Развёртка · $pct%",
+                            text = stringResource(R.string.g3d_net_progress, pct),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 11.5.sp,
                                 fontFeatureSettings = "tnum"
                             ),
                             color = colorScheme.onSurface,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }

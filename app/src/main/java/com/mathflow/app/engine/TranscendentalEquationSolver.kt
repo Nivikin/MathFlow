@@ -271,16 +271,27 @@ private fun EquationSolver.solveTrigFunctionToConstant(
                 EquationSolveResult(
                     source, variable, null, EquationSolutionSet.InfiniteSolutions(variable),
                     steps = listOf(
-                        SolutionStep("Тождество", "Обе части равны — уравнение выполняется при всех значениях $variable"),
-                        SolutionStep("Ответ", "Бесконечно много решений")
+                        SolutionStep(
+                            EngineStrings.t("Тождество", "Identity"),
+                            EngineStrings.t(
+                                "Обе части равны — уравнение выполняется при всех значениях $variable",
+                                "Both sides are equal — equation holds for all values of $variable"
+                            )
+                        ),
+                        SolutionStep(EngineStrings.t("Ответ", "Answer"), EngineStrings.t("Бесконечно много решений", "Infinitely many solutions"))
                     )
                 )
             } else {
+                val leftOff = fmtRat(leftForm.offset)
+                val rightOff = fmtRat(rightForm.offset)
                 EquationSolveResult(
                     source, variable, null, EquationSolutionSet.NoSolutions,
                     steps = listOf(
-                        SolutionStep("Противоречие", "${fmtRat(leftForm.offset)} = ${fmtRat(rightForm.offset)} не выполняется"),
-                        SolutionStep("Ответ", "Решений нет")
+                        SolutionStep(
+                            EngineStrings.t("Противоречие", "Contradiction"),
+                            EngineStrings.t("$leftOff = $rightOff не выполняется", "$leftOff = $rightOff does not hold")
+                        ),
+                        SolutionStep(EngineStrings.t("Ответ", "Answer"), EngineStrings.t("Решений нет", "No solutions"))
                     )
                 )
             }
@@ -304,8 +315,14 @@ private fun EquationSolver.solveTrigFunctionToConstant(
                 return EquationSolveResult(
                     source, variable, null, EquationSolutionSet.NoSolutions,
                     steps = listOf(
-                        SolutionStep("Область значений", "Значения ${fn.name} по модулю не меньше 1 — нулём быть не может"),
-                        SolutionStep("Ответ", "Решений нет")
+                        SolutionStep(
+                            EngineStrings.t("Область значений", "Range"),
+                            EngineStrings.t(
+                                "Значения ${fn.name} по модулю не меньше 1 — нулём быть не может",
+                                "Values of ${fn.name} have magnitude at least 1 — cannot equal zero"
+                            )
+                        ),
+                        SolutionStep(EngineStrings.t("Ответ", "Answer"), EngineStrings.t("Решений нет", "No solutions"))
                     )
                 )
             }
@@ -314,12 +331,23 @@ private fun EquationSolver.solveTrigFunctionToConstant(
         else -> return null
     }
     if ((baseName == "sin" || baseName == "cos") && kotlin.math.abs(effective.approx) > 1.0 + 1e-9) {
+        val rhsApproxStr = NumericExpressionEngine.formatApproximation(effective.approx, 4)
         return EquationSolveResult(
             source, variable, null, EquationSolutionSet.NoSolutions,
             steps = listOf(
-                SolutionStep("Область значений", if (baseName == "sin") "Значения sin по модулю не превышают 1" else "Значения cos по модулю не превышают 1"),
-                SolutionStep("Проверка", "Правая часть ≈ ${NumericExpressionEngine.formatApproximation(effective.approx, 4)}"),
-                SolutionStep("Ответ", "Решений нет")
+                SolutionStep(
+                    EngineStrings.t("Область значений", "Range"),
+                    if (baseName == "sin") {
+                        EngineStrings.t("Значения sin по модулю не превышают 1", "Values of sin have magnitude at most 1")
+                    } else {
+                        EngineStrings.t("Значения cos по модулю не превышают 1", "Values of cos have magnitude at most 1")
+                    }
+                ),
+                SolutionStep(
+                    EngineStrings.t("Проверка", "Check"),
+                    EngineStrings.t("Правая часть ≈ $rhsApproxStr", "Right-hand side ≈ $rhsApproxStr")
+                ),
+                SolutionStep(EngineStrings.t("Ответ", "Answer"), EngineStrings.t("Решений нет", "No solutions"))
             )
         )
     }
@@ -360,7 +388,7 @@ private fun EquationSolver.solveTrigFunctionToConstant(
 
     if (isolationStep == null && (leftForm.coefficient != Rational.ONE || leftForm.offset != Rational.ZERO)) {
         isolationStep = SolutionStep(
-            "Изоляция функции",
+            EngineStrings.t("Изоляция функции", "Isolating the function"),
             "${fn.name}($argText) = ${trigConstantText(constant)}"
         )
     }
@@ -433,10 +461,10 @@ private fun EquationSolver.solveTrigFunctionToConstant(
             }
             combineFamilyParts(uBase, uPeriodText)
         }
-        steps.add(SolutionStep("Общий вид решений", uParts.joinToString("; ") { "$argText = $it" }))
-        steps.add(SolutionStep("Выражение переменной", "$variable = (u − ${fmtRat(argB)}) / ${fmtRat(argA)}"))
+        steps.add(SolutionStep(EngineStrings.t("Общий вид решений", "General form of solutions"), uParts.joinToString("; ") { "$argText = $it" }))
+        steps.add(SolutionStep(EngineStrings.t("Выражение переменной", "Solving for variable"), "$variable = (u − ${fmtRat(argB)}) / ${fmtRat(argA)}"))
     }
-    steps.add(SolutionStep("Ответ", formattedSummary))
+    steps.add(SolutionStep(EngineStrings.t("Ответ", "Answer"), formattedSummary))
 
     return EquationSolveResult(
         source, variable, null,
@@ -535,7 +563,7 @@ private fun EquationSolver.solveBasePowerToConstant(
         if (exactLog != null) {
             val inner = solvePolynomials(source, expPoly, Polynomial.constant(exactLog), variable)
             val prefixSteps = listOf(
-                SolutionStep("Сравнение оснований", "${formatPrettyPolynomial(expPoly)} = ${fmtRat(exactLog)}")
+                SolutionStep(EngineStrings.t("Сравнение оснований", "Equating exponents"), "${formatPrettyPolynomial(expPoly)} = ${fmtRat(exactLog)}")
             )
             return inner.copy(steps = prefixSteps + inner.steps.drop(1))
         }
@@ -551,8 +579,8 @@ private fun EquationSolver.solveBasePowerToConstant(
             source, variable, null,
             EquationSolutionSet.Roots(variable, listOf(EquationRoot.Approximate(root, str))),
             steps = listOf(
-                SolutionStep("Логарифмирование", "${formatPrettyPolynomial(expPoly)} = $exactForm"),
-                SolutionStep("Ответ", "$variable = $str")
+                SolutionStep(EngineStrings.t("Логарифмирование", "Taking logarithm"), "${formatPrettyPolynomial(expPoly)} = $exactForm"),
+                SolutionStep(EngineStrings.t("Ответ", "Answer"), "$variable = $str")
             )
         )
     }
@@ -611,7 +639,11 @@ private fun EquationSolver.solveSingleLogToConstant(
         val k = argPoly.coefficient(variable, 1)
         val b = argPoly.coefficient(variable, 0)
         val bound = (-b / k).toString().replace('-', '−')
-        if (k.numerator.signum() > 0) listOf("ОДЗ: $variable > $bound") else listOf("ОДЗ: $variable < $bound")
+        if (k.numerator.signum() > 0) {
+            listOf(EngineStrings.t("ОДЗ: $variable > $bound", "Domain: $variable > $bound"))
+        } else {
+            listOf(EngineStrings.t("ОДЗ: $variable < $bound", "Domain: $variable < $bound"))
+        }
     } else emptyList()
 
     if (baseVal is NumericValue.Exact && expVal is NumericValue.Exact) {
@@ -619,8 +651,8 @@ private fun EquationSolver.solveSingleLogToConstant(
         if (rhsRat != null && rhsRat.numerator.signum() > 0) {
             val inner = solvePolynomials(source, argPoly, Polynomial.constant(rhsRat), variable)
             val logSteps = buildList {
-                if (restriction.isNotEmpty()) add(SolutionStep("ОДЗ", restriction.joinToString("; ")))
-                add(SolutionStep("Потенцирование", "${formatPrettyPolynomial(argPoly)} = ${fmtRat(rhsRat)}"))
+                if (restriction.isNotEmpty()) add(SolutionStep(EngineStrings.t("ОДЗ", "Domain"), restriction.joinToString("; ")))
+                add(SolutionStep(EngineStrings.t("Потенцирование", "Exponentiating"), "${formatPrettyPolynomial(argPoly)} = ${fmtRat(rhsRat)}"))
                 addAll(inner.steps.drop(1))
             }
             return inner.copy(domainRestrictions = restriction, steps = logSteps)
@@ -640,9 +672,9 @@ private fun EquationSolver.solveSingleLogToConstant(
             EquationSolutionSet.Roots(variable, listOf(EquationRoot.Approximate(root, approxText))),
             domainRestrictions = restriction,
             steps = buildList {
-                if (restriction.isNotEmpty()) add(SolutionStep("ОДЗ", restriction.joinToString("; ")))
-                add(SolutionStep("Потенцирование", "${formatPrettyPolynomial(argPoly)} = ${formatConst(bDouble)}^${formatConst(cDouble)}"))
-                add(SolutionStep("Ответ", "$variable = $approxText"))
+                if (restriction.isNotEmpty()) add(SolutionStep(EngineStrings.t("ОДЗ", "Domain"), restriction.joinToString("; ")))
+                add(SolutionStep(EngineStrings.t("Потенцирование", "Exponentiating"), "${formatPrettyPolynomial(argPoly)} = ${formatConst(bDouble)}^${formatConst(cDouble)}"))
+                add(SolutionStep(EngineStrings.t("Ответ", "Answer"), "$variable = $approxText"))
             }
         )
     }
@@ -671,10 +703,11 @@ private fun EquationSolver.solveEqualLogs(
         }
         evaluatePolyDouble(p1, variable, v) > 1e-11 && evaluatePolyDouble(p2, variable, v) > 1e-11
     }
+    val logDomain = listOf(EngineStrings.t("ОДЗ: аргументы log > 0", "Domain: log arguments > 0"))
     return if (valid.isEmpty()) {
-        EquationSolveResult(source, variable, raw.normalizedPolynomial, EquationSolutionSet.NoSolutions, domainRestrictions = listOf("ОДЗ: аргументы log > 0"))
+        EquationSolveResult(source, variable, raw.normalizedPolynomial, EquationSolutionSet.NoSolutions, domainRestrictions = logDomain)
     } else {
-        EquationSolveResult(source, variable, raw.normalizedPolynomial, EquationSolutionSet.Roots(variable, valid), domainRestrictions = listOf("ОДЗ: аргументы log > 0"))
+        EquationSolveResult(source, variable, raw.normalizedPolynomial, EquationSolutionSet.Roots(variable, valid), domainRestrictions = logDomain)
     }
 }
 

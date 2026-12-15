@@ -6,41 +6,51 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class UnitCategory(val title: String) {
-    COOKING("Кулинария"),
-    LENGTH("Длина"),
-    MASS("Масса"),
-    TEMPERATURE("Температура"),
-    VOLUME("Объём"),
-    AREA("Площадь"),
-    SPEED("Скорость"),
-    DATA("Данные"),
-    SHOE_SIZE("Обувь"),
-    RUNNING_PACE("Темп"),
-    FUEL_ECONOMY("Топливо"),
-    FLOW_RATE("Расход жидкости"),
-    TYPOGRAPHY("Типографика"),
-    TIME("Время"),
-    PRESSURE("Давление"),
-    ENERGY("Энергия"),
-    POWER("Мощность"),
-    FREQUENCY("Частота"),
-    ANGLE("Угол"),
-    FORCE("Сила"),
-    NETWORK_SPEED("Скорость сети"),
-    TORQUE("Крутящий момент"),
-    DENSITY("Плотность"),
-    ACCELERATION("Ускорение"),
-    NUMBER_BASE("Системы счисления")
+enum class UnitCategory(
+    internal val titleRu: String,
+    internal val titleEn: String
+) {
+    COOKING("Кулинария", "Cooking"),
+    LENGTH("Длина", "Length"),
+    MASS("Масса", "Mass"),
+    TEMPERATURE("Температура", "Temperature"),
+    VOLUME("Объём", "Volume"),
+    AREA("Площадь", "Area"),
+    SPEED("Скорость", "Speed"),
+    DATA("Данные", "Data"),
+    SHOE_SIZE("Обувь", "Shoe size"),
+    RUNNING_PACE("Темп", "Pace"),
+    FUEL_ECONOMY("Топливо", "Fuel economy"),
+    FLOW_RATE("Расход жидкости", "Flow rate"),
+    TYPOGRAPHY("Типографика", "Typography"),
+    TIME("Время", "Time"),
+    PRESSURE("Давление", "Pressure"),
+    ENERGY("Энергия", "Energy"),
+    POWER("Мощность", "Power"),
+    FREQUENCY("Частота", "Frequency"),
+    ANGLE("Угол", "Angle"),
+    FORCE("Сила", "Force"),
+    NETWORK_SPEED("Скорость сети", "Network speed"),
+    TORQUE("Крутящий момент", "Torque"),
+    DENSITY("Плотность", "Density"),
+    ACCELERATION("Ускорение", "Acceleration"),
+    NUMBER_BASE("Системы счисления", "Number bases");
+
+    val title: String
+        get() = EngineStrings.t(titleRu, titleEn)
 }
 
 data class ConversionUnit(
     val id: String,
-    val label: String,
+    internal val labelRu: String,
+    internal val labelEn: String,
     val factorToBase: Double,
     val offsetToBase: Double = 0.0,
     val radix: Int? = null
-)
+) {
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
+}
 
 object UnitConverter {
     private data class ShoeSizeRow(
@@ -81,207 +91,207 @@ object UnitConverter {
     private val unitsByCategory: Map<UnitCategory, List<ConversionUnit>> by lazy(LazyThreadSafetyMode.NONE) {
         mapOf(
             UnitCategory.COOKING to listOf(
-                ConversionUnit("tsp", "ч. л.", 5.0),
-                ConversionUnit("dsp", "дес. л.", 10.0),
-                ConversionUnit("tbsp", "ст. л.", 15.0),
-                ConversionUnit("glass", "гранёный стакан", 200.0),
-                ConversionUnit("cup_metric", "стакан (250 мл)", 250.0),
-                ConversionUnit("ml", "мл", 1.0),
-                ConversionUnit("l", "л", 1000.0),
-                ConversionUnit("us_tsp", "US tsp", 4.92892159375),
-                ConversionUnit("us_tbsp", "US tbsp", 14.78676478125),
-                ConversionUnit("us_fl_oz", "US fl oz", 29.5735295625),
-                ConversionUnit("us_cup", "US cup", 236.5882365),
-                ConversionUnit("us_pt", "US pt", 473.176473),
-                ConversionUnit("imp_pt", "Imp pt (UK)", 568.26125)
+                ConversionUnit("tsp", "ч. л.", "tsp (5 ml)", 5.0),
+                ConversionUnit("dsp", "дес. л.", "dsp (10 ml)", 10.0),
+                ConversionUnit("tbsp", "ст. л.", "tbsp (15 ml)", 15.0),
+                ConversionUnit("glass", "гранёный стакан", "glass (200 ml)", 200.0),
+                ConversionUnit("cup_metric", "стакан (250 мл)", "metric cup (250 ml)", 250.0),
+                ConversionUnit("ml", "мл", "ml", 1.0),
+                ConversionUnit("l", "л", "L", 1000.0),
+                ConversionUnit("us_tsp", "US tsp", "US tsp", 4.92892159375),
+                ConversionUnit("us_tbsp", "US tbsp", "US tbsp", 14.78676478125),
+                ConversionUnit("us_fl_oz", "US fl oz", "US fl oz", 29.5735295625),
+                ConversionUnit("us_cup", "US cup", "US cup", 236.5882365),
+                ConversionUnit("us_pt", "US pt", "US pt", 473.176473),
+                ConversionUnit("imp_pt", "Imp pt (UK)", "Imp pt (UK)", 568.26125)
             ),
             UnitCategory.LENGTH to listOf(
-                ConversionUnit("mm", "мм", 0.001),
-                ConversionUnit("cm", "см", 0.01),
-                ConversionUnit("dm", "дм", 0.1),
-                ConversionUnit("m", "м", 1.0),
-                ConversionUnit("km", "км", 1000.0),
-                ConversionUnit("in", "дюйм (in)", 0.0254),
-                ConversionUnit("ft", "фут (ft)", 0.3048),
-                ConversionUnit("yd", "ярд (yd)", 0.9144),
-                ConversionUnit("mi", "миля (mi)", 1609.344),
-                ConversionUnit("nmi", "мор. миля", 1852.0)
+                ConversionUnit("mm", "мм", "mm", 0.001),
+                ConversionUnit("cm", "см", "cm", 0.01),
+                ConversionUnit("dm", "дм", "dm", 0.1),
+                ConversionUnit("m", "м", "m", 1.0),
+                ConversionUnit("km", "км", "km", 1000.0),
+                ConversionUnit("in", "дюйм (in)", "inch (in)", 0.0254),
+                ConversionUnit("ft", "фут (ft)", "foot (ft)", 0.3048),
+                ConversionUnit("yd", "ярд (yd)", "yard (yd)", 0.9144),
+                ConversionUnit("mi", "миля (mi)", "mile (mi)", 1609.344),
+                ConversionUnit("nmi", "мор. миля", "nautical mi (nmi)", 1852.0)
             ),
             UnitCategory.MASS to listOf(
-                ConversionUnit("mg", "мг", 1e-6),
-                ConversionUnit("g", "г", 0.001),
-                ConversionUnit("kg", "кг", 1.0),
-                ConversionUnit("q", "ц (центнер)", 100.0),
-                ConversionUnit("t", "т", 1000.0),
-                ConversionUnit("oz", "унция (oz)", 0.028349523125),
-                ConversionUnit("lb", "фунт (lb)", 0.45359237)
+                ConversionUnit("mg", "мг", "mg", 1e-6),
+                ConversionUnit("g", "г", "g", 0.001),
+                ConversionUnit("kg", "кг", "kg", 1.0),
+                ConversionUnit("q", "ц (центнер)", "q (100 kg)", 100.0),
+                ConversionUnit("t", "т", "t", 1000.0),
+                ConversionUnit("oz", "унция (oz)", "ounce (oz)", 0.028349523125),
+                ConversionUnit("lb", "фунт (lb)", "pound (lb)", 0.45359237)
             ),
             UnitCategory.TEMPERATURE to listOf(
-                ConversionUnit("C", "°C", 1.0, 273.15),
-                ConversionUnit("F", "°F", 5.0 / 9.0, 273.15 - 32.0 * 5.0 / 9.0),
-                ConversionUnit("K", "K", 1.0, 0.0)
+                ConversionUnit("C", "°C", "°C", 1.0, 273.15),
+                ConversionUnit("F", "°F", "°F", 5.0 / 9.0, 273.15 - 32.0 * 5.0 / 9.0),
+                ConversionUnit("K", "K", "K", 1.0, 0.0)
             ),
             UnitCategory.VOLUME to listOf(
-                ConversionUnit("ml", "мл", 1e-6),
-                ConversionUnit("cm3", "см³", 1e-6),
-                ConversionUnit("l", "л", 0.001),
-                ConversionUnit("m3", "м³", 1.0),
-                ConversionUnit("floz", "унция ж. (fl oz)", 2.95735295625e-5),
-                ConversionUnit("gal", "галлон (gal US)", 0.003785411784),
-                ConversionUnit("gal_uk", "галлон (gal UK)", 0.00454609)
+                ConversionUnit("ml", "мл", "ml", 1e-6),
+                ConversionUnit("cm3", "см³", "cm³", 1e-6),
+                ConversionUnit("l", "л", "L", 0.001),
+                ConversionUnit("m3", "м³", "m³", 1.0),
+                ConversionUnit("floz", "унция ж. (fl oz)", "fl oz (US)", 2.95735295625e-5),
+                ConversionUnit("gal", "галлон (gal US)", "gallon (US)", 0.003785411784),
+                ConversionUnit("gal_uk", "галлон (gal UK)", "gallon (UK)", 0.00454609)
             ),
             UnitCategory.AREA to listOf(
-                ConversionUnit("mm2", "мм²", 1e-6),
-                ConversionUnit("cm2", "см²", 1e-4),
-                ConversionUnit("m2", "м²", 1.0),
-                ConversionUnit("a", "ар (сотка)", 100.0),
-                ConversionUnit("ha", "гектар (га)", 10_000.0),
-                ConversionUnit("km2", "км²", 1_000_000.0),
-                ConversionUnit("ft2", "фут² (ft²)", 0.09290304),
-                ConversionUnit("acre", "акр", 4046.8564224)
+                ConversionUnit("mm2", "мм²", "mm²", 1e-6),
+                ConversionUnit("cm2", "см²", "cm²", 1e-4),
+                ConversionUnit("m2", "м²", "m²", 1.0),
+                ConversionUnit("a", "ар (сотка)", "are (100 m²)", 100.0),
+                ConversionUnit("ha", "гектар (га)", "hectare (ha)", 10_000.0),
+                ConversionUnit("km2", "км²", "km²", 1_000_000.0),
+                ConversionUnit("ft2", "фут² (ft²)", "ft²", 0.09290304),
+                ConversionUnit("acre", "акр", "acre", 4046.8564224)
             ),
             UnitCategory.SPEED to listOf(
-                ConversionUnit("mps", "м/с", 1.0),
-                ConversionUnit("kmh", "км/ч", 1.0 / 3.6),
-                ConversionUnit("mpm", "м/мин", 1.0 / 60.0),
-                ConversionUnit("kn", "узел (kn)", 1852.0 / 3600.0),
-                ConversionUnit("mph", "миля/ч (mph)", 0.44704)
+                ConversionUnit("mps", "м/с", "m/s", 1.0),
+                ConversionUnit("kmh", "км/ч", "km/h", 1.0 / 3.6),
+                ConversionUnit("mpm", "м/мин", "m/min", 1.0 / 60.0),
+                ConversionUnit("kn", "узел (kn)", "knot (kn)", 1852.0 / 3600.0),
+                ConversionUnit("mph", "миля/ч (mph)", "mph", 0.44704)
             ),
             UnitCategory.DATA to listOf(
-                ConversionUnit("bit", "бит", 0.125),
-                ConversionUnit("B", "байт (Б)", 1.0),
-                ConversionUnit("KB", "КБ", 1024.0),
-                ConversionUnit("MB", "МБ", 1048576.0),
-                ConversionUnit("GB", "ГБ", 1073741824.0),
-                ConversionUnit("TB", "ТБ", 1099511627776.0)
+                ConversionUnit("bit", "бит", "bit", 0.125),
+                ConversionUnit("B", "байт (Б)", "byte (B)", 1.0),
+                ConversionUnit("KB", "КБ", "KB", 1024.0),
+                ConversionUnit("MB", "МБ", "MB", 1048576.0),
+                ConversionUnit("GB", "ГБ", "GB", 1073741824.0),
+                ConversionUnit("TB", "ТБ", "TB", 1099511627776.0)
             ),
             UnitCategory.SHOE_SIZE to listOf(
-                ConversionUnit("mm", "стопа (мм)", 1.0),
-                ConversionUnit("cm", "стопа (см)", 10.0),
-                ConversionUnit("EU", "EU", 1.0),
-                ConversionUnit("UK", "UK", 1.0),
-                ConversionUnit("US_M", "US муж.", 1.0),
-                ConversionUnit("US_W", "US жен.", 1.0)
+                ConversionUnit("mm", "стопа (мм)", "foot (mm)", 1.0),
+                ConversionUnit("cm", "стопа (см)", "foot (cm)", 10.0),
+                ConversionUnit("EU", "EU", "EU", 1.0),
+                ConversionUnit("UK", "UK", "UK", 1.0),
+                ConversionUnit("US_M", "US муж.", "US Men", 1.0),
+                ConversionUnit("US_W", "US жен.", "US Women", 1.0)
             ),
             UnitCategory.RUNNING_PACE to listOf(
-                ConversionUnit("min_km", "мин/км", 1.0),
-                ConversionUnit("min_mi", "мин/миля", 1.0),
-                ConversionUnit("kmh", "км/ч", 1.0),
-                ConversionUnit("mph", "миль/ч", 1.0),
-                ConversionUnit("mps", "м/с", 1.0)
+                ConversionUnit("min_km", "мин/км", "min/km", 1.0),
+                ConversionUnit("min_mi", "мин/миля", "min/mi", 1.0),
+                ConversionUnit("kmh", "км/ч", "km/h", 1.0),
+                ConversionUnit("mph", "миль/ч", "mph", 1.0),
+                ConversionUnit("mps", "м/с", "m/s", 1.0)
             ),
             UnitCategory.FUEL_ECONOMY to listOf(
-                ConversionUnit("l100km", "л/100 км", 1.0),
-                ConversionUnit("kml", "км/л", 1.0),
-                ConversionUnit("mpg_us", "mpg US", 1.0),
-                ConversionUnit("mpg_uk", "mpg UK", 1.0)
+                ConversionUnit("l100km", "л/100 км", "L/100 km", 1.0),
+                ConversionUnit("kml", "км/л", "km/L", 1.0),
+                ConversionUnit("mpg_us", "mpg US", "mpg US", 1.0),
+                ConversionUnit("mpg_uk", "mpg UK", "mpg UK", 1.0)
             ),
             UnitCategory.FLOW_RATE to listOf(
-                ConversionUnit("l_min", "л/мин", 1.0),
-                ConversionUnit("l_s", "л/с", 60.0),
-                ConversionUnit("l_h", "л/ч", 1.0 / 60.0),
-                ConversionUnit("m3_h", "м³/ч", 1000.0 / 60.0),
-                ConversionUnit("m3_s", "м³/с", 60_000.0),
-                ConversionUnit("gpm_us", "гал/мин (GPM US)", 3.785411784)
+                ConversionUnit("l_min", "л/мин", "L/min", 1.0),
+                ConversionUnit("l_s", "л/с", "L/s", 60.0),
+                ConversionUnit("l_h", "л/ч", "L/h", 1.0 / 60.0),
+                ConversionUnit("m3_h", "м³/ч", "m³/h", 1000.0 / 60.0),
+                ConversionUnit("m3_s", "м³/с", "m³/s", 60_000.0),
+                ConversionUnit("gpm_us", "гал/мин (GPM US)", "GPM (US)", 3.785411784)
             ),
             UnitCategory.TYPOGRAPHY to listOf(
-                ConversionUnit("px", "px (96 dpi)", 1.0 / 96.0),
-                ConversionUnit("pt", "pt (1/72 in)", 1.0 / 72.0),
-                ConversionUnit("pc", "pc (пика)", 12.0 / 72.0),
-                ConversionUnit("mm", "мм", 1.0 / 25.4),
-                ConversionUnit("cm", "см", 10.0 / 25.4),
-                ConversionUnit("in", "дюйм (in)", 1.0)
+                ConversionUnit("px", "px (96 dpi)", "px (96 dpi)", 1.0 / 96.0),
+                ConversionUnit("pt", "pt (1/72 in)", "pt (1/72 in)", 1.0 / 72.0),
+                ConversionUnit("pc", "pc (пика)", "pica (pc)", 12.0 / 72.0),
+                ConversionUnit("mm", "мм", "mm", 1.0 / 25.4),
+                ConversionUnit("cm", "см", "cm", 10.0 / 25.4),
+                ConversionUnit("in", "дюйм (in)", "inch (in)", 1.0)
             ),
             UnitCategory.TIME to listOf(
-                ConversionUnit("ms", "мс", 0.001),
-                ConversionUnit("s", "с", 1.0),
-                ConversionUnit("min", "мин", 60.0),
-                ConversionUnit("h", "ч", 3600.0),
-                ConversionUnit("d", "сут", 86_400.0),
-                ConversionUnit("wk", "нед", 604_800.0),
-                ConversionUnit("yr", "год (365 дн.)", 31_536_000.0)
+                ConversionUnit("ms", "мс", "ms", 0.001),
+                ConversionUnit("s", "с", "s", 1.0),
+                ConversionUnit("min", "мин", "min", 60.0),
+                ConversionUnit("h", "ч", "h", 3600.0),
+                ConversionUnit("d", "сут", "d", 86_400.0),
+                ConversionUnit("wk", "нед", "wk", 604_800.0),
+                ConversionUnit("yr", "год (365 дн.)", "year (365 d)", 31_536_000.0)
             ),
             UnitCategory.PRESSURE to listOf(
-                ConversionUnit("Pa", "Па", 1.0),
-                ConversionUnit("kPa", "кПа", 1000.0),
-                ConversionUnit("MPa", "МПа", 1_000_000.0),
-                ConversionUnit("bar", "бар", 100_000.0),
-                ConversionUnit("atm", "атм", 101_325.0),
-                ConversionUnit("mmHg", "мм рт. ст.", 133.322387415),
-                ConversionUnit("psi", "psi", 6894.757293168361)
+                ConversionUnit("Pa", "Па", "Pa", 1.0),
+                ConversionUnit("kPa", "кПа", "kPa", 1000.0),
+                ConversionUnit("MPa", "МПа", "MPa", 1_000_000.0),
+                ConversionUnit("bar", "бар", "bar", 100_000.0),
+                ConversionUnit("atm", "атм", "atm", 101_325.0),
+                ConversionUnit("mmHg", "мм рт. ст.", "mmHg", 133.322387415),
+                ConversionUnit("psi", "psi", "psi", 6894.757293168361)
             ),
             UnitCategory.ENERGY to listOf(
-                ConversionUnit("J", "Дж", 1.0),
-                ConversionUnit("kJ", "кДж", 1000.0),
-                ConversionUnit("MJ", "МДж", 1_000_000.0),
-                ConversionUnit("cal", "кал", 4.184),
-                ConversionUnit("kcal", "ккал", 4184.0),
-                ConversionUnit("Wh", "Вт·ч", 3600.0),
-                ConversionUnit("kWh", "кВт·ч", 3_600_000.0),
-                ConversionUnit("eV", "эВ (eV)", 1.602176634e-19)
+                ConversionUnit("J", "Дж", "J", 1.0),
+                ConversionUnit("kJ", "кДж", "kJ", 1000.0),
+                ConversionUnit("MJ", "МДж", "MJ", 1_000_000.0),
+                ConversionUnit("cal", "кал", "cal", 4.184),
+                ConversionUnit("kcal", "ккал", "kcal", 4184.0),
+                ConversionUnit("Wh", "Вт·ч", "Wh", 3600.0),
+                ConversionUnit("kWh", "кВт·ч", "kWh", 3_600_000.0),
+                ConversionUnit("eV", "эВ (eV)", "eV", 1.602176634e-19)
             ),
             UnitCategory.POWER to listOf(
-                ConversionUnit("W", "Вт", 1.0),
-                ConversionUnit("kW", "кВт", 1000.0),
-                ConversionUnit("MW", "МВт", 1_000_000.0),
-                ConversionUnit("hp", "л.с. (метрич.)", 735.49875),
-                ConversionUnit("hp_mech", "л.с. (мех. hp)", 745.69987158)
+                ConversionUnit("W", "Вт", "W", 1.0),
+                ConversionUnit("kW", "кВт", "kW", 1000.0),
+                ConversionUnit("MW", "МВт", "MW", 1_000_000.0),
+                ConversionUnit("hp", "л.с. (метрич.)", "hp (metric)", 735.49875),
+                ConversionUnit("hp_mech", "л.с. (мех. hp)", "hp (mech.)", 745.69987158)
             ),
             UnitCategory.FREQUENCY to listOf(
-                ConversionUnit("Hz", "Гц", 1.0),
-                ConversionUnit("kHz", "кГц", 1000.0),
-                ConversionUnit("MHz", "МГц", 1_000_000.0),
-                ConversionUnit("GHz", "ГГц", 1_000_000_000.0)
+                ConversionUnit("Hz", "Гц", "Hz", 1.0),
+                ConversionUnit("kHz", "кГц", "kHz", 1000.0),
+                ConversionUnit("MHz", "МГц", "MHz", 1_000_000.0),
+                ConversionUnit("GHz", "ГГц", "GHz", 1_000_000_000.0)
             ),
             UnitCategory.ANGLE to listOf(
-                ConversionUnit("deg", "°", 1.0),
-                ConversionUnit("rad", "рад", 180.0 / PI),
-                ConversionUnit("grad", "град", 0.9),
-                ConversionUnit("arcmin", "угл. мин (')", 1.0 / 60.0),
-                ConversionUnit("arcsec", "угл. сек (\")", 1.0 / 3600.0),
-                ConversionUnit("rev", "оборот", 360.0)
+                ConversionUnit("deg", "°", "°", 1.0),
+                ConversionUnit("rad", "рад", "rad", 180.0 / PI),
+                ConversionUnit("grad", "град", "grad", 0.9),
+                ConversionUnit("arcmin", "угл. мин (')", "arcmin (')", 1.0 / 60.0),
+                ConversionUnit("arcsec", "угл. сек (\")", "arcsec (\")", 1.0 / 3600.0),
+                ConversionUnit("rev", "оборот", "rev", 360.0)
             ),
             UnitCategory.FORCE to listOf(
-                ConversionUnit("N", "Н", 1.0),
-                ConversionUnit("kN", "кН", 1000.0),
-                ConversionUnit("MN", "МН", 1_000_000.0),
-                ConversionUnit("dyn", "дин", 1e-5),
-                ConversionUnit("kgf", "кгс", 9.80665),
-                ConversionUnit("lbf", "фунт-сила (lbf)", 4.4482216152605)
+                ConversionUnit("N", "Н", "N", 1.0),
+                ConversionUnit("kN", "кН", "kN", 1000.0),
+                ConversionUnit("MN", "МН", "MN", 1_000_000.0),
+                ConversionUnit("dyn", "дин", "dyn", 1e-5),
+                ConversionUnit("kgf", "кгс", "kgf", 9.80665),
+                ConversionUnit("lbf", "фунт-сила (lbf)", "lbf", 4.4482216152605)
             ),
             UnitCategory.NETWORK_SPEED to listOf(
-                ConversionUnit("bps", "бит/с", 1.0),
-                ConversionUnit("kbps", "Кбит/с", 1_000.0),
-                ConversionUnit("mbps", "Мбит/с", 1_000_000.0),
-                ConversionUnit("gbps", "Гбит/с", 1_000_000_000.0),
-                ConversionUnit("kBps", "КБ/с", 8_000.0),
-                ConversionUnit("mBps", "МБ/с", 8_000_000.0),
-                ConversionUnit("gBps", "ГБ/с", 8_000_000_000.0)
+                ConversionUnit("bps", "бит/с", "bps", 1.0),
+                ConversionUnit("kbps", "Кбит/с", "Kbps", 1_000.0),
+                ConversionUnit("mbps", "Мбит/с", "Mbps", 1_000_000.0),
+                ConversionUnit("gbps", "Гбит/с", "Gbps", 1_000_000_000.0),
+                ConversionUnit("kBps", "КБ/с", "KB/s", 8_000.0),
+                ConversionUnit("mBps", "МБ/с", "MB/s", 8_000_000.0),
+                ConversionUnit("gBps", "ГБ/с", "GB/s", 8_000_000_000.0)
             ),
             UnitCategory.TORQUE to listOf(
-                ConversionUnit("Nm", "Н·м", 1.0),
-                ConversionUnit("kgfm", "кгс·м", 9.80665),
-                ConversionUnit("lbft", "фунт-фут (lb·ft)", 1.3558179483314004),
-                ConversionUnit("lbin", "фунт-дюйм (lb·in)", 0.1129848290276167)
+                ConversionUnit("Nm", "Н·м", "N·m", 1.0),
+                ConversionUnit("kgfm", "кгс·м", "kgf·m", 9.80665),
+                ConversionUnit("lbft", "фунт-фут (lb·ft)", "lb·ft", 1.3558179483314004),
+                ConversionUnit("lbin", "фунт-дюйм (lb·in)", "lb·in", 0.1129848290276167)
             ),
             UnitCategory.DENSITY to listOf(
-                ConversionUnit("kgm3", "кг/м³", 1.0),
-                ConversionUnit("gcm3", "г/см³", 1000.0),
-                ConversionUnit("gl", "г/л", 1.0),
-                ConversionUnit("kgl", "кг/л", 1000.0),
-                ConversionUnit("lbft3", "lb/ft³", 16.018463373960138)
+                ConversionUnit("kgm3", "кг/м³", "kg/m³", 1.0),
+                ConversionUnit("gcm3", "г/см³", "g/cm³", 1000.0),
+                ConversionUnit("gl", "г/л", "g/L", 1.0),
+                ConversionUnit("kgl", "кг/л", "kg/L", 1000.0),
+                ConversionUnit("lbft3", "lb/ft³", "lb/ft³", 16.018463373960138)
             ),
             UnitCategory.ACCELERATION to listOf(
-                ConversionUnit("mps2", "м/с²", 1.0),
-                ConversionUnit("g", "g (9,80665)", 9.80665),
-                ConversionUnit("cmps2", "см/с²", 0.01),
-                ConversionUnit("ftps2", "ft/s²", 0.3048)
+                ConversionUnit("mps2", "м/с²", "m/s²", 1.0),
+                ConversionUnit("g", "g (9,80665)", "g (9.80665)", 9.80665),
+                ConversionUnit("cmps2", "см/с²", "cm/s²", 0.01),
+                ConversionUnit("ftps2", "ft/s²", "ft/s²", 0.3048)
             ),
             UnitCategory.NUMBER_BASE to listOf(
-                ConversionUnit("DEC", "DEC (10)", 1.0, radix = 10),
-                ConversionUnit("BIN", "BIN (2)", 1.0, radix = 2),
-                ConversionUnit("OCT", "OCT (8)", 1.0, radix = 8),
-                ConversionUnit("HEX", "HEX (16)", 1.0, radix = 16)
+                ConversionUnit("DEC", "DEC (10)", "DEC (10)", 1.0, radix = 10),
+                ConversionUnit("BIN", "BIN (2)", "BIN (2)", 1.0, radix = 2),
+                ConversionUnit("OCT", "OCT (8)", "OCT (8)", 1.0, radix = 8),
+                ConversionUnit("HEX", "HEX (16)", "HEX (16)", 1.0, radix = 16)
             )
         )
     }
@@ -313,9 +323,11 @@ object UnitConverter {
         val q = query.trim().lowercase(Locale.ROOT)
         if (q.isEmpty()) return UnitCategory.entries
         return UnitCategory.entries.filter { cat ->
-            cat.title.lowercase(Locale.ROOT).contains(q) ||
+            cat.titleRu.lowercase(Locale.ROOT).contains(q) ||
+                cat.titleEn.lowercase(Locale.ROOT).contains(q) ||
                 unitsFor(cat).any { u ->
-                    u.label.lowercase(Locale.ROOT).contains(q) ||
+                    u.labelRu.lowercase(Locale.ROOT).contains(q) ||
+                        u.labelEn.lowercase(Locale.ROOT).contains(q) ||
                         u.id.lowercase(Locale.ROOT).contains(q)
                 }
         }
@@ -437,7 +449,10 @@ object UnitConverter {
         if (value in (minV - 1e-6)..(maxV + 1e-6)) return null
         val minFmt = formatValue(minV, 2, decimalSeparator)
         val maxFmt = formatValue(maxV, 2, decimalSeparator)
-        return "Вне таблицы ISO 19407 ($minFmt…$maxFmt)"
+        return EngineStrings.t(
+            ru = "Вне таблицы ISO 19407 ($minFmt…$maxFmt)",
+            en = "Outside ISO 19407 table ($minFmt…$maxFmt)"
+        )
     }
 
     /** Arbitrary-precision integer radix conversion (DEC/BIN/OCT/HEX) using BigInteger. */

@@ -102,10 +102,10 @@ data class InequalitySolveResult(
 
     val inequalityNotation: String
         get() = when {
-            isEmpty -> "Решений нет"
+            isEmpty -> EngineStrings.t("Решений нет", "No solutions")
             isAllReals && intervals.size == 1 -> "$variable ∈ (−∞; +∞)"
-            intervals.isEmpty() -> "Решений нет"
-            else -> intervals.joinToString(" или ") { it.formatAsInequality(variable) }
+            intervals.isEmpty() -> EngineStrings.t("Решений нет", "No solutions")
+            else -> intervals.joinToString(EngineStrings.t(" или ", " or ")) { it.formatAsInequality(variable) }
         }
 
     fun contains(x: Double, eps: Double = 1e-9): Boolean = intervals.any { it.contains(x, eps) }
@@ -129,10 +129,16 @@ object InequalityParser {
                 '(' -> depth++
                 ')' -> {
                     depth--
-                    if (depth < 0) throw SyntaxError("Лишняя закрывающая скобка", SourceRange(i, i + 1))
+                    if (depth < 0) throw SyntaxError(
+                        EngineStrings.t("Лишняя закрывающая скобка", "Extra closing parenthesis"),
+                        SourceRange(i, i + 1)
+                    )
                 }
                 '<', '>', '≤', '≥' -> if (depth == 0) {
-                    if (found != null) throw SyntaxError("Неравенство должно содержать один знак сравнения", SourceRange(i, i + 1))
+                    if (found != null) throw SyntaxError(
+                        EngineStrings.t("Неравенство должно содержать один знак сравнения", "Inequality must contain a single comparison sign"),
+                        SourceRange(i, i + 1)
+                    )
                     val next = source.getOrNull(i + 1)
                     found = when {
                         c == '<' && next == '=' -> {
@@ -154,18 +160,27 @@ object InequalityParser {
             }
             i++
         }
-        if (depth != 0) throw SyntaxError("Не закрыта скобка", SourceRange(source.length, source.length))
+        if (depth != 0) throw SyntaxError(
+            EngineStrings.t("Не закрыта скобка", "Unclosed parenthesis"),
+            SourceRange(source.length, source.length)
+        )
         return found
     }
 
     fun parse(source: String): ParsedInequality {
         val found = findTopLevelOperator(source)
-            ?: throw SyntaxError("Неравенство должно содержать знак <, >, ≤ или ≥", SourceRange(source.length, source.length))
+            ?: throw SyntaxError(
+                EngineStrings.t("Неравенство должно содержать знак <, >, ≤ или ≥", "Inequality must contain <, >, ≤, or ≥"),
+                SourceRange(source.length, source.length)
+            )
         val (start, end, op) = found
         val leftText = source.substring(0, start).trim()
         val rightText = source.substring(end).trim()
         if (leftText.isEmpty() || rightText.isEmpty()) {
-            throw SyntaxError("Обе части неравенства должны быть заполнены", SourceRange(start, end))
+            throw SyntaxError(
+                EngineStrings.t("Обе части неравенства должны быть заполнены", "Both sides of the inequality must be filled"),
+                SourceRange(start, end)
+            )
         }
         return ParsedInequality(source, ExpressionParser(leftText).parse(), op, ExpressionParser(rightText).parse())
     }
@@ -192,12 +207,18 @@ object InequalitySolver {
         val parsed = InequalityParser.parse(source)
         val vars = collectVars(parsed.left) + collectVars(parsed.right)
         val variable = variableHint?.lowercase() ?: vars.singleOrNull()
-            ?: if (vars.isEmpty()) throw UnsupportedOperation("Укажите переменную в неравенстве")
-            else throw UnsupportedOperation("Решатель поддерживает одну переменную")
-        if (vars.any { it != variable }) throw UnsupportedOperation("Неравенство содержит переменные кроме $variable")
+            ?: if (vars.isEmpty()) throw UnsupportedOperation(EngineStrings.t("Укажите переменную в неравенстве", "Specify a variable in the inequality"))
+            else throw UnsupportedOperation(EngineStrings.t("Решатель поддерживает одну переменную", "Solver supports a single variable"))
+        if (vars.any { it != variable }) throw UnsupportedOperation(
+            EngineStrings.t("Неравенство содержит переменные кроме $variable", "Inequality contains variables other than $variable")
+        )
 
-        val l = toRationalPoly(parsed.left) ?: throw UnsupportedOperation("Поддерживаются линейные, квадратные и дробно-рациональные неравенства")
-        val r = toRationalPoly(parsed.right) ?: throw UnsupportedOperation("Поддерживаются линейные, квадратные и дробно-рациональные неравенства")
+        val l = toRationalPoly(parsed.left) ?: throw UnsupportedOperation(
+            EngineStrings.t("Поддерживаются линейные, квадратные и дробно-рациональные неравенства", "Linear, quadratic, and rational inequalities are supported")
+        )
+        val r = toRationalPoly(parsed.right) ?: throw UnsupportedOperation(
+            EngineStrings.t("Поддерживаются линейные, квадратные и дробно-рациональные неравенства", "Linear, quadratic, and rational inequalities are supported")
+        )
 
         val num = l.num * r.den - r.num * l.den
         val den = l.den * r.den
@@ -206,7 +227,9 @@ object InequalitySolver {
         val poles = extractRoots(den, variable)
         val zeros = if (num.isZero) emptyList() else extractRoots(num, variable)
 
-        val restrictionStrings = poles.map { "ОДЗ: $variable ≠ ${it.display}" }.distinct()
+        val restrictionStrings = poles.map {
+            EngineStrings.t("ОДЗ: $variable ≠ ${it.display}", "Domain: $variable ≠ ${it.display}")
+        }.distinct()
         val normalizedStr = if (den == Polynomial.ONE) "$num ${parsed.operator.symbol} 0" else "($num)/($den) ${parsed.operator.symbol} 0"
 
         // Merge critical points sorted by Double value, deduplicating within eps
@@ -257,9 +280,10 @@ object InequalitySolver {
         if (mergedPoints.isEmpty()) {
             val holds = evalSatisfiedAtSample(0.0, Rational.ZERO)
             val emptyPointSteps = buildList {
-                add(SolutionStep("Нормальная форма", normalizedStr.replace('-', '−')))
-                add(SolutionStep("Пробная точка", "$variable = 0 ⇒ ${if (holds) "верно всегда" else "не выполняется"}"))
-                add(SolutionStep("Ответ", if (holds) "$variable ∈ ℝ" else "∅"))
+                add(SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalizedStr.replace('-', '−')))
+                val verdict = if (holds) EngineStrings.t("верно всегда", "always true") else EngineStrings.t("не выполняется", "never satisfied")
+                add(SolutionStep(EngineStrings.t("Пробная точка", "Test point"), "$variable = 0 ⇒ $verdict"))
+                add(SolutionStep(EngineStrings.t("Ответ", "Answer"), if (holds) "$variable ∈ ℝ" else "∅"))
             }
             return if (holds) {
                 InequalitySolveResult(
@@ -368,18 +392,24 @@ object InequalitySolver {
             domainRestrictions = restrictionStrings
         )
         val critParts = buildList {
-            if (zeros.isNotEmpty()) add("нули: ${zeros.joinToString(", ") { it.display }}")
-            if (poles.isNotEmpty()) add("ОДЗ ≠ ${poles.joinToString(", ") { it.display }}")
+            if (zeros.isNotEmpty()) {
+                val zList = zeros.joinToString(", ") { it.display }
+                add(EngineStrings.t("нули: $zList", "zeros: $zList"))
+            }
+            if (poles.isNotEmpty()) {
+                val pList = poles.joinToString(", ") { it.display }
+                add(EngineStrings.t("ОДЗ ≠ $pList", "Domain ≠ $pList"))
+            }
         }
         val ineqSteps = buildList {
-            add(SolutionStep("Нормальная форма", normalizedStr.replace('-', '−')))
+            add(SolutionStep(EngineStrings.t("Нормальная форма", "Standard form"), normalizedStr.replace('-', '−')))
             if (critParts.isNotEmpty()) {
-                add(SolutionStep("Критические точки", critParts.joinToString("; ")))
+                add(SolutionStep(EngineStrings.t("Критические точки", "Critical points"), critParts.joinToString("; ")))
             }
             if (signLabels.isNotEmpty()) {
-                add(SolutionStep("Знаки на интервалах", signLabels.joinToString(", ")))
+                add(SolutionStep(EngineStrings.t("Знаки на интервалах", "Signs on intervals"), signLabels.joinToString(", ")))
             }
-            add(SolutionStep("Ответ", prelim.intervalNotation))
+            add(SolutionStep(EngineStrings.t("Ответ", "Answer"), prelim.intervalNotation))
         }
         return prelim.copy(steps = ineqSteps)
     }
@@ -387,7 +417,9 @@ object InequalitySolver {
     private fun extractRoots(poly: Polynomial, variable: String): List<BoundPoint.Finite> {
         if (poly.degree == 0) return emptyList()
         if (poly.degree > 2 && !isBiquadratic(poly, variable)) {
-            throw UnsupportedOperation("Поддерживаются неравенства степени не выше 2 (или биквадратные)")
+            throw UnsupportedOperation(
+                EngineStrings.t("Поддерживаются неравенства степени не выше 2 (или биквадратные)", "Inequalities of degree at most 2 (or biquadratic) are supported")
+            )
         }
         val solved = EquationSolver.solvePolynomials("", poly, Polynomial.ZERO, variable)
         val rootSet = solved.solutions as? EquationSolutionSet.Roots ?: return emptyList()

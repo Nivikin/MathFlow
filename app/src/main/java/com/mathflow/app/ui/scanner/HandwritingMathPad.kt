@@ -43,12 +43,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.ComerOcrEngine
 import com.mathflow.app.engine.ComerPreprocessor
 import com.mathflow.app.engine.GraphEngine
@@ -173,10 +175,14 @@ fun HandwritingMathPad(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isRecognizing) "Распознаю формулу…" else "Рукописный ввод (CoMER офлайн)",
+                        text = stringResource(
+                            if (isRecognizing) R.string.scan_recognizing_formula else R.string.scan_handwriting_title
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (isRecognizing) {
                         CircularProgressIndicator(
@@ -197,7 +203,7 @@ fun HandwritingMathPad(
 
                 if (recognizedExpr.isBlank()) {
                     Text(
-                        text = "Напишите дробь, корень, степень или уравнение пальцем ниже",
+                        text = stringResource(R.string.scan_handwriting_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
@@ -245,13 +251,14 @@ fun HandwritingMathPad(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+            val canvasContentDescription = stringResource(R.string.scan_handwriting_canvas_desc)
             Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(22.dp))
                         .background(colorScheme.surface)
-                        .semantics { contentDescription = "Поле рукописного ввода математической формулы" }
+                        .semantics { contentDescription = canvasContentDescription }
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = { offset ->
@@ -319,7 +326,7 @@ fun HandwritingMathPad(
 
                 if (strokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
-                        text = "Пишите здесь пальцем…",
+                        text = stringResource(R.string.scan_handwriting_placeholder),
                         style = MaterialTheme.typography.titleMedium,
                         color = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                         modifier = Modifier.align(Alignment.Center)
@@ -346,7 +353,7 @@ fun HandwritingMathPad(
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Text("Отменить")
+                Text(stringResource(R.string.scan_undo), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = {
@@ -361,7 +368,7 @@ fun HandwritingMathPad(
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Text("Очистить")
+                Text(stringResource(R.string.scan_clear), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Button(
                 onClick = {
@@ -373,7 +380,7 @@ fun HandwritingMathPad(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Решить", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.scan_solve), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (canGraph) {
                 OutlinedButton(
@@ -381,7 +388,7 @@ fun HandwritingMathPad(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Text("График")
+                    Text(stringResource(R.string.scan_graph), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

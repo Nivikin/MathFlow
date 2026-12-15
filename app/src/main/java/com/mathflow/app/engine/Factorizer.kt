@@ -17,7 +17,12 @@ object Factorizer {
             original,
             factored ?: original,
             factored != null,
-            if (factored == null) "Для этого выражения подходящий точный метод факторизации не найден" else null
+            if (factored == null) {
+                EngineStrings.t(
+                    "Для этого выражения подходящий точный метод факторизации не найден",
+                    "No suitable exact factorization method found for this expression"
+                )
+            } else null
         )
     }
 

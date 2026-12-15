@@ -32,12 +32,14 @@ object CalculusEngine {
             "limit" -> solveLimit(call, budget)
             "sum" -> solveSeries(call, isProduct = false, angleMode = angleMode, budget = budget)
             "prod" -> solveSeries(call, isProduct = true, angleMode = angleMode, budget = budget)
-            else -> MathResult.Unsupported("Операция «${call.name}» не поддерживается")
+            else -> MathResult.Unsupported(
+                EngineStrings.t("Операция «${call.name}» не поддерживается", "Operation \"${call.name}\" is not supported")
+            )
         }
     } catch (error: MathEngineError) {
-        MathResult.Failure(error.message ?: "Ошибка вычисления", error.sourceRange?.start, error.sourceRange)
+        MathResult.Failure(error.message ?: EngineStrings.t("Ошибка вычисления", "Calculation error"), error.sourceRange?.start, error.sourceRange)
     } catch (cancelled: CalculationCancelledException) {
-        MathResult.Failure(cancelled.message ?: "Слишком сложное выражение", call.sourceRange.start, call.sourceRange)
+        MathResult.Failure(cancelled.message ?: EngineStrings.t("Слишком сложное выражение", "Expression is too complex"), call.sourceRange.start, call.sourceRange)
     }
 
     fun diffAst(node: ExpressionNode, varName: String): ExpressionNode =
@@ -70,21 +72,29 @@ object CalculusEngine {
     /** Частная производная ∂f/∂v (остальные переменные считаются константами). */
     fun partialDiff(expression: String, variable: String): PartialDerivativeResult {
         val cleanVar = variable.trim().lowercase()
-        require(cleanVar.isNotEmpty() && cleanVar.first().isLetter()) { "Укажите переменную дифференцирования" }
+        require(cleanVar.isNotEmpty() && cleanVar.first().isLetter()) {
+            EngineStrings.t("Укажите переменную дифференцирования", "Specify the differentiation variable")
+        }
         val ast = ExpressionParser(expression.trim()).parse()
         val exprClean = renderClean(ast)
         val derivAst = diffAst(ast, cleanVar)
         val derivClean = renderClean(derivAst)
         val heldVars = collectAllVars(ast).filter { it != cleanVar }.sorted()
         val heldNote = if (heldVars.isEmpty()) {
-            "Дифференцируем функцию по переменной $cleanVar"
+            EngineStrings.t(
+                "Дифференцируем функцию по переменной $cleanVar",
+                "Differentiating the function with respect to $cleanVar"
+            )
         } else {
-            "Считаем переменные ${heldVars.joinToString(", ")} константами и дифференцируем по $cleanVar"
+            EngineStrings.t(
+                "Считаем переменные ${heldVars.joinToString(", ")} константами и дифференцируем по $cleanVar",
+                "Treating ${heldVars.joinToString(", ")} as constants and differentiating with respect to $cleanVar"
+            )
         }
         val steps = listOf(
-            SolutionStep("Исходная функция", "f = $exprClean", heldNote),
+            SolutionStep(EngineStrings.t("Исходная функция", "Original function"), "f = $exprClean", heldNote),
             detectDiffRuleStep(ast, cleanVar, derivClean),
-            SolutionStep("Частная производная", "∂f/∂$cleanVar = $derivClean")
+            SolutionStep(EngineStrings.t("Частная производная", "Partial derivative"), "∂f/∂$cleanVar = $derivClean")
         )
         return PartialDerivativeResult(cleanVar, exprClean, derivClean, steps)
     }
@@ -102,15 +112,18 @@ object CalculusEngine {
         val steps = buildList {
             add(
                 SolutionStep(
-                    title = "Исходная функция",
+                    title = EngineStrings.t("Исходная функция", "Original function"),
                     formula = "f(${vars.joinToString(", ")}) = $exprClean",
-                    explanation = "Градиент — это вектор частных производных ∇f = (${vars.joinToString(", ") { "∂f/∂$it" }})"
+                    explanation = EngineStrings.t(
+                        "Градиент — это вектор частных производных ∇f = (${vars.joinToString(", ") { "∂f/∂$it" }})",
+                        "The gradient is the vector of partial derivatives ∇f = (${vars.joinToString(", ") { "∂f/∂$it" }})"
+                    )
                 )
             )
             comps.forEach { (v, d) ->
-                add(SolutionStep("Компонента по $v", "∂f/∂$v = $d"))
+                add(SolutionStep(EngineStrings.t("Компонента по $v", "Component along $v"), "∂f/∂$v = $d"))
             }
-            add(SolutionStep("Градиент ∇f", "∇f = $formatted"))
+            add(SolutionStep(EngineStrings.t("Градиент ∇f", "Gradient ∇f"), "∇f = $formatted"))
         }
         return GradientResult(exprClean, vars, comps, formatted, steps)
     }
@@ -130,9 +143,12 @@ object CalculusEngine {
         val steps = ArrayList<SolutionStep>(safeOrder + 2)
         val centerStr = NumericExpressionEngine.formatApproximation(center, 4)
         steps += SolutionStep(
-            title = "Формула ряда Тейлора",
+            title = EngineStrings.t("Формула ряда Тейлора", "Taylor series formula"),
             formula = "f($cleanVar) ≈ ∑ f⁽ᵏ⁾($centerStr)/k! · ($cleanVar − $centerStr)ᵏ",
-            explanation = "Вычисляем производные до $safeOrder-го порядка в точке $cleanVar₀ = $centerStr"
+            explanation = EngineStrings.t(
+                "Вычисляем производные до $safeOrder-го порядка в точке $cleanVar₀ = $centerStr",
+                "Computing derivatives up to order $safeOrder at $cleanVar₀ = $centerStr"
+            )
         )
 
         var curAst = unwrap(ast)
@@ -148,14 +164,23 @@ object CalculusEngine {
             }
             val valueAtCenter = GraphEngine.evalImplicitFast(curAst, center, Double.NaN, AngleMode.RAD, cleanVar to center)
             if (!valueAtCenter.isFinite()) {
-                throw DomainError("Производная $k-го порядка не определена в точке $cleanVar = $centerStr", zeroRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Производная $k-го порядка не определена в точке $cleanVar = $centerStr",
+                        "Derivative of order $k is undefined at $cleanVar = $centerStr"
+                    ),
+                    zeroRange
+                )
             }
             val coeff = valueAtCenter / fact.toDouble()
             if (k > 0) {
                 steps += SolutionStep(
-                    title = "Производная порядка $k",
+                    title = EngineStrings.t("Производная порядка $k", "Derivative of order $k"),
                     formula = "f⁽$k⁾($centerStr) = ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)}",
-                    explanation = "Коэффициент при ($cleanVar${if (center == 0.0) "" else " - $centerStr"})^$k равен ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)} / $fact"
+                    explanation = EngineStrings.t(
+                        "Коэффициент при ($cleanVar${if (center == 0.0) "" else " - $centerStr"})^$k равен ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)} / $fact",
+                        "Coefficient of ($cleanVar${if (center == 0.0) "" else " - $centerStr"})^$k is ${NumericExpressionEngine.formatApproximation(valueAtCenter, 5)} / $fact"
+                    )
                 )
             }
             if (abs(coeff) < 1e-10) continue
@@ -189,7 +214,10 @@ object CalculusEngine {
                 }
             }
         }
-        steps += SolutionStep("Полином Тейлора порядка $safeOrder", "P_$safeOrder($cleanVar) = $polynomial")
+        steps += SolutionStep(
+            EngineStrings.t("Полином Тейлора порядка $safeOrder", "Taylor polynomial of order $safeOrder"),
+            "P_$safeOrder($cleanVar) = $polynomial"
+        )
         return TaylorSeriesResult(exprClean, cleanVar, center, safeOrder, polynomial, steps)
     }
 

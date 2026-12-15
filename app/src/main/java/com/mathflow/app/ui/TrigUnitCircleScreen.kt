@@ -45,12 +45,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
@@ -79,24 +81,24 @@ private data class StandardTrigAngle(
     val radLabel: String,
     val sinExact: String,
     val cosExact: String,
-    val tanExact: String,
-    val cotExact: String
+    val tanExact: String?,
+    val cotExact: String?
 )
 
 private val STANDARD_ANGLES = listOf(
-    StandardTrigAngle(0, "0", "0", "1", "0", "не опр."),
+    StandardTrigAngle(0, "0", "0", "1", "0", null),
     StandardTrigAngle(30, "π/6", "1/2", "√3/2", "√3/3", "√3"),
     StandardTrigAngle(45, "π/4", "√2/2", "√2/2", "1", "1"),
     StandardTrigAngle(60, "π/3", "√3/2", "1/2", "√3", "√3/3"),
-    StandardTrigAngle(90, "π/2", "1", "0", "не опр.", "0"),
+    StandardTrigAngle(90, "π/2", "1", "0", null, "0"),
     StandardTrigAngle(120, "2π/3", "√3/2", "−1/2", "−√3", "−√3/3"),
     StandardTrigAngle(135, "3π/4", "√2/2", "−√2/2", "−1", "−1"),
     StandardTrigAngle(150, "5π/6", "1/2", "−√3/2", "−√3/3", "−√3"),
-    StandardTrigAngle(180, "π", "0", "−1", "0", "не опр."),
+    StandardTrigAngle(180, "π", "0", "−1", "0", null),
     StandardTrigAngle(210, "7π/6", "−1/2", "−√3/2", "√3/3", "√3"),
     StandardTrigAngle(225, "5π/4", "−√2/2", "−√2/2", "1", "1"),
     StandardTrigAngle(240, "4π/3", "−√3/2", "−1/2", "√3", "√3/3"),
-    StandardTrigAngle(270, "3π/2", "−1", "0", "не опр.", "0"),
+    StandardTrigAngle(270, "3π/2", "−1", "0", null, "0"),
     StandardTrigAngle(300, "5π/3", "−√3/2", "1/2", "−√3", "−√3/3"),
     StandardTrigAngle(315, "7π/4", "−√2/2", "√2/2", "−1", "−1"),
     StandardTrigAngle(330, "11π/6", "−1/2", "√3/2", "−√3/3", "−√3")
@@ -125,9 +127,11 @@ fun TrigUnitCircleScreen(
     var lastSnappedDeg by remember { mutableIntStateOf(30) }
     var rangeMode by remember { mutableStateOf(TrigCircleRange.ZERO_TO_2PI) }
 
+    val undefLabel = stringResource(R.string.trig_undefined)
+
     fun copyQuietly(value: String) {
         val clean = value.trim()
-        if (clean.isEmpty() || clean == "не опр.") return
+        if (clean.isEmpty() || clean == undefLabel) return
         copyController.copy(clean)
     }
 
@@ -207,13 +211,23 @@ fun TrigUnitCircleScreen(
         } else {
             std.radLabel
         }
-    } ?: "${fmt(displayDegInRange * PI / 180.0)} рад"
+    } ?: stringResource(R.string.trig_rad_value, fmt(displayDegInRange * PI / 180.0))
+
+    val isTanUndef = if (matchedStandard != null) matchedStandard.tanExact == null else tanUndefined
+    val isCotUndef = if (matchedStandard != null) matchedStandard.cotExact == null else cotUndefined
+    val circleCd = stringResource(
+        R.string.trig_cd_unit_circle,
+        degText,
+        radText,
+        matchedStandard?.sinExact ?: fmt(sinVal),
+        matchedStandard?.cosExact ?: fmt(cosVal)
+    )
 
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
-                    title = "Тригонометрия",
+                    title = stringResource(R.string.trig_title),
                     onBack = onClose
                 )
 
@@ -263,7 +277,7 @@ fun TrigUnitCircleScreen(
                             .fillMaxWidth()
                             .height(276.dp)
                             .semantics {
-                                contentDescription = "Интерактивная единичная окружность, угол $degText ($radText), sin = ${matchedStandard?.sinExact ?: fmt(sinVal)}, cos = ${matchedStandard?.cosExact ?: fmt(cosVal)}"
+                                contentDescription = circleCd
                             }
                             .pointerInput(Unit) {
                                 detectTapGestures { offset ->
@@ -353,9 +367,11 @@ fun TrigUnitCircleScreen(
                                 color = colorScheme.primary
                             )
                             Text(
-                                text = "Тап — копировать",
+                                text = stringResource(R.string.trig_tap_to_copy),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Row(
@@ -386,17 +402,19 @@ fun TrigUnitCircleScreen(
                             TrigValueTile(
                                 title = "tan θ",
                                 exact = matchedStandard?.tanExact,
-                                numeric = if (tanUndefined) "не опр." else fmt(tanVal),
+                                numeric = if (isTanUndef) undefLabel else fmt(tanVal),
+                                undefLabel = undefLabel,
                                 accent = colorScheme.secondary,
-                                onClick = { copyQuietly(matchedStandard?.tanExact ?: if (tanUndefined) "" else fmt(tanVal)) },
+                                onClick = { copyQuietly(matchedStandard?.tanExact ?: if (isTanUndef) "" else fmt(tanVal)) },
                                 modifier = Modifier.weight(1f)
                             )
                             TrigValueTile(
                                 title = "cot θ",
                                 exact = matchedStandard?.cotExact,
-                                numeric = if (cotUndefined) "не опр." else fmt(cotVal),
+                                numeric = if (isCotUndef) undefLabel else fmt(cotVal),
+                                undefLabel = undefLabel,
                                 accent = colorScheme.onSurface,
-                                onClick = { copyQuietly(matchedStandard?.cotExact ?: if (cotUndefined) "" else fmt(cotVal)) },
+                                onClick = { copyQuietly(matchedStandard?.cotExact ?: if (isCotUndef) "" else fmt(cotVal)) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -413,7 +431,12 @@ fun TrigUnitCircleScreen(
                                     .replace('-', '−')
                             }
                         Text(
-                            text = "Корни sin(x) = ${matchedStandard?.sinExact ?: fmt(sinVal)} на ${rangeMode.label}: $sinRootsStr",
+                            text = stringResource(
+                                R.string.trig_sin_roots,
+                                matchedStandard?.sinExact ?: fmt(sinVal),
+                                rangeMode.label,
+                                sinRootsStr
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant
                         )
@@ -434,7 +457,11 @@ fun TrigUnitCircleScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Вставить угол")
+                                Text(
+                                    stringResource(R.string.trig_insert_angle),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -447,7 +474,7 @@ fun TrigUnitCircleScreen(
                                 },
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("sin(θ)")
+                                Text("sin(θ)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -470,7 +497,8 @@ private fun TrigValueTile(
     numeric: String,
     accent: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    undefLabel: String = ""
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(
@@ -488,13 +516,17 @@ private fun TrigValueTile(
                 text = exact ?: numeric,
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = accent
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            if (exact != null && exact != numeric && numeric != "не опр.") {
+            if (exact != null && exact != numeric && numeric != undefLabel) {
                 Text(
                     text = "≈ $numeric",
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = colorScheme.onSurfaceVariant
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

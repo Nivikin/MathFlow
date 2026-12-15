@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -155,14 +156,14 @@ internal fun CalculatorHeader(
         IconButton(onClick = onOpenScanner, modifier = Modifier.size(44.dp)) {
             Icon(
                 painterResource(R.drawable.ic_camera_scan),
-                contentDescription = "Сканер формул",
+                contentDescription = stringResource(R.string.calc_formula_scanner),
                 tint = colorScheme.onBackground
             )
         }
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
             Icon(
                 painterResource(R.drawable.ic_settings),
-                contentDescription = "Настройки",
+                contentDescription = stringResource(R.string.common_settings),
                 tint = colorScheme.onBackground
             )
         }

@@ -33,13 +33,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.ConfidenceInterval
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.HypothesisTestResult
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.StatisticalInferenceEngine
@@ -53,11 +56,27 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-private enum class InferenceTestType(val label: String, val shortLabel: String) {
-    ONE_SAMPLE("Одновыборочный t", "t-1"),
-    WELCH("Две выборки (Уэлч)", "Уэлч"),
-    PAIRED("Парный t", "Парн."),
-    CHI_SQUARE("χ² согласие", "χ²")
+private enum class InferenceTestType {
+    ONE_SAMPLE,
+    WELCH,
+    PAIRED,
+    CHI_SQUARE;
+
+    val label: String
+        get() = when (this) {
+            ONE_SAMPLE -> EngineStrings.t("Одновыборочный t", "One-sample t")
+            WELCH -> EngineStrings.t("Две выборки (Уэлч)", "Two-sample (Welch)")
+            PAIRED -> EngineStrings.t("Парный t", "Paired t")
+            CHI_SQUARE -> EngineStrings.t("χ² согласие", "χ² goodness of fit")
+        }
+
+    val shortLabel: String
+        get() = when (this) {
+            ONE_SAMPLE -> "t-1"
+            WELCH -> EngineStrings.t("Уэлч", "Welch")
+            PAIRED -> EngineStrings.t("Парн.", "Paired")
+            CHI_SQUARE -> "χ²"
+        }
 }
 
 private data class InferencePlot(
@@ -72,7 +91,8 @@ private data class InferenceOutcome(
     val result: HypothesisTestResult,
     val interval: ConfidenceInterval?,
     val intervalLabel: String?,
-    val plot: InferencePlot
+    val plot: InferencePlot,
+    val isChiSquare: Boolean = false
 )
 
 @Composable
@@ -105,9 +125,11 @@ fun StatisticalInferencePanel(
         MathDisplayFormatter.format(text, decimalSeparator)
     }
 
+    val enterMu0Err = stringResource(R.string.stats_err_enter_mu0)
+
     val outcome by produceState<Result<InferenceOutcome>?>(
         initialValue = null,
-        testType, alpha, sample1Input, sample2Input, mu0Input, observedInput, expectedInput
+        testType, alpha, sample1Input, sample2Input, mu0Input, observedInput, expectedInput, enterMu0Err
     ) {
         value = withContext(Dispatchers.Default) {
             runCatching {
@@ -115,7 +137,7 @@ fun StatisticalInferencePanel(
                     InferenceTestType.ONE_SAMPLE -> {
                         val sample = StatsRegressionEngine.parseSampleNumbers(sample1Input).toDoubleArray()
                         val mu0 = StatsRegressionEngine.parseNumber(mu0Input)
-                            ?: throw IllegalArgumentException("Введите μ₀")
+                            ?: throw IllegalArgumentException(enterMu0Err)
                         val result = StatisticalInferenceEngine.oneSampleTTest(sample, mu0, alpha)
                         val ci = StatisticalInferenceEngine.confidenceIntervalMean(sample, 1.0 - alpha)
                         InferenceOutcome(
@@ -183,7 +205,8 @@ fun StatisticalInferencePanel(
                                 pdf = { StatisticalInferenceEngine.chiSquaredPdf(it, df) },
                                 leftTail = null,
                                 rightTail = result.statistic
-                            )
+                            ),
+                            isChiSquare = true
                         )
                     }
                 }
@@ -201,13 +224,15 @@ fun StatisticalInferencePanel(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val selectTestCd = stringResource(R.string.stats_select_test_cd, testType.label)
+
             Text(
-                "Проверка гипотез",
+                stringResource(R.string.stats_hypothesis_testing),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                testType.label + " · выберите тест, выборку и уровень α",
+                stringResource(R.string.stats_inference_subtitle, testType.label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -219,7 +244,7 @@ fun StatisticalInferencePanel(
                 onSelect = { testType = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "Выбор статистического теста: ${testType.label}" },
+                    .semantics { contentDescription = selectTestCd },
                 height = 36.dp,
                 cornerRadius = 16.dp,
                 fontSize = 11.5.sp
@@ -247,12 +272,12 @@ fun StatisticalInferencePanel(
             }
 
             SampleField(
-                label = if (testType == InferenceTestType.CHI_SQUARE) "Наблюдаемые частоты" else "Выборка 1",
+                label = stringResource(if (testType == InferenceTestType.CHI_SQUARE) R.string.stats_observed_freq else R.string.stats_sample_1),
                 value = if (testType == InferenceTestType.CHI_SQUARE) observedInput else sample1Input,
                 onValueChange = {
                     if (testType == InferenceTestType.CHI_SQUARE) observedInput = it else sample1Input = it
                 },
-                contentDescription = "Первая выборка чисел"
+                contentDescription = stringResource(R.string.stats_sample_1_cd)
             )
 
             when (testType) {
@@ -260,7 +285,7 @@ fun StatisticalInferencePanel(
                     OutlinedTextField(
                         value = mu0Input,
                         onValueChange = { mu0Input = it },
-                        label = { Text("Нулевое среднее μ₀") },
+                        label = { Text(stringResource(R.string.stats_null_mean)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
@@ -269,18 +294,18 @@ fun StatisticalInferencePanel(
                 InferenceTestType.WELCH,
                 InferenceTestType.PAIRED -> {
                     SampleField(
-                        label = "Выборка 2",
+                        label = stringResource(R.string.stats_sample_2),
                         value = sample2Input,
                         onValueChange = { sample2Input = it },
-                        contentDescription = "Вторая выборка чисел"
+                        contentDescription = stringResource(R.string.stats_sample_2_cd)
                     )
                 }
                 InferenceTestType.CHI_SQUARE -> {
                     SampleField(
-                        label = "Ожидаемые частоты",
+                        label = stringResource(R.string.stats_expected_freq),
                         value = expectedInput,
                         onValueChange = { expectedInput = it },
-                        contentDescription = "Ожидаемые частоты"
+                        contentDescription = stringResource(R.string.stats_expected_freq)
                     )
                 }
             }
@@ -288,7 +313,7 @@ fun StatisticalInferencePanel(
             val currentOutcome = outcome
             if (currentOutcome == null) {
                 Text(
-                    "Вычисляем статистику…",
+                    stringResource(R.string.stats_computing),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -299,7 +324,7 @@ fun StatisticalInferencePanel(
                     },
                     onFailure = { error ->
                         Text(
-                            error.message ?: "Проверьте введённые данные",
+                            error.message ?: stringResource(R.string.stats_check_input),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -321,7 +346,7 @@ private fun SampleField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        placeholder = { Text("Числа через пробел или запятую") },
+        placeholder = { Text(stringResource(R.string.stats_numbers_placeholder)) },
         singleLine = false,
         maxLines = 4,
         modifier = Modifier
@@ -342,7 +367,7 @@ private fun ResultCard(
     } else {
         MaterialTheme.colorScheme.primary
     }
-    val statisticLabel = if (result.testName.startsWith("Критерий")) "χ²" else "t"
+    val statisticLabel = if (outcome.isChiSquare) "χ²" else "t"
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -356,12 +381,12 @@ private fun ResultCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Metric("Статистика $statisticLabel", format(result.statistic))
+            Metric(stringResource(R.string.stats_statistic_label, statisticLabel), format(result.statistic))
             Metric("p-value", formatP(result.pValue, format))
             Metric("df", format(result.degreesOfFreedom))
         }
         Text(
-            if (result.rejectNull) "H₀ отвергается" else "H₀ не отвергается",
+            stringResource(if (result.rejectNull) R.string.stats_reject_h0 else R.string.stats_fail_reject_h0),
             color = decisionColor,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
@@ -379,13 +404,13 @@ private fun ResultCard(
             )
         }
         Text(
-            "Заштрихована область p-value",
+            stringResource(R.string.stats_shaded_pvalue),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DistributionPlotCanvas(
             plot = outcome.plot,
-            accessibilitySummary = "График распределения: ${result.testName}, p-value = ${formatP(result.pValue, format)}"
+            accessibilitySummary = stringResource(R.string.stats_dist_plot_cd, result.testName, formatP(result.pValue, format))
         )
     }
 }
@@ -486,6 +511,7 @@ private fun formatP(value: Double, format: (Double) -> String): String {
     }
 }
 
+@Composable
 private fun formatInterval(
     ci: ConfidenceInterval,
     parameter: String,
@@ -494,5 +520,5 @@ private fun formatInterval(
     val level = (ci.confidenceLevel * 100.0).let {
         if (abs(it - it.toInt()) < 1e-9) it.toInt().toString() else String.format(Locale.ROOT, "%.1f", it)
     }
-    return "$level% ДИ для $parameter: [${format(ci.lower)}; ${format(ci.upper)}]"
+    return stringResource(R.string.stats_confidence_interval, level, parameter, format(ci.lower), format(ci.upper))
 }

@@ -46,12 +46,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.LatexMathParser
@@ -194,11 +196,11 @@ internal fun ScanReviewContent(
 
     Column(modifier = Modifier.fillMaxSize()) {
         MathFlowTopBar(
-            title = "Проверка",
+            title = stringResource(R.string.scan_review_title),
             onBack = onClose,
             actions = {
-                LiquidHeaderActionPill(text = "Переснять", onClick = onRetake)
-                LiquidHeaderActionPill(text = "Фото", onClick = onPickGallery)
+                LiquidHeaderActionPill(text = stringResource(R.string.scan_retake), onClick = onRetake)
+                LiquidHeaderActionPill(text = stringResource(R.string.scan_photo), onClick = onPickGallery)
             }
         )
 
@@ -238,7 +240,7 @@ internal fun ScanReviewContent(
                         val imgBitmap = remember(bitmap) { bitmap.asImageBitmap() }
                         Image(
                             bitmap = imgBitmap,
-                            contentDescription = "Снимок формулы",
+                            contentDescription = stringResource(R.string.scan_captured_image_desc),
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -335,7 +337,7 @@ internal fun ScanReviewContent(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
-                                    Text("Распознаю формулу…", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.scan_recognizing_formula), color = Color.White, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -352,7 +354,7 @@ internal fun ScanReviewContent(
                         ) {
                             if (cropMode) {
                                 LiquidHeaderActionPill(
-                                    text = "Применить кроп",
+                                    text = stringResource(R.string.scan_apply_crop),
                                     emphasized = true,
                                     onClick = {
                                         cropMode = false
@@ -360,18 +362,18 @@ internal fun ScanReviewContent(
                                     }
                                 )
                                 LiquidHeaderActionPill(
-                                    text = "Отмена",
+                                    text = stringResource(R.string.scan_cancel),
                                     onClick = { cropMode = false }
                                 )
                             } else {
-                                LiquidHeaderActionPill(text = "Обрезать", onClick = { cropMode = true })
-                                LiquidHeaderActionPill(text = "Повернуть 90°", onClick = onRotateAndRescan)
-                                LiquidHeaderActionPill(text = "Инверсия", onClick = onInvertAndRescan)
+                                LiquidHeaderActionPill(text = stringResource(R.string.scan_crop), onClick = { cropMode = true })
+                                LiquidHeaderActionPill(text = stringResource(R.string.scan_rotate_90), onClick = onRotateAndRescan)
+                                LiquidHeaderActionPill(text = stringResource(R.string.scan_invert), onClick = onInvertAndRescan)
                             }
                         }
                         if (cropMode) {
                             Text(
-                                text = "Потяните углы или рамку прямо на фото, затем нажмите «Применить кроп»",
+                                text = stringResource(R.string.scan_crop_hint),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.onSurfaceVariant
                             )
@@ -392,19 +394,23 @@ internal fun ScanReviewContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = when (parsed.kind) {
-                                ScannedMathKind.LINEAR_SYSTEM -> "Система уравнений"
-                                ScannedMathKind.EQUATION -> "Уравнение"
-                                ScannedMathKind.EXPRESSION -> "Выражение"
-                                ScannedMathKind.INVALID -> "Проверьте формулу"
-                            },
+                            text = stringResource(
+                                when (parsed.kind) {
+                                    ScannedMathKind.LINEAR_SYSTEM -> R.string.scan_kind_linear_system
+                                    ScannedMathKind.EQUATION -> R.string.scan_kind_equation
+                                    ScannedMathKind.EXPRESSION -> R.string.scan_kind_expression
+                                    ScannedMathKind.INVALID -> R.string.scan_kind_invalid
+                                }
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (parsed.isValid) colorScheme.primary else colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (latexText.isNotBlank()) {
                             LiquidHeaderActionPill(
-                                text = if (showLatexEditor) "Скрыть LaTeX" else "LaTeX",
+                                text = stringResource(if (showLatexEditor) R.string.scan_hide_latex else R.string.scan_latex),
                                 emphasized = showLatexEditor,
                                 height = 28.dp,
                                 onClick = { showLatexEditor = !showLatexEditor }
@@ -417,7 +423,7 @@ internal fun ScanReviewContent(
                         onValueChange = onFormulaChange,
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
-                        label = { Text("Формула (можно поправить)") },
+                        label = { Text(stringResource(R.string.scan_formula_field_label)) },
                         shape = RoundedCornerShape(14.dp)
                     )
 
@@ -431,7 +437,7 @@ internal fun ScanReviewContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Или:",
+                                text = stringResource(R.string.scan_alternatives_prefix),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold
@@ -491,7 +497,7 @@ internal fun ScanReviewContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Предпросмотр и быстрый ответ",
+                            text = stringResource(R.string.scan_preview_quick_answer),
                             style = MaterialTheme.typography.labelMedium,
                             color = colorScheme.onSurfaceVariant
                         )
@@ -517,9 +523,17 @@ internal fun ScanReviewContent(
                         val answerText = livePreview?.primary?.takeIf { it.isNotBlank() }
                         if (numericEquality != null) {
                             val eqSummary = if (numericEquality.isEqual) {
-                                "${numericEquality.leftDisplay} = ${numericEquality.rightDisplay} · Верно"
+                                stringResource(
+                                    R.string.scan_equality_true,
+                                    numericEquality.leftDisplay,
+                                    numericEquality.rightDisplay
+                                )
                             } else {
-                                "${numericEquality.leftDisplay} ≠ ${numericEquality.rightDisplay} · Неверно"
+                                stringResource(
+                                    R.string.scan_equality_false,
+                                    numericEquality.leftDisplay,
+                                    numericEquality.rightDisplay
+                                )
                             }
                             Text(
                                 text = eqSummary,
@@ -536,7 +550,7 @@ internal fun ScanReviewContent(
                             )
                         } else if (!parsed.isValid) {
                             Text(
-                                text = statusError ?: parsed.errorMessage ?: "Поправьте запись формулы выше",
+                                text = statusError ?: parsed.errorMessage ?: stringResource(R.string.scan_fix_formula_above),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.error
                             )
@@ -566,7 +580,7 @@ internal fun ScanReviewContent(
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Text("Решить в калькуляторе", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.scan_solve_in_calculator), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                 }
                 if (canGraph) {
                     OutlinedButton(
@@ -576,7 +590,7 @@ internal fun ScanReviewContent(
                         shape = RoundedCornerShape(18.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)
                     ) {
-                        Text("График")
+                        Text(stringResource(R.string.scan_graph), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

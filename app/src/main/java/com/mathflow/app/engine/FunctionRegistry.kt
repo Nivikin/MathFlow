@@ -13,8 +13,35 @@ data class FunctionSpec(
     val supportedByNumericEngine: Boolean = true,
     val variadic: Boolean = false,
     val showOnKeyboard: Boolean = false,
-    val keyboardLabel: String = name
-)
+    internal val keyboardLabelProvider: () -> String = { name }
+) {
+    constructor(
+        name: String,
+        arities: Set<Int>,
+        aliases: Set<String> = emptySet(),
+        insertionTemplate: String = "$name()",
+        initialCursorOffset: Int = name.length + 1,
+        tokenType: ExpressionTokenType = ExpressionTokenType.FUNCTION,
+        supportedByNumericEngine: Boolean = true,
+        variadic: Boolean = false,
+        showOnKeyboard: Boolean = false,
+        keyboardLabel: String
+    ) : this(
+        name = name,
+        arities = arities,
+        aliases = aliases,
+        insertionTemplate = insertionTemplate,
+        initialCursorOffset = initialCursorOffset,
+        tokenType = tokenType,
+        supportedByNumericEngine = supportedByNumericEngine,
+        variadic = variadic,
+        showOnKeyboard = showOnKeyboard,
+        keyboardLabelProvider = { keyboardLabel }
+    )
+
+    val keyboardLabel: String
+        get() = keyboardLabelProvider()
+}
 
 data class ConstantSpec(
     val name: String,
@@ -75,8 +102,8 @@ object FunctionRegistry {
         FunctionSpec("poissonpdf", setOf(2), aliases = setOf("poissonPdf"), keyboardLabel = "poissonPdf"),
         FunctionSpec("ncr", setOf(2), aliases = setOf("comb", "choose"), keyboardLabel = "nCr"),
         FunctionSpec("npr", setOf(2), aliases = setOf("perm"), keyboardLabel = "nPr"),
-        FunctionSpec("gcd", setOf(2), aliases = setOf("hcf", "нод"), variadic = true, keyboardLabel = "НОД"),
-        FunctionSpec("lcm", setOf(2), aliases = setOf("нок"), variadic = true, keyboardLabel = "НОК"),
+        FunctionSpec("gcd", setOf(2), aliases = setOf("hcf", "нод"), variadic = true, keyboardLabelProvider = { EngineStrings.t("НОД", "GCD") }),
+        FunctionSpec("lcm", setOf(2), aliases = setOf("нок"), variadic = true, keyboardLabelProvider = { EngineStrings.t("НОК", "LCM") }),
         FunctionSpec("mod", setOf(2), aliases = setOf("rem"), keyboardLabel = "mod"),
         FunctionSpec("hypot", setOf(2), keyboardLabel = "hypot"),
         FunctionSpec("deg", setOf(1), aliases = setOf("todeg"), keyboardLabel = "deg"),

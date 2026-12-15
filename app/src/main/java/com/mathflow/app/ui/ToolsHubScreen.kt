@@ -1,6 +1,7 @@
 package com.mathflow.app.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,22 +35,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.UnitConverter
 import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassBorderBrush
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 
-enum class QuickToolTemplate(val title: String, val badge: String) {
-    SYSTEM("Система", "{ }"),
-    MATRIX("Матрица", "[ ]"),
-    DERIVATIVE("Производная", "d/dx"),
-    INTEGRAL("Интеграл", "∫")
+enum class QuickToolTemplate(
+    private val titleRu: String,
+    private val titleEn: String,
+    val badge: String
+) {
+    SYSTEM("Система", "System", "{ }"),
+    MATRIX("Матрица", "Matrix", "[ ]"),
+    DERIVATIVE("Производная", "Derivative", "d/dx"),
+    INTEGRAL("Интеграл", "Integral", "∫");
+
+    val title: String get() = EngineStrings.t(titleRu, titleEn)
+    internal val searchTerms: String get() = "$titleRu $titleEn $badge"
 }
 
 private data class HubTileItem(
@@ -63,30 +73,31 @@ private data class HubTileItem(
 
 private data class SpotlightFunctionItem(
     val insertText: String,
-    val title: String,
-    val description: String,
+    val fixedTitle: String? = null,
+    @param:StringRes val titleRes: Int? = null,
+    @param:StringRes val descriptionRes: Int,
     val keywords: String
 )
 
 private val SPOTLIGHT_FUNCTIONS = listOf(
-    SpotlightFunctionItem("gcd(", "gcd / НОД", "Наибольший общий делитель", "gcd нод делитель"),
-    SpotlightFunctionItem("lcm(", "lcm / НОК", "Наименьшее общее кратное", "lcm нок кратное"),
-    SpotlightFunctionItem("nCr(", "nCr", "Число сочетаний C(n, k)", "ncr сочетания комбинаторика"),
-    SpotlightFunctionItem("nPr(", "nPr", "Число размещений A(n, k)", "npr размещения комбинаторика"),
-    SpotlightFunctionItem("hypot(", "hypot", "Гипотенуза √(a² + b²)", "hypot гипотенуза пифагор"),
-    SpotlightFunctionItem("log2(", "log₂", "Двоичный логарифм", "log2 логарифм двоичный"),
-    SpotlightFunctionItem("diff(", "diff", "Символьная производная", "diff производная d/dx"),
-    SpotlightFunctionItem("int(", "int", "Неопределённый интеграл", "int интеграл первообразная"),
-    SpotlightFunctionItem("defint(", "defint", "Определённый интеграл", "defint площадь интеграл"),
-    SpotlightFunctionItem("limit(", "limit", "Предел функции", "limit lim предел"),
-    SpotlightFunctionItem("sum(", "sum", "Конечная сумма Σ", "sum сумма ряд"),
-    SpotlightFunctionItem("prod(", "prod", "Конечное произведение Π", "prod произведение"),
-    SpotlightFunctionItem("det(", "det", "Определитель матрицы", "det определитель матрица"),
-    SpotlightFunctionItem("dot(", "dot", "Скалярное произведение векторов", "dot скалярное вектор"),
-    SpotlightFunctionItem("cross(", "cross", "Векторное произведение", "cross векторное вектор"),
-    SpotlightFunctionItem("mod(", "mod", "Остаток от деления", "mod остаток деление"),
-    SpotlightFunctionItem("clamp(", "clamp", "Ограничение числа в диапазоне", "clamp диапазон мин макс"),
-    SpotlightFunctionItem("lerp(", "lerp", "Линейная интерполяция", "lerp интерполяция")
+    SpotlightFunctionItem("gcd(", titleRes = R.string.hub_fn_gcd_title, descriptionRes = R.string.hub_fn_gcd_desc, keywords = "gcd нод делитель greatest common divisor"),
+    SpotlightFunctionItem("lcm(", titleRes = R.string.hub_fn_lcm_title, descriptionRes = R.string.hub_fn_lcm_desc, keywords = "lcm нок кратное least common multiple"),
+    SpotlightFunctionItem("nCr(", fixedTitle = "nCr", descriptionRes = R.string.hub_fn_ncr_desc, keywords = "ncr сочетания комбинаторика combinations combinatorics"),
+    SpotlightFunctionItem("nPr(", fixedTitle = "nPr", descriptionRes = R.string.hub_fn_npr_desc, keywords = "npr размещения комбинаторика permutations combinatorics"),
+    SpotlightFunctionItem("hypot(", fixedTitle = "hypot", descriptionRes = R.string.hub_fn_hypot_desc, keywords = "hypot гипотенуза пифагор hypotenuse pythagoras"),
+    SpotlightFunctionItem("log2(", fixedTitle = "log₂", descriptionRes = R.string.hub_fn_log2_desc, keywords = "log2 логарифм двоичный binary logarithm"),
+    SpotlightFunctionItem("diff(", fixedTitle = "diff", descriptionRes = R.string.hub_fn_diff_desc, keywords = "diff производная d/dx derivative symbolic"),
+    SpotlightFunctionItem("int(", fixedTitle = "int", descriptionRes = R.string.hub_fn_int_desc, keywords = "int интеграл первообразная indefinite integral antiderivative"),
+    SpotlightFunctionItem("defint(", fixedTitle = "defint", descriptionRes = R.string.hub_fn_defint_desc, keywords = "defint площадь интеграл definite integral area"),
+    SpotlightFunctionItem("limit(", fixedTitle = "limit", descriptionRes = R.string.hub_fn_limit_desc, keywords = "limit lim предел"),
+    SpotlightFunctionItem("sum(", fixedTitle = "sum", descriptionRes = R.string.hub_fn_sum_desc, keywords = "sum сумма ряд finite series sigma"),
+    SpotlightFunctionItem("prod(", fixedTitle = "prod", descriptionRes = R.string.hub_fn_prod_desc, keywords = "prod произведение finite product"),
+    SpotlightFunctionItem("det(", fixedTitle = "det", descriptionRes = R.string.hub_fn_det_desc, keywords = "det определитель матрица determinant matrix"),
+    SpotlightFunctionItem("dot(", fixedTitle = "dot", descriptionRes = R.string.hub_fn_dot_desc, keywords = "dot скалярное вектор dot product vector"),
+    SpotlightFunctionItem("cross(", fixedTitle = "cross", descriptionRes = R.string.hub_fn_cross_desc, keywords = "cross векторное вектор cross product vector"),
+    SpotlightFunctionItem("mod(", fixedTitle = "mod", descriptionRes = R.string.hub_fn_mod_desc, keywords = "mod остаток деление remainder modulo"),
+    SpotlightFunctionItem("clamp(", fixedTitle = "clamp", descriptionRes = R.string.hub_fn_clamp_desc, keywords = "clamp диапазон мин макс range min max"),
+    SpotlightFunctionItem("lerp(", fixedTitle = "lerp", descriptionRes = R.string.hub_fn_lerp_desc, keywords = "lerp интерполяция linear interpolation")
 )
 
 @Composable
@@ -121,32 +132,107 @@ fun ToolsHubScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val studioItems = listOf(
-        HubTileItem("Живой лист", "Связанные строки и единицы", "≡", "лист блокнот soulver переменные скраббинг смета ом", onClick = onOpenLiveSheet),
-        HubTileItem("Графики 2D", "Касательная, ∫ₐᵇ и слайдеры", "f(x)", "график функция desmos полярные параметрические интеграл", onClick = onOpenGraph),
-        HubTileItem("3D-поверхности", "z = f(x, y), срезы и ∇f", "z(x,y)", "3d поверхность градиент срез плоскость", onClick = onOpenSurface3D),
-        HubTileItem("Триг. круг", "Углы, sin / cos и корни", "sin", "тригонометрия окружность sin cos tan cot радианы", onClick = onOpenTrigCircle)
+        HubTileItem(
+            stringResource(R.string.hub_tile_live_sheet_title),
+            stringResource(R.string.hub_tile_live_sheet_subtitle),
+            "≡",
+            "лист блокнот soulver переменные скраббинг смета ом live sheet notebook variables scrubbing units estimate ohm",
+            onClick = onOpenLiveSheet
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_graph_title),
+            stringResource(R.string.hub_tile_graph_subtitle),
+            "f(x)",
+            "график функция desmos полярные параметрические интеграл graph plot function polar parametric integral tangent slider",
+            onClick = onOpenGraph
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_surface3d_title),
+            stringResource(R.string.hub_tile_surface3d_subtitle),
+            "z(x,y)",
+            "3d поверхность градиент срез плоскость surface gradient slice plane contour",
+            onClick = onOpenSurface3D
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_trig_title),
+            stringResource(R.string.hub_tile_trig_subtitle),
+            "sin",
+            "тригонометрия окружность sin cos tan cot радианы trig trigonometry unit circle radians angles roots",
+            onClick = onOpenTrigCircle
+        )
     )
     val mathItems = listOf(
-        HubTileItem("Планиметрия", "Треугольники и матрицы 2×2", "△", "треугольник геометрия матрица 2x2 собственные определитель", onClick = onOpenGeometry2D),
-        HubTileItem("3D-геометрия", "10 фигур с развёртками", "3D", "шар конус цилиндр куб пирамида призма объём площадь", iconRes = R.drawable.ic_geometry_3d, onClick = onOpenGeometry3D),
-        HubTileItem("Высший анализ", "∂f/∂x, ∇f, ОДУ и Тейлор", "∇f", "частная производная градиент оду rk4 эйлер тейлор", onClick = onOpenAdvancedAnalysis),
-        HubTileItem("Статистика", "Регрессия, t-тест, χ²", "∑x", "статистика регрессия гипотезы дисперсия p-value", onClick = onOpenStats)
+        HubTileItem(
+            stringResource(R.string.hub_tile_geo2d_title),
+            stringResource(R.string.hub_tile_geo2d_subtitle),
+            "△",
+            "треугольник геометрия матрица 2x2 собственные определитель triangle geometry planar matrix eigenvalues determinant",
+            onClick = onOpenGeometry2D
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_geo3d_title),
+            stringResource(R.string.hub_tile_geo3d_subtitle),
+            "3D",
+            "шар конус цилиндр куб пирамида призма объём площадь sphere cone cylinder cube pyramid prism volume area net",
+            iconRes = R.drawable.ic_geometry_3d,
+            onClick = onOpenGeometry3D
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_analysis_title),
+            stringResource(R.string.hub_tile_analysis_subtitle),
+            "∇f",
+            "частная производная градиент оду rk4 эйлер тейлор partial derivative gradient ode euler taylor calculus analysis",
+            onClick = onOpenAdvancedAnalysis
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_stats_title),
+            stringResource(R.string.hub_tile_stats_subtitle),
+            "∑x",
+            "статистика регрессия гипотезы дисперсия p-value statistics regression hypothesis variance distribution",
+            onClick = onOpenStats
+        )
     )
     val utilityItems = listOf(
-        HubTileItem("Битовый", "Сетка битов, HEX / BIN", "0x", "биты hex bin oct uint int and or xor сдвиг программист", onClick = onOpenBitwise),
         HubTileItem(
-            "Переменные",
-            if (variableCount > 0) "Сохранено: $variableCount" else "Память формул и констант",
+            stringResource(R.string.hub_tile_bitwise_title),
+            stringResource(R.string.hub_tile_bitwise_subtitle),
+            "0x",
+            "биты hex bin oct uint int and or xor сдвиг программист bitwise bits shift programmer",
+            onClick = onOpenBitwise
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_vars_title),
+            if (variableCount > 0) stringResource(R.string.hub_tile_vars_saved, variableCount) else stringResource(R.string.hub_tile_vars_subtitle),
             "x=",
-            "переменные память константы блокнот",
+            "переменные память константы блокнот variables memory constants formula",
             onClick = onOpenVariables
         ),
-        HubTileItem("Конвертер", "25 категорий величин", "⇄", "конвертер перевод единицы длина масса температура скорость", onClick = onOpenConverter),
-        HubTileItem("Финансы", "Ипотека, кредит, вклад, НДС", "₽", "финансы ипотека кредит вклад проценты скидка ндс", iconRes = R.drawable.ic_finance, onClick = onOpenFinance)
+        HubTileItem(
+            stringResource(R.string.hub_tile_converter_title),
+            stringResource(R.string.hub_tile_converter_subtitle),
+            "⇄",
+            "конвертер перевод единицы длина масса температура скорость converter units length mass temperature speed",
+            onClick = onOpenConverter
+        ),
+        HubTileItem(
+            stringResource(R.string.hub_tile_finance_title),
+            stringResource(R.string.hub_tile_finance_subtitle),
+            "₽",
+            "финансы ипотека кредит вклад проценты скидка ндс finance mortgage loan deposit interest discount vat tax",
+            iconRes = R.drawable.ic_finance,
+            onClick = onOpenFinance
+        )
     )
 
     val allStudios = listOf(
-        HubTileItem("Сканер и рукописный ввод", "Камера или рисование пальцем", "OCR", "камера фото сканер рукописный рисовать comer latex", iconRes = R.drawable.ic_camera_scan, onClick = onOpenScanner)
+        HubTileItem(
+            stringResource(R.string.hub_hero_scanner_title),
+            stringResource(R.string.hub_tile_scanner_subtitle),
+            "OCR",
+            "камера фото сканер рукописный рисовать comer latex camera photo scanner handwriting draw ocr",
+            iconRes = R.drawable.ic_camera_scan,
+            onClick = onOpenScanner
+        )
     ) + studioItems + mathItems + utilityItems
 
     Column(
@@ -161,13 +247,13 @@ fun ToolsHubScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Студия MathFlow",
+                text = stringResource(R.string.hub_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки")
+                Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.hub_cd_settings))
             }
         }
 
@@ -178,7 +264,7 @@ fun ToolsHubScreen(
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
                 Text(
-                    "Поиск: график, НДС, км, матрица, gcd…",
+                    stringResource(R.string.hub_search_placeholder),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -187,7 +273,7 @@ fun ToolsHubScreen(
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Очистить поиск")
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.hub_cd_clear_search))
                     }
                 }
             },
@@ -197,20 +283,27 @@ fun ToolsHubScreen(
 
         val q = searchQuery.trim().lowercase()
         if (q.isNotEmpty()) {
+            val resolvedFunctions = SPOTLIGHT_FUNCTIONS.map { fn ->
+                Triple(
+                    fn,
+                    fn.titleRes?.let { stringResource(it) } ?: fn.fixedTitle.orEmpty(),
+                    stringResource(fn.descriptionRes)
+                )
+            }
             val matchedStudios = allStudios.filter {
                 q in it.title.lowercase() || q in it.subtitle.lowercase() || q in it.keywords.lowercase()
             }
             val matchedConverters = remember(q) { UnitConverter.filterCategories(q) }
             val matchedTemplates = QuickToolTemplate.entries.filter {
-                q in it.title.lowercase() || q in it.badge.lowercase()
+                q in it.searchTerms.lowercase()
             }
-            val matchedFunctions = SPOTLIGHT_FUNCTIONS.filter {
-                q in it.title.lowercase() || q in it.description.lowercase() || q in it.keywords.lowercase()
+            val matchedFunctions = resolvedFunctions.filter { (fn, title, desc) ->
+                q in title.lowercase() || q in desc.lowercase() || q in fn.keywords.lowercase()
             }
 
             if (matchedStudios.isEmpty() && matchedConverters.isEmpty() && matchedTemplates.isEmpty() && matchedFunctions.isEmpty()) {
                 Text(
-                    text = "Ничего не найдено по запросу «$searchQuery»",
+                    text = stringResource(R.string.hub_search_empty, searchQuery),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)
@@ -218,19 +311,20 @@ fun ToolsHubScreen(
             } else {
                 if (matchedStudios.isNotEmpty()) {
                     HubSection(
-                        title = "Студии и инструменты",
+                        title = stringResource(R.string.hub_section_studios_and_tools),
                         items = matchedStudios,
                         surfaceColor = cardSurface,
                         borderBrush = cardBorder
                     )
                 }
                 if (matchedConverters.isNotEmpty()) {
+                    val openInConverterLabel = stringResource(R.string.hub_open_in_converter)
                     HubSection(
-                        title = "Конвертер величин",
+                        title = stringResource(R.string.hub_section_converter),
                         items = matchedConverters.take(6).map { cat ->
                             HubTileItem(
                                 title = cat.title,
-                                subtitle = "Открыть в конвертере",
+                                subtitle = openInConverterLabel,
                                 badge = "⇄",
                                 onClick = onOpenConverter
                             )
@@ -240,23 +334,24 @@ fun ToolsHubScreen(
                     )
                 }
                 if (matchedTemplates.isNotEmpty() || matchedFunctions.isNotEmpty()) {
+                    val insert2dTemplateLabel = stringResource(R.string.hub_insert_2d_template)
                     val quickInserts = matchedTemplates.map { tpl ->
                         HubTileItem(
                             title = tpl.title,
-                            subtitle = "Вставить 2D-шаблон",
+                            subtitle = insert2dTemplateLabel,
                             badge = tpl.badge,
                             onClick = { onSelectTemplate(tpl) }
                         )
-                    } + matchedFunctions.take(6).map { fn ->
+                    } + matchedFunctions.take(6).map { (fn, title, desc) ->
                         HubTileItem(
-                            title = fn.title,
-                            subtitle = fn.description,
+                            title = title,
+                            subtitle = desc,
                             badge = "f(x)",
                             onClick = { onInsertExpression(fn.insertText) }
                         )
                     }
                     HubSection(
-                        title = "Вставить в калькулятор",
+                        title = stringResource(R.string.hub_section_insert_calc),
                         items = quickInserts,
                         surfaceColor = cardSurface,
                         borderBrush = cardBorder
@@ -266,8 +361,8 @@ fun ToolsHubScreen(
         } else {
             // Hero card: Camera + Handwriting CoMER OCR
             HeroFeatureCard(
-                title = "Сканер и рукописный ввод",
-                subtitle = "Фото камерой или рисование формулы пальцем · 100% офлайн",
+                title = stringResource(R.string.hub_hero_scanner_title),
+                subtitle = stringResource(R.string.hub_hero_scanner_subtitle),
                 iconRes = R.drawable.ic_camera_scan,
                 surfaceColor = cardSurface,
                 borderBrush = cardBorder,
@@ -275,21 +370,21 @@ fun ToolsHubScreen(
             )
 
             HubSection(
-                title = "Интерактивные студии",
+                title = stringResource(R.string.hub_section_interactive),
                 items = studioItems,
                 surfaceColor = cardSurface,
                 borderBrush = cardBorder
             )
 
             HubSection(
-                title = "Геометрия и высшая математика",
+                title = stringResource(R.string.hub_section_geometry_math),
                 items = mathItems,
                 surfaceColor = cardSurface,
                 borderBrush = cardBorder
             )
 
             HubSection(
-                title = "Инженерия и повседневные",
+                title = stringResource(R.string.hub_section_engineering),
                 items = utilityItems,
                 surfaceColor = cardSurface,
                 borderBrush = cardBorder

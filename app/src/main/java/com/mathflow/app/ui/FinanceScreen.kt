@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +65,7 @@ import com.mathflow.app.engine.DepositCalculationResult
 import com.mathflow.app.engine.DepositCapitalization
 import com.mathflow.app.engine.DiscountCalculationResult
 import com.mathflow.app.engine.EarlyRepaymentStrategy
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.FinanceEngine
 import com.mathflow.app.engine.LoanCalculationResult
 import com.mathflow.app.engine.LoanPaymentType
@@ -76,31 +78,63 @@ import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
 import kotlinx.coroutines.delay
 
-private enum class FinanceTab(val title: String) {
-    MORTGAGE("Ипотека"),
-    CREDIT("Кредит"),
-    DEPOSIT("Вклад"),
-    DISCOUNT_VAT("НДС / %")
+private enum class FinanceTab {
+    MORTGAGE,
+    CREDIT,
+    DEPOSIT,
+    DISCOUNT_VAT;
+
+    val title: String
+        get() = when (this) {
+            MORTGAGE -> EngineStrings.t("Ипотека", "Mortgage")
+            CREDIT -> EngineStrings.t("Кредит", "Loan")
+            DEPOSIT -> EngineStrings.t("Вклад", "Deposit")
+            DISCOUNT_VAT -> EngineStrings.t("НДС / %", "VAT / %")
+        }
 }
 
-internal enum class TermUnit(val label: String) {
-    YEARS("лет"),
-    MONTHS("мес")
+internal enum class TermUnit {
+    YEARS,
+    MONTHS;
+
+    val label: String
+        get() = when (this) {
+            YEARS -> EngineStrings.t("лет", "yr")
+            MONTHS -> EngineStrings.t("мес", "mo")
+        }
 }
 
-private enum class DownPaymentMode(val label: String) {
-    PERCENT("%"),
-    AMOUNT("сумма")
+private enum class DownPaymentMode {
+    PERCENT,
+    AMOUNT;
+
+    val label: String
+        get() = when (this) {
+            PERCENT -> "%"
+            AMOUNT -> EngineStrings.t("сумма", "sum")
+        }
 }
 
-private enum class DiscountVatMode(val label: String) {
-    DISCOUNT("Скидка"),
-    VAT("НДС")
+private enum class DiscountVatMode {
+    DISCOUNT,
+    VAT;
+
+    val label: String
+        get() = when (this) {
+            DISCOUNT -> EngineStrings.t("Скидка", "Discount")
+            VAT -> EngineStrings.t("НДС", "VAT")
+        }
 }
 
-internal enum class ScheduleGranularity(val label: String) {
-    YEARLY("По годам"),
-    MONTHLY("По месяцам")
+internal enum class ScheduleGranularity {
+    YEARLY,
+    MONTHLY;
+
+    val label: String
+        get() = when (this) {
+            YEARLY -> EngineStrings.t("По годам", "Yearly")
+            MONTHLY -> EngineStrings.t("По месяцам", "Monthly")
+        }
 }
 
 @Composable
@@ -109,7 +143,7 @@ fun FinanceScreen(
     onClose: () -> Unit,
     onInsertResult: (String) -> Unit
 ) {
-    val copyController = rememberCopyController("MathFlow Финансы")
+    val copyController = rememberCopyController(stringResource(R.string.fin_copy_label))
 
     var selectedTab by remember { mutableStateOf(FinanceTab.MORTGAGE) }
     var copiedBannerNonce by remember { mutableIntStateOf(0) }
@@ -301,6 +335,10 @@ fun FinanceScreen(
         }
     }
 
+    val defaultLoanHint = stringResource(R.string.fin_invalid_loan_input)
+    val downPaymentExceedsHint = stringResource(R.string.fin_down_payment_exceeds)
+    val loanAmountLabel = stringResource(R.string.fin_loan_amount)
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -312,12 +350,14 @@ fun FinanceScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.fin_back))
                     }
                     Text(
-                        text = "Финансы и кредиты",
+                        text = stringResource(R.string.fin_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -356,7 +396,7 @@ fun FinanceScreen(
                                     FinanceNumberField(
                                         value = mortgagePrice,
                                         onValueChange = { mortgagePrice = it },
-                                        label = "Стоимость недвижимости"
+                                        label = stringResource(R.string.fin_property_price)
                                     )
 
                                     Row(
@@ -367,7 +407,7 @@ fun FinanceScreen(
                                         FinanceNumberField(
                                             value = mortgageDownValue,
                                             onValueChange = { mortgageDownValue = it },
-                                            label = "Первоначальный взнос",
+                                            label = stringResource(R.string.fin_down_payment),
                                             supportingText = mortgageDownAltHint,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -441,7 +481,7 @@ fun FinanceScreen(
                                                 (years * 12).toString()
                                             }
                                         },
-                                        quickPresetSuffix = "л",
+                                        quickPresetSuffix = stringResource(R.string.fin_suffix_years_short),
                                         rateText = mortgageRate,
                                         onRateChange = { mortgageRate = it },
                                         paymentType = mortgagePaymentType,
@@ -454,13 +494,13 @@ fun FinanceScreen(
                                 tabKey = "mortgage",
                                 result = mortgageResult,
                                 emptyHint = if ((mortgagePropertyVal ?: 0.0) > 0.0 && mortgageDownAmount >= (mortgagePropertyVal ?: 0.0)) {
-                                    "Первоначальный взнос >= стоимости — кредит не требуется"
+                                    downPaymentExceedsHint
                                 } else {
-                                    "Введите корректную сумму (> 0), срок и процентную ставку"
+                                    defaultLoanHint
                                 },
                                 paymentType = mortgagePaymentType,
                                 showLoanPrincipalLine = true,
-                                principalLabel = "Сумма кредита",
+                                principalLabel = loanAmountLabel,
                                 decimalSeparator = decimalSeparator,
                                 scheduleExpanded = mortgageScheduleExpanded,
                                 onToggleSchedule = { mortgageScheduleExpanded = !mortgageScheduleExpanded },
@@ -495,7 +535,7 @@ fun FinanceScreen(
                                     FinanceNumberField(
                                         value = creditAmount,
                                         onValueChange = { creditAmount = it },
-                                        label = "Сумма кредита"
+                                        label = stringResource(R.string.fin_loan_amount)
                                     )
 
                                     TermAndRateInputs(
@@ -513,7 +553,7 @@ fun FinanceScreen(
                                             creditTermUnit = TermUnit.MONTHS
                                             creditTerm = months.toString()
                                         },
-                                        quickPresetSuffix = "мес",
+                                        quickPresetSuffix = stringResource(R.string.fin_suffix_months_short),
                                         rateText = creditRate,
                                         onRateChange = { creditRate = it },
                                         paymentType = creditPaymentType,
@@ -525,9 +565,10 @@ fun FinanceScreen(
                             loanSummaryAndScheduleItems(
                                 tabKey = "credit",
                                 result = creditResult,
+                                emptyHint = defaultLoanHint,
                                 paymentType = creditPaymentType,
                                 showLoanPrincipalLine = false,
-                                principalLabel = "Сумма кредита",
+                                principalLabel = loanAmountLabel,
                                 decimalSeparator = decimalSeparator,
                                 scheduleExpanded = creditScheduleExpanded,
                                 onToggleSchedule = { creditScheduleExpanded = !creditScheduleExpanded },
@@ -562,12 +603,12 @@ fun FinanceScreen(
                                     FinanceNumberField(
                                         value = depositInitial,
                                         onValueChange = { depositInitial = it },
-                                        label = "Начальная сумма"
+                                        label = stringResource(R.string.fin_initial_amount)
                                     )
                                     FinanceNumberField(
                                         value = depositMonthlyTopUp,
                                         onValueChange = { depositMonthlyTopUp = it },
-                                        label = "Ежемесячное пополнение"
+                                        label = stringResource(R.string.fin_monthly_topup)
                                     )
 
                                     Row(
@@ -578,7 +619,7 @@ fun FinanceScreen(
                                         FinanceNumberField(
                                             value = depositTerm,
                                             onValueChange = { depositTerm = it },
-                                            label = "Срок",
+                                            label = stringResource(R.string.fin_term),
                                             supportingText = termOverflowHint(depositTerm, depositTermUnit),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -596,13 +637,13 @@ fun FinanceScreen(
                                         FinanceNumberField(
                                             value = depositRate,
                                             onValueChange = { depositRate = it },
-                                            label = "Ставка, %",
+                                            label = stringResource(R.string.fin_rate_percent),
                                             modifier = Modifier.weight(0.95f)
                                         )
                                     }
 
                                     Text(
-                                        text = "Капитализация процентов",
+                                        text = stringResource(R.string.fin_capitalization),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -632,7 +673,7 @@ fun FinanceScreen(
                             if (depositResult != null && depositResult.monthlySchedule.isNotEmpty()) {
                                 item(key = "deposit_schedule_header") {
                                     ScheduleToggleHeader(
-                                        title = "Таблица доходности",
+                                        title = stringResource(R.string.fin_yield_table),
                                         expanded = depositScheduleExpanded,
                                         onToggle = { depositScheduleExpanded = !depositScheduleExpanded },
                                         granularity = depositScheduleGranularity,
@@ -675,7 +716,7 @@ fun FinanceScreen(
                                         FinanceNumberField(
                                             value = discountPrice,
                                             onValueChange = { discountPrice = it },
-                                            label = "Исходная цена"
+                                            label = stringResource(R.string.fin_original_price)
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -684,13 +725,13 @@ fun FinanceScreen(
                                             FinanceNumberField(
                                                 value = discountPercent,
                                                 onValueChange = { discountPercent = it },
-                                                label = "Скидка, %",
+                                                label = stringResource(R.string.fin_discount_percent),
                                                 modifier = Modifier.weight(1f)
                                             )
                                             FinanceNumberField(
                                                 value = discountExtraPercent,
                                                 onValueChange = { discountExtraPercent = it },
-                                                label = "Доп. скидка, %",
+                                                label = stringResource(R.string.fin_extra_discount_percent),
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -731,12 +772,16 @@ fun FinanceScreen(
                                         FinanceNumberField(
                                             value = vatAmountInput,
                                             onValueChange = { vatAmountInput = it },
-                                            label = if (vatMode == VatMode.ADD) "Сумма без НДС" else "Сумма с НДС"
+                                            label = if (vatMode == VatMode.ADD) {
+                                                stringResource(R.string.fin_amount_excl_vat)
+                                            } else {
+                                                stringResource(R.string.fin_amount_incl_vat)
+                                            }
                                         )
                                         FinanceNumberField(
                                             value = vatRateInput,
                                             onValueChange = { vatRateInput = it },
-                                            label = "Ставка НДС, %"
+                                            label = stringResource(R.string.fin_vat_rate_percent)
                                         )
                                         Row(
                                             modifier = Modifier
@@ -787,7 +832,7 @@ fun FinanceScreen(
                         .padding(bottom = 18.dp)
                 ) {
                     Text(
-                        text = "Расчёт скопирован",
+                        text = stringResource(R.string.fin_copied_banner),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                     )
@@ -800,7 +845,7 @@ fun FinanceScreen(
 private fun LazyListScope.loanSummaryAndScheduleItems(
     tabKey: String,
     result: LoanCalculationResult?,
-    emptyHint: String = "Введите корректную сумму (> 0), срок и процентную ставку",
+    emptyHint: String,
     paymentType: LoanPaymentType,
     showLoanPrincipalLine: Boolean,
     principalLabel: String,
@@ -833,7 +878,7 @@ private fun LazyListScope.loanSummaryAndScheduleItems(
     if (result != null && result.monthlySchedule.isNotEmpty()) {
         item(key = "${tabKey}_schedule_header") {
             ScheduleToggleHeader(
-                title = "График платежей",
+                title = stringResource(R.string.fin_payment_schedule),
                 expanded = scheduleExpanded,
                 onToggle = onToggleSchedule,
                 granularity = granularity,
@@ -882,7 +927,7 @@ private fun TermAndRateInputs(
         FinanceNumberField(
             value = termText,
             onValueChange = onTermChange,
-            label = "Срок",
+            label = stringResource(R.string.fin_term),
             supportingText = termOverflowHint(termText, termUnit),
             modifier = Modifier.weight(1f)
         )
@@ -895,7 +940,7 @@ private fun TermAndRateInputs(
         FinanceNumberField(
             value = rateText,
             onValueChange = onRateChange,
-            label = "Ставка, %",
+            label = stringResource(R.string.fin_rate_percent),
             modifier = Modifier.weight(0.95f)
         )
     }
@@ -956,30 +1001,36 @@ private fun EarlyRepaymentSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Досрочное погашение",
+                            text = stringResource(R.string.fin_early_repayment),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (result != null && result.hasEarlyRepayment) {
                             Text(
-                                text = "Экономия ${FinanceEngine.formatMoney(result.interestSaved, decimalSeparator)} · −${result.monthsSaved} мес.",
+                                text = stringResource(
+                                    R.string.fin_early_savings_short,
+                                    FinanceEngine.formatMoney(result.interestSaved, decimalSeparator),
+                                    result.monthsSaved
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
                             )
                         } else {
                             Text(
-                                text = "Разовый или ежемесячный доп. платёж",
+                                text = stringResource(R.string.fin_early_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Text(
-                        text = if (expanded) "Свернуть" else "Настроить",
+                        text = stringResource(if (expanded) R.string.fin_collapse else R.string.fin_configure),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -989,7 +1040,7 @@ private fun EarlyRepaymentSection(
                     FinanceNumberField(
                         value = extraMonthly,
                         onValueChange = onExtraMonthlyChange,
-                        label = "Ежемесячно сверх платежа"
+                        label = stringResource(R.string.fin_extra_monthly)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -998,13 +1049,13 @@ private fun EarlyRepaymentSection(
                         FinanceNumberField(
                             value = oneTimeAmount,
                             onValueChange = onOneTimeAmountChange,
-                            label = "Разовый взнос",
+                            label = stringResource(R.string.fin_onetime_payment),
                             modifier = Modifier.weight(1.4f)
                         )
                         FinanceNumberField(
                             value = oneTimeMonth,
                             onValueChange = onOneTimeMonthChange,
-                            label = "В месяце №",
+                            label = stringResource(R.string.fin_in_month_num),
                             modifier = Modifier.weight(0.9f)
                         )
                     }
@@ -1045,19 +1096,35 @@ private fun LoanSummaryCard(
         "${FinanceEngine.formatMoney(result.firstMonthPayment, decimalSeparator)} … ${FinanceEngine.formatMoney(result.lastMonthPayment, decimalSeparator)}"
     }
 
+    val copyMonthlyLine = stringResource(R.string.fin_copy_monthly_payment, mainPaymentText)
+    val copyOverpaymentLine = stringResource(
+        R.string.fin_copy_overpayment,
+        FinanceEngine.formatMoney(result.totalInterest, decimalSeparator),
+        FinanceEngine.formatPercent(result.overpaymentPercent, decimalSeparator)
+    )
+    val copyTotalPaymentLine = stringResource(
+        R.string.fin_copy_total_payment,
+        FinanceEngine.formatMoney(result.totalPayment, decimalSeparator)
+    )
+    val copyTermLine = stringResource(R.string.fin_copy_term, formatTermMonthsHuman(result.actualMonths))
+    val copyEarlyLine = stringResource(
+        R.string.fin_copy_early_savings,
+        FinanceEngine.formatMoney(result.interestSaved, decimalSeparator)
+    )
     val copyPayload = buildString {
-        appendLine("Ежемесячный платёж: $mainPaymentText")
+        appendLine(copyMonthlyLine)
         if (showLoanPrincipalLine) {
             appendLine("$principalLabel: ${FinanceEngine.formatMoney(result.principal, decimalSeparator)}")
         }
-        appendLine("Переплата: ${FinanceEngine.formatMoney(result.totalInterest, decimalSeparator)} (${FinanceEngine.formatPercent(result.overpaymentPercent, decimalSeparator)})")
-        appendLine("Общая выплата: ${FinanceEngine.formatMoney(result.totalPayment, decimalSeparator)}")
-        append("Срок: ${formatTermMonthsHuman(result.actualMonths)}")
+        appendLine(copyOverpaymentLine)
+        appendLine(copyTotalPaymentLine)
+        append(copyTermLine)
         if (result.hasEarlyRepayment) {
             appendLine()
-            append("Экономия при досрочном погашении: ${FinanceEngine.formatMoney(result.interestSaved, decimalSeparator)}")
+            append(copyEarlyLine)
         }
     }
+    val copyCalcDesc = stringResource(R.string.fin_copy_calculation_desc)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -1067,15 +1134,15 @@ private fun LoanSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClickLabel = "Скопировать расчёт",
+                onClickLabel = copyCalcDesc,
                 onClick = { onCopySummary(copyPayload) },
-                onLongClickLabel = "Скопировать расчёт",
+                onLongClickLabel = copyCalcDesc,
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = if (isVarying) "Ежемесячный платёж (1-й … последний)" else "Ежемесячный платёж",
+                text = stringResource(if (isVarying) R.string.fin_monthly_payment_range else R.string.fin_monthly_payment),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1092,7 +1159,12 @@ private fun LoanSummaryCard(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Выгода: ${FinanceEngine.formatMoney(result.interestSaved, decimalSeparator)} · срок ${formatTermMonthsHuman(result.actualMonths)} (−${result.monthsSaved} мес.)",
+                        text = stringResource(
+                            R.string.fin_early_benefit_banner,
+                            FinanceEngine.formatMoney(result.interestSaved, decimalSeparator),
+                            formatTermMonthsHuman(result.actualMonths),
+                            result.monthsSaved
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1106,23 +1178,23 @@ private fun LoanSummaryCard(
                 SummaryMetricRow(principalLabel, FinanceEngine.formatMoney(result.principal, decimalSeparator))
             }
             SummaryMetricRow(
-                label = "Переплата",
+                label = stringResource(R.string.fin_overpayment),
                 value = "${FinanceEngine.formatMoney(result.totalInterest, decimalSeparator)} (${FinanceEngine.formatPercent(result.overpaymentPercent, decimalSeparator)})"
             )
-            SummaryMetricRow("Общая выплата", FinanceEngine.formatMoney(result.totalPayment, decimalSeparator))
-            SummaryMetricRow("Фактический срок", formatTermMonthsHuman(result.actualMonths))
+            SummaryMetricRow(stringResource(R.string.fin_total_payment), FinanceEngine.formatMoney(result.totalPayment, decimalSeparator))
+            SummaryMetricRow(stringResource(R.string.fin_actual_term), formatTermMonthsHuman(result.actualMonths))
 
             val total = result.totalPayment.coerceAtLeast(0.01)
             ProportionBar(
-                firstLabel = "Тело долга",
+                firstLabel = stringResource(R.string.fin_principal),
                 firstRatio = (result.principal / total).toFloat(),
-                secondLabel = "Проценты"
+                secondLabel = stringResource(R.string.fin_interest)
             )
 
             SummaryActionsRow(
                 onCopy = { onCopySummary(copyPayload) },
                 onInsert = { onInsertMonthly(result.firstMonthPayment) },
-                insertLabel = "В калькулятор"
+                insertLabel = stringResource(R.string.fin_to_calculator)
             )
         }
     }
@@ -1137,16 +1209,33 @@ private fun DepositSummaryCard(
     onInsertFinal: (Double) -> Unit
 ) {
     if (result == null) {
-        InvalidInputHintCard("Введите начальную сумму или пополнение, срок и ставку")
+        InvalidInputHintCard(stringResource(R.string.fin_invalid_deposit_input))
         return
     }
 
+    val copyFinalLine = stringResource(
+        R.string.fin_copy_final_balance,
+        FinanceEngine.formatMoney(result.finalBalance, decimalSeparator)
+    )
+    val copyInterestLine = stringResource(
+        R.string.fin_copy_interest_earned,
+        FinanceEngine.formatMoney(result.totalInterest, decimalSeparator)
+    )
+    val copyContribLine = stringResource(
+        R.string.fin_copy_total_contributed,
+        FinanceEngine.formatMoney(result.totalContributions, decimalSeparator)
+    )
+    val copyYieldLine = stringResource(
+        R.string.fin_copy_effective_yield,
+        FinanceEngine.formatPercent(result.effectiveYieldPercent, decimalSeparator)
+    )
     val copyPayload = buildString {
-        appendLine("Итоговая сумма: ${FinanceEngine.formatMoney(result.finalBalance, decimalSeparator)}")
-        appendLine("Начислено процентов: +${FinanceEngine.formatMoney(result.totalInterest, decimalSeparator)}")
-        appendLine("Внесено всего: ${FinanceEngine.formatMoney(result.totalContributions, decimalSeparator)}")
-        append("Эффективная доходность: ${FinanceEngine.formatPercent(result.effectiveYieldPercent, decimalSeparator)}")
+        appendLine(copyFinalLine)
+        appendLine(copyInterestLine)
+        appendLine(copyContribLine)
+        append(copyYieldLine)
     }
+    val copyCalcDesc = stringResource(R.string.fin_copy_calculation_desc)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -1156,15 +1245,15 @@ private fun DepositSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClickLabel = "Скопировать расчёт",
+                onClickLabel = copyCalcDesc,
                 onClick = { onCopySummary(copyPayload) },
-                onLongClickLabel = "Скопировать расчёт",
+                onLongClickLabel = copyCalcDesc,
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Итоговая сумма к концу срока",
+                text = stringResource(R.string.fin_final_balance_title),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1178,29 +1267,29 @@ private fun DepositSummaryCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SummaryMetricRow(
-                "Доход по процентам",
+                stringResource(R.string.fin_interest_income),
                 "+${FinanceEngine.formatMoney(result.totalInterest, decimalSeparator)}"
             )
             SummaryMetricRow(
-                "Внесено средств",
+                stringResource(R.string.fin_total_contributions),
                 FinanceEngine.formatMoney(result.totalContributions, decimalSeparator)
             )
             SummaryMetricRow(
-                "Эффективная доходность",
+                stringResource(R.string.fin_effective_yield),
                 FinanceEngine.formatPercent(result.effectiveYieldPercent, decimalSeparator)
             )
 
             val total = result.finalBalance.coerceAtLeast(0.01)
             ProportionBar(
-                firstLabel = "Ваши взносы",
+                firstLabel = stringResource(R.string.fin_your_contributions),
                 firstRatio = (result.totalContributions / total).toFloat(),
-                secondLabel = "Проценты"
+                secondLabel = stringResource(R.string.fin_interest)
             )
 
             SummaryActionsRow(
                 onCopy = { onCopySummary(copyPayload) },
                 onInsert = { onInsertFinal(result.finalBalance) },
-                insertLabel = "В калькулятор"
+                insertLabel = stringResource(R.string.fin_to_calculator)
             )
         }
     }
@@ -1215,15 +1304,28 @@ private fun DiscountSummaryCard(
     onInsertFinal: (Double) -> Unit
 ) {
     if (result == null) {
-        InvalidInputHintCard("Укажите цену и корректную скидку от 0% до 100%")
+        InvalidInputHintCard(stringResource(R.string.fin_invalid_discount_input))
         return
     }
 
+    val copyFinalPriceLine = stringResource(
+        R.string.fin_copy_final_price,
+        FinanceEngine.formatMoney(result.finalPrice, decimalSeparator)
+    )
+    val copySaveLine = stringResource(
+        R.string.fin_copy_you_save,
+        FinanceEngine.formatMoney(result.savedAmount, decimalSeparator)
+    )
+    val copyDiscountLine = stringResource(
+        R.string.fin_copy_effective_discount,
+        FinanceEngine.formatPercent(result.effectiveDiscountPercent, decimalSeparator)
+    )
     val copyPayload = buildString {
-        appendLine("Итоговая цена: ${FinanceEngine.formatMoney(result.finalPrice, decimalSeparator)}")
-        appendLine("Вы экономите: ${FinanceEngine.formatMoney(result.savedAmount, decimalSeparator)}")
-        append("Итоговая скидка: ${FinanceEngine.formatPercent(result.effectiveDiscountPercent, decimalSeparator)}")
+        appendLine(copyFinalPriceLine)
+        appendLine(copySaveLine)
+        append(copyDiscountLine)
     }
+    val copyCalcDesc = stringResource(R.string.fin_copy_calculation_desc)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -1233,15 +1335,15 @@ private fun DiscountSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClickLabel = "Скопировать расчёт",
+                onClickLabel = copyCalcDesc,
                 onClick = { onCopySummary(copyPayload) },
-                onLongClickLabel = "Скопировать расчёт",
+                onLongClickLabel = copyCalcDesc,
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Цена со скидкой",
+                text = stringResource(R.string.fin_discounted_price),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1254,20 +1356,20 @@ private fun DiscountSummaryCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            SummaryMetricRow("Вы экономите", FinanceEngine.formatMoney(result.savedAmount, decimalSeparator))
-            SummaryMetricRow("Общая скидка", FinanceEngine.formatPercent(result.effectiveDiscountPercent, decimalSeparator))
+            SummaryMetricRow(stringResource(R.string.fin_you_save), FinanceEngine.formatMoney(result.savedAmount, decimalSeparator))
+            SummaryMetricRow(stringResource(R.string.fin_total_discount), FinanceEngine.formatPercent(result.effectiveDiscountPercent, decimalSeparator))
 
             val total = result.originalPrice.coerceAtLeast(0.01)
             ProportionBar(
-                firstLabel = "К оплате",
+                firstLabel = stringResource(R.string.fin_to_pay),
                 firstRatio = (result.finalPrice / total).toFloat(),
-                secondLabel = "Экономия"
+                secondLabel = stringResource(R.string.fin_savings)
             )
 
             SummaryActionsRow(
                 onCopy = { onCopySummary(copyPayload) },
                 onInsert = { onInsertFinal(result.finalPrice) },
-                insertLabel = "В калькулятор"
+                insertLabel = stringResource(R.string.fin_to_calculator)
             )
         }
     }
@@ -1283,18 +1385,34 @@ private fun VatSummaryCard(
     onInsertResult: (Double) -> Unit
 ) {
     if (result == null) {
-        InvalidInputHintCard("Введите корректную сумму и ставку НДС")
+        InvalidInputHintCard(stringResource(R.string.fin_invalid_vat_input))
         return
     }
 
     val headlineValue = if (mode == VatMode.ADD) result.amountWithVat else result.amountWithoutVat
-    val headlineTitle = if (mode == VatMode.ADD) "Сумма с НДС" else "Сумма без НДС"
+    val headlineTitle = stringResource(
+        if (mode == VatMode.ADD) R.string.fin_amount_incl_vat else R.string.fin_amount_excl_vat
+    )
 
+    val copyExclLine = stringResource(
+        R.string.fin_copy_amount_excl_vat,
+        FinanceEngine.formatMoney(result.amountWithoutVat, decimalSeparator)
+    )
+    val copyVatLine = stringResource(
+        R.string.fin_copy_vat_line,
+        FinanceEngine.formatPercent(result.vatRatePercent, decimalSeparator),
+        FinanceEngine.formatMoney(result.vatAmount, decimalSeparator)
+    )
+    val copyInclLine = stringResource(
+        R.string.fin_copy_amount_incl_vat,
+        FinanceEngine.formatMoney(result.amountWithVat, decimalSeparator)
+    )
     val copyPayload = buildString {
-        appendLine("Сумма без НДС: ${FinanceEngine.formatMoney(result.amountWithoutVat, decimalSeparator)}")
-        appendLine("НДС (${FinanceEngine.formatPercent(result.vatRatePercent, decimalSeparator)}): ${FinanceEngine.formatMoney(result.vatAmount, decimalSeparator)}")
-        append("Сумма с НДС: ${FinanceEngine.formatMoney(result.amountWithVat, decimalSeparator)}")
+        appendLine(copyExclLine)
+        appendLine(copyVatLine)
+        append(copyInclLine)
     }
+    val copyCalcDesc = stringResource(R.string.fin_copy_calculation_desc)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -1304,9 +1422,9 @@ private fun VatSummaryCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
-                onClickLabel = "Скопировать расчёт",
+                onClickLabel = copyCalcDesc,
                 onClick = { onCopySummary(copyPayload) },
-                onLongClickLabel = "Скопировать расчёт",
+                onLongClickLabel = copyCalcDesc,
                 onLongClick = { onCopySummary(copyPayload) }
             )
     ) {
@@ -1325,17 +1443,20 @@ private fun VatSummaryCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            SummaryMetricRow("Сумма без НДС", FinanceEngine.formatMoney(result.amountWithoutVat, decimalSeparator))
+            SummaryMetricRow(stringResource(R.string.fin_amount_excl_vat), FinanceEngine.formatMoney(result.amountWithoutVat, decimalSeparator))
             SummaryMetricRow(
-                "Сумма НДС (${FinanceEngine.formatPercent(result.vatRatePercent, decimalSeparator)})",
+                stringResource(
+                    R.string.fin_vat_amount_rate,
+                    FinanceEngine.formatPercent(result.vatRatePercent, decimalSeparator)
+                ),
                 FinanceEngine.formatMoney(result.vatAmount, decimalSeparator)
             )
-            SummaryMetricRow("Сумма с НДС", FinanceEngine.formatMoney(result.amountWithVat, decimalSeparator))
+            SummaryMetricRow(stringResource(R.string.fin_amount_incl_vat), FinanceEngine.formatMoney(result.amountWithVat, decimalSeparator))
 
             SummaryActionsRow(
                 onCopy = { onCopySummary(copyPayload) },
                 onInsert = { onInsertResult(headlineValue) },
-                insertLabel = "В калькулятор"
+                insertLabel = stringResource(R.string.fin_to_calculator)
             )
         }
     }

@@ -69,7 +69,7 @@ enum class AngleMode {
 
     fun unitSuffix(): String = when (this) {
         DEG -> "°"
-        RAD -> " рад"
+        RAD -> EngineStrings.t(" рад", " rad")
         GRAD -> " grad"
     }
 

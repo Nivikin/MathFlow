@@ -135,7 +135,7 @@ object UserVariableManager {
     ): ExpressionNode {
         if (variables.isEmpty()) return node
         if (depth > MAX_EXPANSION_DEPTH) {
-            throw DomainError("Слишком глубокая вложенность переменных", node.sourceRange)
+            throw DomainError(EngineStrings.t("Слишком глубокая вложенность переменных", "Variable nesting is too deep"), node.sourceRange)
         }
         return when (node) {
             is NumberLiteral -> node
@@ -145,7 +145,7 @@ object UserVariableManager {
                 val variable = resolve(variables, node.name) ?: return node
                 val cycleKey = variable.name.lowercase()
                 if (cycleKey in stack) {
-                    throw DomainError("Циклическая ссылка в переменной «${variable.name}»", node.sourceRange)
+                    throw DomainError(EngineStrings.t("Циклическая ссылка в переменной «${variable.name}»", "Circular reference in variable \"${variable.name}\""), node.sourceRange)
                 }
                 stack.add(cycleKey)
                 val expanded = try {
@@ -208,12 +208,15 @@ object UserVariableManager {
         val cleanName = name.trim()
         if (!isValidVariableName(cleanName, allowUppercaseI)) {
             return UserVariableEvaluation.Invalid(
-                "Недопустимое имя: используйте буквы, цифры и _, без зарезервированных слов"
+                EngineStrings.t(
+                    "Недопустимое имя: используйте буквы, цифры и _, без зарезервированных слов",
+                    "Invalid name: use letters, digits, and _, avoiding reserved words"
+                )
             )
         }
         val cleanExpr = expression.trim()
         if (cleanExpr.isEmpty()) {
-            return UserVariableEvaluation.Invalid("Введите число или выражение")
+            return UserVariableEvaluation.Invalid(EngineStrings.t("Введите число или выражение", "Enter a number or expression"))
         }
         val withoutSelf = existingVariables.filterKeys { key ->
             if (cleanName == "I" || cleanName == "i") key != cleanName
@@ -222,10 +225,10 @@ object UserVariableManager {
         val tree = try {
             ExpressionParser(cleanExpr, withoutSelf.keys).parse()
         } catch (error: MathEngineError) {
-            return UserVariableEvaluation.Invalid(error.message ?: "Проверьте синтаксис")
+            return UserVariableEvaluation.Invalid(error.message ?: EngineStrings.t("Проверьте синтаксис", "Check the syntax"))
         }
         if (firstSelfReference(tree, cleanName) != null) {
-            return UserVariableEvaluation.Invalid("Переменная «$cleanName» не может ссылаться сама на себя")
+            return UserVariableEvaluation.Invalid(EngineStrings.t("Переменная «$cleanName» не может ссылаться сама на себя", "Variable \"$cleanName\" cannot reference itself"))
         }
         val validation = ExpressionValidator.validatePlan(
             source = cleanExpr,
@@ -235,7 +238,7 @@ object UserVariableManager {
             userVariables = withoutSelf
         )
         if (!validation.validation.canEvaluate) {
-            return UserVariableEvaluation.Invalid(validation.validation.message ?: "Проверьте выражение")
+            return UserVariableEvaluation.Invalid(validation.validation.message ?: EngineStrings.t("Проверьте выражение", "Check the expression"))
         }
         val result = NumericExpressionEngine.evaluate(
             NumericRequest(
@@ -259,7 +262,7 @@ object UserVariableManager {
             is MathResult.Failure -> UserVariableEvaluation.Invalid(result.message)
             is MathResult.Undefined -> UserVariableEvaluation.Invalid(result.reason)
             is MathResult.Unsupported -> UserVariableEvaluation.Invalid(result.reason)
-            else -> UserVariableEvaluation.Invalid("Поддерживаются числовые и комплексные значения")
+            else -> UserVariableEvaluation.Invalid(EngineStrings.t("Поддерживаются числовые и комплексные значения", "Numeric and complex values are supported"))
         }
     }
 

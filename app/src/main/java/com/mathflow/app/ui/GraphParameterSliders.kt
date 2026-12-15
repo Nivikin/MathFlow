@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -166,7 +167,11 @@ internal fun GraphParameterSlidersPanel(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                                contentDescription = if (isPlaying) "Пауза" else "Анимировать параметр",
+                                contentDescription = if (isPlaying) {
+                                    stringResource(R.string.graph_cd_pause)
+                                } else {
+                                    stringResource(R.string.graph_cd_animate_param)
+                                },
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -179,7 +184,8 @@ internal fun GraphParameterSlidersPanel(
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.width(66.dp),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Slider(
                         value = curVal.toFloat().coerceIn(-10f, 10f),

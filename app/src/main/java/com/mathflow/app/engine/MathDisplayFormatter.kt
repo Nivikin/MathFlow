@@ -102,7 +102,7 @@ object MathDisplayFormatter {
         decimalSeparator: Char = '.'
     ): String {
         if (value.compareTo(BigDecimal.ZERO) == 0) return "0"
-        val sigFigs = (precision.coerceIn(1, 10) + 1).coerceIn(2, 11)
+        val sigFigs = (precision.coerceIn(1, 15) + 1).coerceIn(2, 16)
         val rounded = value.round(MathContext(sigFigs, RoundingMode.HALF_UP)).stripTrailingZeros()
         if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
         val neg = rounded.signum() < 0
@@ -151,22 +151,22 @@ object MathDisplayFormatter {
         if (bd.compareTo(BigDecimal.ZERO) == 0) return null
 
         val prefix = when (exp3) {
-            -24 -> "и"
-            -21 -> "з"
-            -18 -> "а"
-            -15 -> "ф"
-            -12 -> "п"
-            -9 -> "н"
-            -6 -> "мк"
-            -3 -> "м"
-            3 -> "к"
-            6 -> "М"
-            9 -> "Г"
-            12 -> "Т"
-            15 -> "П"
-            18 -> "Э"
-            21 -> "З"
-            24 -> "И"
+            -24 -> EngineStrings.t("и", "y")
+            -21 -> EngineStrings.t("з", "z")
+            -18 -> EngineStrings.t("а", "a")
+            -15 -> EngineStrings.t("ф", "f")
+            -12 -> EngineStrings.t("п", "p")
+            -9 -> EngineStrings.t("н", "n")
+            -6 -> EngineStrings.t("мк", "μ")
+            -3 -> EngineStrings.t("м", "m")
+            3 -> EngineStrings.t("к", "k")
+            6 -> EngineStrings.t("М", "M")
+            9 -> EngineStrings.t("Г", "G")
+            12 -> EngineStrings.t("Т", "T")
+            15 -> EngineStrings.t("П", "P")
+            18 -> EngineStrings.t("Э", "E")
+            21 -> EngineStrings.t("З", "Z")
+            24 -> EngineStrings.t("И", "Y")
             else -> null
         }
         var plain = bd.stripTrailingZeros().toPlainString()
@@ -232,18 +232,18 @@ object MathDisplayFormatter {
                 if (decimalSeparator != '.') raw.replace('.', decimalSeparator) else raw
             }
             NumberFormatMode.FIX -> {
-                val scale = precision.coerceIn(0, 10)
+                val scale = precision.coerceIn(0, 15)
                 val fixed = bd.setScale(scale, RoundingMode.HALF_UP).toPlainString()
                     .replace('-', '−')
                 if (decimalSeparator != '.') fixed.replace('.', decimalSeparator) else fixed
             }
-            NumberFormatMode.SCI -> formatScientific(bd, precision.coerceIn(1, 10), decimalSeparator)
+            NumberFormatMode.SCI -> formatScientific(bd, precision.coerceIn(1, 15), decimalSeparator)
             NumberFormatMode.ENG -> {
                 if (bd.compareTo(BigDecimal.ZERO) == 0) return "0"
                 val absVal = bd.abs().stripTrailingZeros()
                 val rawExp = absVal.precision() - absVal.scale() - 1
                 var exp3 = Math.floorDiv(rawExp, 3) * 3
-                val sigDigits = precision.coerceIn(1, 10)
+                val sigDigits = precision.coerceIn(1, 15)
                 var scaled = bd.movePointLeft(exp3).round(MathContext(sigDigits + 1, RoundingMode.HALF_UP))
                 if (scaled.abs() >= BigDecimal("1000")) {
                     exp3 += 3

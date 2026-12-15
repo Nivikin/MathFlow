@@ -90,6 +90,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -101,6 +102,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.GraphEngine
 import com.mathflow.app.engine.GrayImage
 import com.mathflow.app.engine.ImagePreprocessor
@@ -132,9 +134,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class ScannerInputMode(val label: String) {
-    CAMERA("Камера"),
-    DRAW("Рисовать")
+private enum class ScannerInputMode {
+    CAMERA,
+    DRAW;
+
+    val label: String
+        get() = when (this) {
+            CAMERA -> EngineStrings.t("Камера", "Camera")
+            DRAW -> EngineStrings.t("Рисовать", "Draw")
+        }
 }
 
 private val QUICK_FIX_TOKENS = listOf("x", "y", "^", "/", "√(", "log(", ";", "=", "(", ")", "+", "-", "*")
@@ -248,7 +256,7 @@ fun CameraScanScreen(
             }
             if (ocrEngine == null) {
                 statusError = ocrEngineLoad.exceptionOrNull()?.localizedMessage
-                    ?: "Не удалось загрузить офлайн-модель распознавания"
+                    ?: context.getString(R.string.scan_error_model_load)
                 isProcessing = false
                 return@launch
             }
@@ -258,7 +266,10 @@ fun CameraScanScreen(
                 }
                 ocrEngine.recognize(gray)
             }.onFailure { err ->
-                statusError = "Ошибка распознавания: ${err.localizedMessage ?: "попробуйте ещё раз"}"
+                statusError = context.getString(
+                    R.string.scan_error_recognition,
+                    err.localizedMessage ?: context.getString(R.string.scan_error_try_again)
+                )
             }.getOrNull()
             ocrResult = result
             editableLatex = result?.latex.orEmpty()
@@ -272,7 +283,7 @@ fun CameraScanScreen(
                 recognized
             }
             if (editableFormula.isBlank()) {
-                statusError = "Формула не распознана. Поднесите камеру ближе или введите вручную ниже."
+                statusError = context.getString(R.string.scan_error_not_recognized)
             }
             isProcessing = false
         }
@@ -290,7 +301,7 @@ fun CameraScanScreen(
                     processBitmapForOcr(decoded)
                 } else {
                     isProcessing = false
-                    statusError = "Не удалось открыть выбранное изображение"
+                    statusError = context.getString(R.string.scan_error_open_image)
                 }
             }
         }
@@ -378,7 +389,7 @@ fun CameraScanScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(onClick = onClose, modifier = Modifier.size(42.dp)) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.scan_back))
                     }
                     LiquidSegmentedSlider(
                         options = ScannerInputMode.entries,
@@ -475,7 +486,7 @@ fun CameraScanScreen(
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.scan_back))
                             }
                         }
                         LiquidSegmentedSlider(
@@ -503,7 +514,7 @@ fun CameraScanScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         painter = painterResource(if (torchEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off),
-                                        contentDescription = if (torchEnabled) "Выключить вспышку" else "Включить вспышку",
+                                        contentDescription = stringResource(if (torchEnabled) R.string.scan_flash_off else R.string.scan_flash_on),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -517,7 +528,7 @@ fun CameraScanScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Тап — фокус · Щипок — зум · Потяните рамку",
+                            text = stringResource(R.string.scan_camera_hint),
                             color = Color.White.copy(alpha = 0.80f),
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
@@ -551,10 +562,10 @@ fun CameraScanScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Камера недоступна", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.scan_camera_unavailable_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                             Button(onClick = { galleryLauncher.launch("image/*") }) {
-                                Text("Выбрать фото из галереи")
+                                Text(stringResource(R.string.scan_pick_from_gallery), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -602,9 +613,11 @@ fun CameraScanScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "Предпросмотр · нажмите для решения",
+                                        text = stringResource(R.string.scan_live_preview_hint),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.72f)
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (liveDoc != null) {
                                         MathFieldView(
@@ -644,10 +657,12 @@ fun CameraScanScreen(
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ) {
                                     Text(
-                                        text = "Решить",
+                                        text = stringResource(R.string.scan_solve),
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -669,10 +684,12 @@ fun CameraScanScreen(
                             modifier = Modifier.width(88.dp)
                         ) {
                             Text(
-                                text = "Галерея",
-                                modifier = Modifier.padding(vertical = 10.dp),
+                                text = stringResource(R.string.scan_gallery),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                                 style = MaterialTheme.typography.labelLarge,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -720,14 +737,14 @@ fun CameraScanScreen(
                                                         processBitmapForOcr(cropped)
                                                     } else {
                                                         isProcessing = false
-                                                        statusError = "Не удалось получить кадр с камеры"
+                                                        statusError = context.getString(R.string.scan_error_capture_frame)
                                                     }
                                                 }
                                             }
 
                                             override fun onError(exception: ImageCaptureException) {
                                                 isProcessing = false
-                                                statusError = exception.localizedMessage ?: "Ошибка съёмки"
+                                                statusError = exception.localizedMessage ?: context.getString(R.string.scan_error_capture)
                                             }
                                         }
                                     )

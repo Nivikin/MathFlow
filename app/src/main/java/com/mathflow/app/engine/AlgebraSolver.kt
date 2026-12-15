@@ -18,17 +18,32 @@ object EquationParser {
                 '(' -> depth++
                 ')' -> depth--
                 '=' -> if (depth == 0) {
-                    if (separator >= 0) throw SyntaxError("Уравнение должно содержать один знак =", SourceRange(index, index + 1))
+                    if (separator >= 0) throw SyntaxError(
+                        EngineStrings.t("Уравнение должно содержать один знак =", "Equation must contain a single = sign"),
+                        SourceRange(index, index + 1)
+                    )
                     separator = index
                 }
             }
-            if (depth < 0) throw SyntaxError("Лишняя закрывающая скобка", SourceRange(index, index + 1))
+            if (depth < 0) throw SyntaxError(
+                EngineStrings.t("Лишняя закрывающая скобка", "Extra closing parenthesis"),
+                SourceRange(index, index + 1)
+            )
         }
-        if (depth != 0) throw SyntaxError("Не закрыта скобка", SourceRange(source.length, source.length))
-        if (separator < 0) throw SyntaxError("Уравнение должно содержать знак =", SourceRange(source.length, source.length))
+        if (depth != 0) throw SyntaxError(
+            EngineStrings.t("Не закрыта скобка", "Unclosed parenthesis"),
+            SourceRange(source.length, source.length)
+        )
+        if (separator < 0) throw SyntaxError(
+            EngineStrings.t("Уравнение должно содержать знак =", "Equation must contain an = sign"),
+            SourceRange(source.length, source.length)
+        )
         val leftText = source.substring(0, separator).trim()
         val rightText = source.substring(separator + 1).trim()
-        if (leftText.isEmpty() || rightText.isEmpty()) throw SyntaxError("Обе части уравнения должны быть заполнены", SourceRange(separator, separator + 1))
+        if (leftText.isEmpty() || rightText.isEmpty()) throw SyntaxError(
+            EngineStrings.t("Обе части уравнения должны быть заполнены", "Both sides of the equation must be filled"),
+            SourceRange(separator, separator + 1)
+        )
         return ParsedEquation(source, ExpressionParser(leftText).parse(), ExpressionParser(rightText).parse())
     }
 }
@@ -68,9 +83,9 @@ data class EquationSolveResult(
     val steps: List<SolutionStep> = emptyList()
 ) {
     val summary: String get() = when (val set = solutions) {
-        is EquationSolutionSet.InfiniteSolutions -> "Бесконечно много решений"
-        EquationSolutionSet.NoSolutions -> "Решений нет"
-        is EquationSolutionSet.NoRealSolutions -> set.complexSummary ?: "Действительных решений нет"
+        is EquationSolutionSet.InfiniteSolutions -> EngineStrings.t("Бесконечно много решений", "Infinitely many solutions")
+        EquationSolutionSet.NoSolutions -> EngineStrings.t("Решений нет", "No solutions")
+        is EquationSolutionSet.NoRealSolutions -> set.complexSummary ?: EngineStrings.t("Действительных решений нет", "No real solutions")
         is EquationSolutionSet.Roots -> set.formattedSummary ?: formatRootList(set.variable, set.roots)
     }
 
@@ -79,7 +94,14 @@ data class EquationSolveResult(
             if (roots.size == 1) {
                 val root = roots.single()
                 return when (root) {
-                    is EquationRoot.Exact -> if (root.multiplicity > 1) "$variable = ${root.value} (кратность ${root.multiplicity})" else "$variable = ${root.value}"
+                    is EquationRoot.Exact -> if (root.multiplicity > 1) {
+                        EngineStrings.t(
+                            "$variable = ${root.value} (кратность ${root.multiplicity})",
+                            "$variable = ${root.value} (multiplicity ${root.multiplicity})"
+                        )
+                    } else {
+                        "$variable = ${root.value}"
+                    }
                     is EquationRoot.Approximate -> "$variable = ${root.exactForm}"
                 }
             }
@@ -109,7 +131,12 @@ object EquationSolver {
         val variables = collectVariables(equation.left) + collectVariables(equation.right)
         val preferredHint = variableHint?.lowercase()
         if (preferredHint != null && preferredHint !in variables && variables.isNotEmpty()) {
-            throw UnsupportedOperation("Уравнение не содержит переменную $preferredHint")
+            throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Уравнение не содержит переменную $preferredHint",
+                    "Equation does not contain variable $preferredHint"
+                )
+            )
         }
 
         if (containsImaginaryUnit(equation.left) || containsImaginaryUnit(equation.right)) {
@@ -126,7 +153,8 @@ object EquationSolver {
         val rationalAttempt = runCatching { solveRationalEquation(source, equation.left, equation.right, preferredHint) }
         rationalAttempt.getOrNull()?.let { return it }
         rationalAttempt.exceptionOrNull()?.let { err ->
-            if (err is UnsupportedOperation && err.message?.contains("области определения") == true) throw err
+            val domainMarker = EngineStrings.t("области определения", "domain analysis")
+            if (err is UnsupportedOperation && err.message?.contains(domainMarker) == true) throw err
         }
 
         // Try exponential and logarithmic equations (single variable)

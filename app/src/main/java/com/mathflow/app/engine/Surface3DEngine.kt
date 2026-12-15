@@ -138,7 +138,9 @@ object Surface3DEngine {
         params: Map<String, Double> = emptyMap()
     ): Surface3DGrid {
         val clean = normalizeFormula(rawExpr)
-        require(clean.isNotEmpty()) { "Введите функцию z = f(x, y)" }
+        require(clean.isNotEmpty()) {
+            EngineStrings.t("Введите функцию z = f(x, y)", "Enter a function z = f(x, y)")
+        }
         val ast = ExpressionParser(clean).parse()
         val detectedParams = detectFreeParameters(ast)
         val mergedParams = if (detectedParams.isEmpty()) {
@@ -178,7 +180,12 @@ object Surface3DEngine {
         }
 
         if (finiteCount < 4) {
-            error("Функция не определена на выбранной области")
+            error(
+                EngineStrings.t(
+                    "Функция не определена на выбранной области",
+                    "Function is undefined on the selected domain"
+                )
+            )
         }
 
         // Compute robust percentile range (2%..98%) so poles like 1/(x^2+y^2) don't flatten the surface

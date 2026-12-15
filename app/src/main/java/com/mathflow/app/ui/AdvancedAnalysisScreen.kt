@@ -49,15 +49,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.CalculusEngine
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.OdeMethod
@@ -78,10 +81,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-private enum class AnalysisToolTab(val label: String) {
-    PARTIAL_GRAD("∂f/∂x и ∇f"),
-    ODE("ОДУ (RK4)"),
-    TAYLOR("Ряд Тейлора")
+private enum class AnalysisToolTab {
+    PARTIAL_GRAD,
+    ODE,
+    TAYLOR;
+
+    val label: String
+        get() = when (this) {
+            PARTIAL_GRAD -> EngineStrings.t("∂f/∂x и ∇f", "∂f/∂x & ∇f")
+            ODE -> EngineStrings.t("ОДУ (RK4)", "ODE (RK4)")
+            TAYLOR -> EngineStrings.t("Ряд Тейлора", "Taylor series")
+        }
 }
 
 @Composable
@@ -98,7 +108,7 @@ fun AdvancedAnalysisScreen(
     val glassSurface = palette.cardSurface
     val glassBorder = palette.cardBorder
     val angle = if (angleMode == "RAD") AngleMode.RAD else AngleMode.DEG
-    val copyController = rememberCopyController("MathFlow Анализ")
+    val copyController = rememberCopyController(stringResource(R.string.adv_copy_label))
 
     var selectedTab by remember { mutableStateOf(AnalysisToolTab.PARTIAL_GRAD) }
 
@@ -126,7 +136,7 @@ fun AdvancedAnalysisScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
-                    title = "Высший анализ",
+                    title = stringResource(R.string.adv_title),
                     onBack = onClose
                 )
 
@@ -193,7 +203,7 @@ fun AdvancedAnalysisScreen(
                                             OutlinedTextField(
                                                 value = partialExpr,
                                                 onValueChange = { partialExpr = it },
-                                                label = { Text("Функция f(x, y, z)") },
+                                                label = { Text(stringResource(R.string.adv_func_xyz)) },
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
@@ -212,7 +222,7 @@ fun AdvancedAnalysisScreen(
                                                 OutlinedTextField(
                                                     value = partialVar,
                                                     onValueChange = { partialVar = it.take(3) },
-                                                    label = { Text("Переменная ∂") },
+                                                    label = { Text(stringResource(R.string.adv_var_partial), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                     singleLine = true,
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier.weight(0.85f)
@@ -220,7 +230,7 @@ fun AdvancedAnalysisScreen(
                                                 OutlinedTextField(
                                                     value = gradVars,
                                                     onValueChange = { gradVars = it },
-                                                    label = { Text("Переменные ∇f") },
+                                                    label = { Text(stringResource(R.string.adv_vars_grad), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                     singleLine = true,
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier.weight(1.35f)
@@ -243,7 +253,7 @@ fun AdvancedAnalysisScreen(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "Частная производная ∂f/∂${partialVar.trim().ifEmpty { "x" }}",
+                                                text = stringResource(R.string.adv_partial_derivative_label, partialVar.trim().ifEmpty { "x" }),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold
@@ -260,18 +270,18 @@ fun AdvancedAnalysisScreen(
                                                         onClick = { onOpenSteps(res.expression, res.derivative, res.steps) },
                                                         shape = RoundedCornerShape(12.dp)
                                                     ) {
-                                                        Text("Ход решения")
+                                                        Text(stringResource(R.string.adv_solution_steps), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
                                                     OutlinedButton(
                                                         onClick = { copyText(res.derivative) },
                                                         shape = RoundedCornerShape(12.dp)
                                                     ) {
-                                                        Text("Копировать")
+                                                        Text(stringResource(R.string.adv_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
                                                 }
                                             } else {
                                                 Text(
-                                                    text = partialResult.exceptionOrNull()?.message ?: "Проверьте выражение",
+                                                    text = partialResult.exceptionOrNull()?.message ?: stringResource(R.string.adv_check_expression),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colorScheme.error
                                                 )
@@ -293,7 +303,7 @@ fun AdvancedAnalysisScreen(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "Градиент ∇f",
+                                                text = stringResource(R.string.adv_gradient_label),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold
@@ -316,11 +326,11 @@ fun AdvancedAnalysisScreen(
                                                     onClick = { onOpenSteps(g.expression, g.formattedVector, g.steps) },
                                                     shape = RoundedCornerShape(12.dp)
                                                 ) {
-                                                    Text("Показать шаги ∇f")
+                                                    Text(stringResource(R.string.adv_show_grad_steps), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             } else {
                                                 Text(
-                                                    text = gradResult.exceptionOrNull()?.message ?: "Проверьте выражение",
+                                                    text = gradResult.exceptionOrNull()?.message ?: stringResource(R.string.adv_check_expression),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colorScheme.error
                                                 )
@@ -332,23 +342,27 @@ fun AdvancedAnalysisScreen(
                         }
 
                         AnalysisToolTab.ODE -> {
+                            val errX0 = stringResource(R.string.adv_err_x0)
+                            val errY0 = stringResource(R.string.adv_err_y0)
+                            val errX1 = stringResource(R.string.adv_err_x1)
+                            val errStep = stringResource(R.string.adv_err_step)
                             val odeResult by produceState(
                                 initialValue = runCatching {
-                                    val x0Val = parseLocalizedDouble(odeX0) ?: error("Некорректное x₀")
-                                    val y0Val = parseLocalizedDouble(odeY0) ?: error("Некорректное y₀")
-                                    val x1Val = parseLocalizedDouble(odeX1) ?: error("Некорректное x₁")
-                                    val hVal = parseLocalizedDouble(odeStep) ?: error("Некорректный шаг h")
+                                    val x0Val = parseLocalizedDouble(odeX0) ?: error(errX0)
+                                    val y0Val = parseLocalizedDouble(odeY0) ?: error(errY0)
+                                    val x1Val = parseLocalizedDouble(odeX1) ?: error(errX1)
+                                    val hVal = parseLocalizedDouble(odeStep) ?: error(errStep)
                                     OdeSolver.solve(odeExpr, y0Val, x0Val, x1Val, hVal, odeMethod, angle)
                                 },
-                                odeExpr, odeX0, odeY0, odeX1, odeStep, odeMethod, angle
+                                odeExpr, odeX0, odeY0, odeX1, odeStep, odeMethod, angle, errX0, errY0, errX1, errStep
                             ) {
                                 delay(40L)
                                 value = withContext(Dispatchers.Default) {
                                     runCatching {
-                                        val x0Val = parseLocalizedDouble(odeX0) ?: error("Некорректное x₀")
-                                        val y0Val = parseLocalizedDouble(odeY0) ?: error("Некорректное y₀")
-                                        val x1Val = parseLocalizedDouble(odeX1) ?: error("Некорректное x₁")
-                                        val hVal = parseLocalizedDouble(odeStep) ?: error("Некорректный шаг h")
+                                        val x0Val = parseLocalizedDouble(odeX0) ?: error(errX0)
+                                        val y0Val = parseLocalizedDouble(odeY0) ?: error(errY0)
+                                        val x1Val = parseLocalizedDouble(odeX1) ?: error(errX1)
+                                        val hVal = parseLocalizedDouble(odeStep) ?: error(errStep)
                                         OdeSolver.solve(odeExpr, y0Val, x0Val, x1Val, hVal, odeMethod, angle)
                                     }
                                 }
@@ -417,7 +431,7 @@ fun AdvancedAnalysisScreen(
                                                 OutlinedTextField(
                                                     value = odeX1,
                                                     onValueChange = { odeX1 = it },
-                                                    label = { Text("Конечный x₁") },
+                                                    label = { Text(stringResource(R.string.adv_final_x1), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                     singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     shape = RoundedCornerShape(12.dp),
@@ -426,7 +440,7 @@ fun AdvancedAnalysisScreen(
                                                 OutlinedTextField(
                                                     value = odeStep,
                                                     onValueChange = { odeStep = it },
-                                                    label = { Text("Шаг h") },
+                                                    label = { Text(stringResource(R.string.adv_step_h), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                     singleLine = true,
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     shape = RoundedCornerShape(12.dp),
@@ -441,7 +455,7 @@ fun AdvancedAnalysisScreen(
                                 if (res == null) {
                                     item(key = "ode_error") {
                                         Text(
-                                            text = odeResult.exceptionOrNull()?.message ?: "Проверьте параметры ОДУ",
+                                            text = odeResult.exceptionOrNull()?.message ?: stringResource(R.string.adv_check_ode_params),
                                             color = colorScheme.error,
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.padding(horizontal = 4.dp)
@@ -475,7 +489,7 @@ fun AdvancedAnalysisScreen(
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                     LiquidHeaderActionPill(
-                                                        text = "Шаги",
+                                                        text = stringResource(R.string.adv_steps),
                                                         height = 32.dp,
                                                         onClick = { onOpenSteps("y' = ${res.expression}", finalStr, res.steps) }
                                                     )
@@ -484,7 +498,7 @@ fun AdvancedAnalysisScreen(
                                                     points = res.points,
                                                     lineColor = colorScheme.primary,
                                                     axisColor = colorScheme.outline.copy(alpha = 0.45f),
-                                                    accessibilityLabel = "График решения ОДУ y' = ${res.expression}, метод ${res.method.label}, конечное значение y ≈ $finalStr",
+                                                    accessibilityLabel = stringResource(R.string.adv_ode_plot_cd, res.expression, res.method.label, finalStr),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(175.dp)
@@ -501,7 +515,7 @@ fun AdvancedAnalysisScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text("x", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                                            Text("y(x) · ${res.points.size} точек", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                            Text(stringResource(R.string.adv_ode_points_count, res.points.size), style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
 
@@ -525,17 +539,18 @@ fun AdvancedAnalysisScreen(
                         }
 
                         AnalysisToolTab.TAYLOR -> {
+                            val errTaylorCenter = stringResource(R.string.adv_err_taylor_center)
                             val taylorResult by produceState(
                                 initialValue = runCatching {
-                                    val cVal = parseLocalizedDouble(taylorCenter) ?: error("Некорректная точка разложения x₀")
+                                    val cVal = parseLocalizedDouble(taylorCenter) ?: error(errTaylorCenter)
                                     CalculusEngine.taylorSeries(taylorExpr, "x", cVal, taylorOrder)
                                 },
-                                taylorExpr, taylorCenter, taylorOrder
+                                taylorExpr, taylorCenter, taylorOrder, errTaylorCenter
                             ) {
                                 delay(40L)
                                 value = withContext(Dispatchers.Default) {
                                     runCatching {
-                                        val cVal = parseLocalizedDouble(taylorCenter) ?: error("Некорректная точка разложения x₀")
+                                        val cVal = parseLocalizedDouble(taylorCenter) ?: error(errTaylorCenter)
                                         CalculusEngine.taylorSeries(taylorExpr, "x", cVal, taylorOrder)
                                     }
                                 }
@@ -559,7 +574,7 @@ fun AdvancedAnalysisScreen(
                                             OutlinedTextField(
                                                 value = taylorExpr,
                                                 onValueChange = { taylorExpr = it },
-                                                label = { Text("Функция f(x)") },
+                                                label = { Text(stringResource(R.string.adv_func_x)) },
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
@@ -574,14 +589,14 @@ fun AdvancedAnalysisScreen(
                                             OutlinedTextField(
                                                 value = taylorCenter,
                                                 onValueChange = { taylorCenter = it },
-                                                label = { Text("Точка разложения x₀") },
+                                                label = { Text(stringResource(R.string.adv_taylor_center)) },
                                                 singleLine = true,
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
-                                                text = "Порядок полинома n",
+                                                text = stringResource(R.string.adv_taylor_order),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colorScheme.onSurfaceVariant
                                             )
@@ -613,7 +628,7 @@ fun AdvancedAnalysisScreen(
                                         ) {
                                             if (tRes != null) {
                                                 Text(
-                                                    text = "Полином Тейлора P_${tRes.order}(x)",
+                                                    text = stringResource(R.string.adv_taylor_poly_title, tRes.order),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = colorScheme.primary,
                                                     fontWeight = FontWeight.SemiBold
@@ -628,18 +643,18 @@ fun AdvancedAnalysisScreen(
                                                         onClick = { onOpenGraph("${tRes.expression}; ${tRes.polynomial}") },
                                                         shape = RoundedCornerShape(12.dp)
                                                     ) {
-                                                        Text("Сравнить на графике")
+                                                        Text(stringResource(R.string.adv_compare_on_graph), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
                                                     OutlinedButton(
                                                         onClick = { onOpenSteps(tRes.expression, tRes.polynomial, tRes.steps) },
                                                         shape = RoundedCornerShape(12.dp)
                                                     ) {
-                                                        Text("Шаги")
+                                                        Text(stringResource(R.string.adv_steps), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
                                                 }
                                             } else {
                                                 Text(
-                                                    text = taylorResult.exceptionOrNull()?.message ?: "Не удалось разложить функцию",
+                                                    text = taylorResult.exceptionOrNull()?.message ?: stringResource(R.string.adv_taylor_failed),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colorScheme.error
                                                 )
@@ -674,12 +689,13 @@ private fun QuickMathSymbolBar(
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         tokens.forEach { token ->
+            val insertCd = stringResource(R.string.adv_insert_symbol_cd, token)
             Surface(
                 onClick = { onInsert(token) },
                 shape = RoundedCornerShape(10.dp),
                 color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
                 contentColor = colorScheme.onSecondaryContainer,
-                modifier = Modifier.semantics { contentDescription = "Вставить символ $token" }
+                modifier = Modifier.semantics { contentDescription = insertCd }
             ) {
                 Text(
                     text = token,

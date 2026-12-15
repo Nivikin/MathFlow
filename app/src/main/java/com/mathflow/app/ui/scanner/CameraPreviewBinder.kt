@@ -263,7 +263,7 @@ internal fun CameraPreviewBinder(
                         }
                     }
                 }.onFailure { err ->
-                    cameraError = err.localizedMessage ?: "Камера недоступна на этом устройстве"
+                    cameraError = err.localizedMessage ?: ctx.getString(R.string.scan_camera_unavailable_device)
                 }
             }, ContextCompat.getMainExecutor(ctx))
             previewView

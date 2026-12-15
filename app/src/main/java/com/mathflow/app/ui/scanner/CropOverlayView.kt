@@ -90,6 +90,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -261,12 +262,14 @@ internal fun ScannerPermissionView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.scan_back))
             }
             Text(
-                text = "Сканер формул",
+                text = stringResource(R.string.scan_formula_scanner_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 6.dp)
             )
         }
@@ -298,21 +301,20 @@ internal fun ScannerPermissionView(
                         }
                     }
                     Text(
-                        text = "Распознавание формул офлайн",
+                        text = stringResource(R.string.scan_offline_recognition_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Камера используется только для съёмки формул. " +
-                            "Распознавание дробей, степеней, логарифмов, уравнений и систем выполняется локально на устройстве без интернета.",
+                        text = stringResource(R.string.scan_camera_permission_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     if (permissionRequested) {
                         Text(
-                            text = "Доступ к камере не выдан. Вы можете разрешить его в настройках или выбрать фото из галереи.",
+                            text = stringResource(R.string.scan_camera_permission_denied),
                             style = MaterialTheme.typography.labelSmall,
                             color = colorScheme.error,
                             textAlign = TextAlign.Center
@@ -323,14 +325,14 @@ internal fun ScannerPermissionView(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Разрешить камеру")
+                        Text(stringResource(R.string.scan_allow_camera), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onPickGallery,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Выбрать фото из галереи")
+                        Text(stringResource(R.string.scan_pick_from_gallery), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

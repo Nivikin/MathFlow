@@ -47,7 +47,10 @@ object AsyncCalculationExecutor {
     }
 
     private fun timeoutPreview(): EvaluatedPreview = EvaluatedPreview(
-        validation = ExpressionValidation(ExpressionStatus.UNSUPPORTED, "Слишком сложное выражение"),
+        validation = ExpressionValidation(
+            ExpressionStatus.UNSUPPORTED,
+            EngineStrings.t("Слишком сложное выражение", "Expression is too complex")
+        ),
         result = null,
         primary = "",
         secondary = "",

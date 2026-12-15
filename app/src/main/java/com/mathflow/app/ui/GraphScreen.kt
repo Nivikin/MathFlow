@@ -72,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.CompiledGraphSpec
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.ExpressionNode
 import com.mathflow.app.engine.ExpressionParser
 import com.mathflow.app.engine.GraphEngine
@@ -118,11 +120,13 @@ import kotlinx.coroutines.delay
 
 internal val TRACE_DASH_EFFECT = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
-internal enum class GraphInteractionMode(val label: String) {
-    PAN("Обзор"),
-    TRACE("Точка"),
-    INTEGRAL("∫ₐᵇ"),
-    TABLE("Таблица")
+internal enum class GraphInteractionMode(private val labelRu: String, private val labelEn: String) {
+    PAN("Обзор", "Pan"),
+    TRACE("Точка", "Trace"),
+    INTEGRAL("∫ₐᵇ", "∫ₐᵇ"),
+    TABLE("Таблица", "Table");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
 private data class GraphCurveEntry(
@@ -131,14 +135,20 @@ private data class GraphCurveEntry(
     val visible: Boolean = true
 )
 
-private data class GraphPreset(val label: String, val expression: String)
+private data class GraphPreset(
+    private val labelRu: String,
+    private val labelEn: String,
+    val expression: String
+) {
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
+}
 
 private val GRAPH_PRESETS = listOf(
-    GraphPreset("a·sin(b·x)+c", "a*sin(b*x)+c"),
-    GraphPreset("x²−4; x+2", "x^2 - 4; x + 2"),
-    GraphPreset("r = a + cos(θ)", "r = a + cos(θ)"),
-    GraphPreset("Параметр.", "x = a*cos(t); y = b*sin(t)"),
-    GraphPreset("x² + y² = a²", "x^2 + y^2 = a^2")
+    GraphPreset("a·sin(b·x)+c", "a·sin(b·x)+c", "a*sin(b*x)+c"),
+    GraphPreset("x²−4; x+2", "x²−4; x+2", "x^2 - 4; x + 2"),
+    GraphPreset("r = a + cos(θ)", "r = a + cos(θ)", "r = a + cos(θ)"),
+    GraphPreset("Параметр.", "Parametric", "x = a*cos(t); y = b*sin(t)"),
+    GraphPreset("x² + y² = a²", "x² + y² = a²", "x^2 + y^2 = a^2")
 )
 
 private fun splitInitialCurves(source: String): List<GraphCurveEntry> {
@@ -393,24 +403,26 @@ fun GraphScreen(
         }
     }
 
-    val titleText = remember(spec, activeExpression) {
-        when (spec) {
-            is CompiledGraphSpec.EquationComparison, is CompiledGraphSpec.ImplicitEquation ->
-                MathDisplayFormatter.format(activeExpression).replace(Regex("\\s*=\\s*"), " = ")
-            is CompiledGraphSpec.DerivativeComparison -> "f(x) и f'(x)"
-            is CompiledGraphSpec.RegressionPlot -> MathDisplayFormatter.format(spec.equationLabel)
-            is CompiledGraphSpec.MultiFunction -> "Графики (${spec.functions.size})"
-            is CompiledGraphSpec.PolarCurve -> MathDisplayFormatter.format(spec.source)
-            is CompiledGraphSpec.ParametricCurve -> "Параметрическая кривая"
-            is CompiledGraphSpec.SingleFunction -> {
-                val formatted = MathDisplayFormatter.format(activeExpression)
-                if (formatted.startsWith("y =", ignoreCase = true) || formatted.startsWith("y=", ignoreCase = true)) {
-                    formatted
-                } else {
-                    "y = $formatted"
-                }
+    val titleText = when (spec) {
+        is CompiledGraphSpec.EquationComparison, is CompiledGraphSpec.ImplicitEquation ->
+            remember(activeExpression) { MathDisplayFormatter.format(activeExpression).replace(Regex("\\s*=\\s*"), " = ") }
+        is CompiledGraphSpec.DerivativeComparison -> stringResource(R.string.graph_title_derivative)
+        is CompiledGraphSpec.RegressionPlot -> remember(spec) { MathDisplayFormatter.format(spec.equationLabel) }
+        is CompiledGraphSpec.MultiFunction -> stringResource(R.string.graph_title_multi, spec.functions.size)
+        is CompiledGraphSpec.PolarCurve -> remember(spec) { MathDisplayFormatter.format(spec.source) }
+        is CompiledGraphSpec.ParametricCurve -> stringResource(R.string.graph_title_parametric)
+        is CompiledGraphSpec.SingleFunction -> remember(activeExpression) {
+            val formatted = MathDisplayFormatter.format(activeExpression)
+            if (formatted.startsWith("y =", ignoreCase = true) || formatted.startsWith("y=", ignoreCase = true)) {
+                formatted
+            } else {
+                "y = $formatted"
             }
-            else -> if (activeExpression.isBlank()) "Графики 2D" else MathDisplayFormatter.format(activeExpression)
+        }
+        else -> if (activeExpression.isBlank()) {
+            stringResource(R.string.graph_title_default)
+        } else {
+            remember(activeExpression) { MathDisplayFormatter.format(activeExpression) }
         }
     }
 
@@ -428,13 +440,13 @@ fun GraphScreen(
                 actions = {
                     if (regressionPlot == null) {
                         LiquidHeaderActionPill(
-                            text = if (editorExpanded) "Готово" else "f(x) +",
+                            text = if (editorExpanded) stringResource(R.string.graph_action_done) else "f(x) +",
                             emphasized = editorExpanded,
                             onClick = { editorExpanded = !editorExpanded }
                         )
                     }
                     LiquidHeaderActionPill(
-                        text = "Сброс",
+                        text = stringResource(R.string.graph_action_reset),
                         onClick = {
                             centerX = initialViewport.first
                             centerY = initialViewport.second
@@ -543,7 +555,12 @@ fun GraphScreen(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.height(34.dp)
                             ) {
-                                Text("+ Добавить функцию", style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    stringResource(R.string.graph_add_function),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -593,8 +610,8 @@ fun GraphScreen(
                 ) {
                     when (spec) {
                         is CompiledGraphSpec.RegressionPlot -> {
-                            LegendDot("Модель", primaryColor)
-                            LegendDot("Точки (${spec.points.size})", tertiaryColor)
+                            LegendDot(stringResource(R.string.graph_legend_model), primaryColor)
+                            LegendDot(stringResource(R.string.graph_legend_points, spec.points.size), tertiaryColor)
                             Text(
                                 text = spec.rSquaredText,
                                 style = MaterialTheme.typography.labelMedium,
@@ -754,7 +771,8 @@ fun GraphScreen(
                                 text = "$tag ${pt.label}",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

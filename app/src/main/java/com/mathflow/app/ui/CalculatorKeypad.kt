@@ -1,5 +1,6 @@
 package com.mathflow.app.ui
 
+import com.mathflow.app.ui.theme.LocalAppLanguage
 import com.mathflow.app.ui.theme.currentLiquidPalette
 
 import androidx.annotation.DrawableRes
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.PhysicalConstantCategory
 import com.mathflow.app.engine.PhysicalConstantSpec
 import com.mathflow.app.engine.PhysicalConstants
@@ -93,6 +96,8 @@ fun KeyboardModeRow(
     rowHeight: Dp,
     onSelect: (CalculatorKeyboardMode) -> Unit
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val appLanguage = LocalAppLanguage.current
     LiquidSegmentedSlider(
         options = CalculatorKeyboardMode.entries,
         selected = selected,
@@ -238,7 +243,7 @@ fun ContextFunctionRow(
             }
         }
         CalculatorKey(
-            label = "Ещё",
+            label = stringResource(R.string.calc_more),
             modifier = Modifier.weight(1f).fillMaxHeight(),
             height = rowHeight,
             role = KeypadKeyRole.DIGIT,
@@ -258,13 +263,14 @@ fun MainKeypadGrid(
     onKey: (String) -> Unit,
     onLongKey: (String) -> Unit
 ) {
+    val solveLabel = stringResource(R.string.calc_solve)
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         MAIN_KEYPAD_ROWS.forEach { row ->
             Row(modifier = Modifier.fillMaxWidth().height(keyHeight), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { rawKey ->
                     val isEqualsSlot = rawKey == "="
                     val displayLabel = when {
-                        isEqualsSlot && algebraMode -> "Решить"
+                        isEqualsSlot && algebraMode -> solveLabel
                         rawKey == "," -> decimalSeparator.toString()
                         else -> rawKey
                     }
@@ -293,14 +299,14 @@ fun MainKeypadGrid(
                         cornerRadius = 18.dp,
                         enabled = enabled,
                         fontSize = when {
-                            displayLabel == "Решить" -> 13.sp
+                            isEqualsSlot && algebraMode -> 13.sp
                             rawKey == "," || rawKey == "." -> 23.sp
                             isOperator || isEqualsSlot -> 22.sp
                             rawKey == "AC" || rawKey == "()" -> 16.sp
                             else -> 20.sp
                         },
                         verticalGlyphOffset = if (rawKey == "," || rawKey == ".") (-3).dp else 0.dp,
-                        onClick = { onKey(displayLabel) },
+                        onClick = { onKey(if (isEqualsSlot) "=" else displayLabel) },
                         onLongClick = hint?.let { { onLongKey(rawKey) } }
                     )
                 }
@@ -328,6 +334,8 @@ fun CalculatorKey(
     onLongClick: (() -> Unit)? = null,
     onRepeatPress: (() -> Unit)? = null
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val appLanguage = LocalAppLanguage.current
     val resolvedRole = role ?: when {
         isPrimary -> KeypadKeyRole.PRIMARY_GLASS
         isUtility -> KeypadKeyRole.UTILITY
@@ -539,6 +547,7 @@ fun CalculatorKey(
                     fontWeight = if (label == "," || label == ".") FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .offset(y = verticalGlyphOffset)
@@ -550,40 +559,41 @@ fun CalculatorKey(
 }
 
 internal fun accessibleSymbolName(symbol: String): String = when (symbol) {
-    "−", "-" -> "минус"
-    "÷" -> "деление"
-    "×" -> "умножение"
-    "+" -> "плюс"
-    "√" -> "квадратный корень"
-    "∛" -> "кубический корень"
-    "ⁿ√" -> "корень n-й степени"
-    "a/b" -> "дробь"
-    "^" -> "степень"
-    "x²" -> "квадрат"
-    "⌫" -> "удалить"
-    "AC" -> "очистить"
-    "=" -> "равно"
-    "Решить" -> "решить уравнение"
-    "±" -> "смена знака"
-    "←" -> "курсор влево"
-    "→" -> "курсор вправо"
-    "(" -> "открывающая скобка"
-    ")" -> "закрывающая скобка"
-    "()" -> "скобки"
-    "|x|" -> "модуль"
-    "%" -> "процент"
-    "!" -> "факториал"
-    "Ans" -> "предыдущий ответ"
-    "," -> "десятичная запятая"
-    "." -> "десятичная точка"
-    "{ }" -> "система уравнений"
+    "−", "-" -> EngineStrings.t("минус", "minus")
+    "÷" -> EngineStrings.t("деление", "divide")
+    "×" -> EngineStrings.t("умножение", "multiply")
+    "+" -> EngineStrings.t("плюс", "plus")
+    "√" -> EngineStrings.t("квадратный корень", "square root")
+    "∛" -> EngineStrings.t("кубический корень", "cube root")
+    "ⁿ√" -> EngineStrings.t("корень n-й степени", "nth root")
+    "a/b" -> EngineStrings.t("дробь", "fraction")
+    "^" -> EngineStrings.t("степень", "power")
+    "x²" -> EngineStrings.t("квадрат", "squared")
+    "⌫" -> EngineStrings.t("удалить", "backspace")
+    "AC" -> EngineStrings.t("очистить", "all clear")
+    "=" -> EngineStrings.t("равно", "equals")
+    EngineStrings.t("Решить", "Solve"), "Solve" -> EngineStrings.t("решить уравнение", "solve equation")
+    "±" -> EngineStrings.t("смена знака", "toggle sign")
+    "←" -> EngineStrings.t("курсор влево", "cursor left")
+    "→" -> EngineStrings.t("курсор вправо", "cursor right")
+    "(" -> EngineStrings.t("открывающая скобка", "open parenthesis")
+    ")" -> EngineStrings.t("закрывающая скобка", "close parenthesis")
+    "()" -> EngineStrings.t("скобки", "parentheses")
+    "|x|" -> EngineStrings.t("модуль", "absolute value")
+    "%" -> EngineStrings.t("процент", "percent")
+    "!" -> EngineStrings.t("факториал", "factorial")
+    "Ans" -> EngineStrings.t("предыдущий ответ", "previous answer")
+    "," -> EngineStrings.t("десятичная запятая", "decimal comma")
+    "." -> EngineStrings.t("десятичная точка", "decimal point")
+    "{ }" -> EngineStrings.t("система уравнений", "system of equations")
     else -> symbol
 }
 
 private fun buildAccessibleKeyDescription(label: String, secondaryLabel: String?): String {
     val primary = accessibleSymbolName(label)
     return if (secondaryLabel != null) {
-        "$primary, долгое нажатие: ${accessibleSymbolName(secondaryLabel)}"
+        val secondary = accessibleSymbolName(secondaryLabel)
+        EngineStrings.t("$primary, долгое нажатие: $secondary", "$primary, long press: $secondary")
     } else {
         primary
     }

@@ -29,14 +29,24 @@ private val G7_WEIGHTS = doubleArrayOf(
 
 internal fun CalculusEngine.solveIndefiniteIntegral(call: FunctionCall): MathResult {
     if (call.arguments.size != 2) {
-        return MathResult.Failure("int принимает 2 аргумента", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t("int принимает 2 аргумента", "int takes 2 arguments"),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val exprNode = call.arguments[0]
     val varName = extractVarName(call.arguments[1])
-        ?: return MathResult.Failure("Укажите переменную интегрирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        ?: return MathResult.Failure(
+            EngineStrings.t("Укажите переменную интегрирования", "Specify the integration variable"),
+            call.arguments[1].sourceRange.start,
+            call.arguments[1].sourceRange
+        )
     val exprText = renderClean(exprNode)
     val anti = integrateAst(exprNode, varName)
-        ?: return MathResult.Unsupported("Элементарная первообразная в закрытом виде не найдена")
+        ?: return MathResult.Unsupported(
+            EngineStrings.t("Элементарная первообразная в закрытом виде не найдена", "No closed-form elementary antiderivative found")
+        )
     val antiCore = renderClean(anti)
     val antiText = "$antiCore + C"
     return MathResult.CalculusResult(
@@ -44,38 +54,51 @@ internal fun CalculusEngine.solveIndefiniteIntegral(call: FunctionCall): MathRes
         display = antiText,
         sourceFunction = exprText,
         steps = listOf(
-            SolutionStep("Неопределённый интеграл", "∫($exprText) d$varName"),
-            SolutionStep("Первообразная", "F($varName) = $antiCore"),
-            SolutionStep("Ответ", "F($varName) + C = $antiText")
+            SolutionStep(EngineStrings.t("Неопределённый интеграл", "Indefinite integral"), "∫($exprText) d$varName"),
+            SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = $antiCore"),
+            SolutionStep(EngineStrings.t("Ответ", "Answer"), "F($varName) + C = $antiText")
         )
     )
 }
 
 internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: CalculationBudget = CalculationBudgetScope.current()): MathResult {
     if (call.arguments.size != 4) {
-        return MathResult.Failure("Определённый интеграл требует 4 аргумента", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t("Определённый интеграл требует 4 аргумента", "Definite integral requires 4 arguments"),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val exprNode = call.arguments[0]
     val varName = extractVarName(call.arguments[1])
-        ?: return MathResult.Failure("Укажите переменную интегрирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        ?: return MathResult.Failure(
+            EngineStrings.t("Укажите переменную интегрирования", "Specify the integration variable"),
+            call.arguments[1].sourceRange.start,
+            call.arguments[1].sourceRange
+        )
     val exprText = renderClean(exprNode)
     val aLabel = renderClean(call.arguments[2])
     val bLabel = renderClean(call.arguments[3])
-    val integralTitle = SolutionStep("Определённый интеграл", "∫[$aLabel; $bLabel] ($exprText) d$varName")
+    val integralTitle = SolutionStep(
+        EngineStrings.t("Определённый интеграл", "Definite integral"),
+        "∫[$aLabel; $bLabel] ($exprText) d$varName"
+    )
 
     val lowerRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], AngleMode.RAD, budget = budget)
     val upperRes = NumericExpressionEngine.evaluateTreeValue(call.arguments[3], AngleMode.RAD, budget = budget)
     val aDouble = asDouble(lowerRes)
     val bDouble = asDouble(upperRes)
     if (!aDouble.isFinite() || !bDouble.isFinite()) {
-        return MathResult.Unsupported("Несобственные пределы интегрирования пока не поддерживаются")
+        return MathResult.Unsupported(
+            EngineStrings.t("Несобственные пределы интегрирования пока не поддерживаются", "Improper integration limits are not supported yet")
+        )
     }
     if (abs(aDouble - bDouble) < 1e-15) {
         return MathResult.ExactScalar(
             "0",
             steps = listOf(
                 integralTitle,
-                SolutionStep("Равные пределы", "∫[a; a] f($varName) d$varName = 0")
+                SolutionStep(EngineStrings.t("Равные пределы", "Equal limits"), "∫[a; a] f($varName) d$varName = 0")
             )
         )
     }
@@ -93,9 +116,9 @@ internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: Ca
                     diff.toString(),
                     steps = listOf(
                         integralTitle,
-                        SolutionStep("Первообразная", "F($varName) = ${renderClean(integrated.toAst())}"),
-                        SolutionStep("Подстановка пределов", "F($bLabel) = $upperVal;  F($aLabel) = $lowerVal"),
-                        SolutionStep("Ньютон–Лейбниц", "$upperVal − $lowerVal = $diff")
+                        SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = ${renderClean(integrated.toAst())}"),
+                        SolutionStep(EngineStrings.t("Подстановка пределов", "Evaluating limits"), "F($bLabel) = $upperVal;  F($aLabel) = $lowerVal"),
+                        SolutionStep(EngineStrings.t("Ньютон–Лейбниц", "Fundamental Theorem of Calculus"), "$upperVal − $lowerVal = $diff")
                     )
                 )
             }
@@ -133,8 +156,8 @@ internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: Ca
                         rational.toString(),
                         steps = listOf(
                             integralTitle,
-                            SolutionStep("Первообразная", "F($varName) = $antiStr"),
-                            SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $rational")
+                            SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = $antiStr"),
+                            SolutionStep(EngineStrings.t("Ньютон–Лейбниц", "Fundamental Theorem of Calculus"), "F($bLabel) − F($aLabel) = $rational")
                         )
                     )
                 }
@@ -144,8 +167,8 @@ internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: Ca
                     display = approxExact,
                     steps = listOf(
                         integralTitle,
-                        SolutionStep("Первообразная", "F($varName) = $antiStr"),
-                        SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $approxExact")
+                        SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = $antiStr"),
+                        SolutionStep(EngineStrings.t("Ньютон–Лейбниц", "Fundamental Theorem of Calculus"), "F($bLabel) − F($aLabel) = $approxExact")
                     )
                 )
             }
@@ -154,7 +177,9 @@ internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: Ca
 
     val approx = sign * adaptiveGaussKronrod(f, lo, hi, tol = 1e-9, depth = 0, maxDepth = 12, budget = budget)
     if (!approx.isFinite()) {
-        return MathResult.Undefined("Интеграл не сходится или содержит разрыв на отрезке")
+        return MathResult.Undefined(
+            EngineStrings.t("Интеграл не сходится или содержит разрыв на отрезке", "Integral does not converge or has a discontinuity on the interval")
+        )
     }
 
     // Attempt exact integer / small rational recognition
@@ -169,8 +194,8 @@ internal fun CalculusEngine.solveDefiniteIntegral(call: FunctionCall, budget: Ca
                     recognizedRational.toString(),
                     steps = listOf(
                         integralTitle,
-                        SolutionStep("Первообразная", "F($varName) = ${renderClean(anti)}"),
-                        SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $recognizedRational")
+                        SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = ${renderClean(anti)}"),
+                        SolutionStep(EngineStrings.t("Ньютон–Лейбниц", "Fundamental Theorem of Calculus"), "F($bLabel) − F($aLabel) = $recognizedRational")
                     )
                 )
             }
@@ -215,11 +240,16 @@ private fun CalculusEngine.buildDefintNumericSteps(
 ): List<SolutionStep> = buildList {
     add(integralTitle)
     if (anti != null) {
-        add(SolutionStep("Первообразная", "F($varName) = ${renderClean(anti)}"))
-        add(SolutionStep("Ньютон–Лейбниц", "F($bLabel) − F($aLabel) = $finalText"))
+        add(SolutionStep(EngineStrings.t("Первообразная", "Antiderivative"), "F($varName) = ${renderClean(anti)}"))
+        add(SolutionStep(EngineStrings.t("Ньютон–Лейбниц", "Fundamental Theorem of Calculus"), "F($bLabel) − F($aLabel) = $finalText"))
     } else {
-        add(SolutionStep("Численный метод", "Квадратура Гаусса–Кронрода G7–K15"))
-        add(SolutionStep("Результат", if (finalText == approxText) "S ≈ $approxText" else "S = $finalText ≈ $approxText"))
+        add(
+            SolutionStep(
+                EngineStrings.t("Численный метод", "Numerical method"),
+                EngineStrings.t("Квадратура Гаусса–Кронрода G7–K15", "Gauss–Kronrod G7–K15 quadrature")
+            )
+        )
+        add(SolutionStep(EngineStrings.t("Результат", "Result"), if (finalText == approxText) "S ≈ $approxText" else "S = $finalText ≈ $approxText"))
     }
 }
 

@@ -72,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -169,7 +170,11 @@ Box(
 ) {
     if (spec == null) {
         Text(
-            text = if (activeExpression.isBlank()) "Введите функцию в панели «f(x) +»" else "Не удалось построить график",
+            text = if (activeExpression.isBlank()) {
+                stringResource(R.string.graph_empty_hint)
+            } else {
+                stringResource(R.string.graph_plot_error)
+            },
             modifier = Modifier.align(Alignment.Center).padding(16.dp),
             color = if (activeExpression.isBlank()) labelColor else MaterialTheme.colorScheme.error
         )
@@ -178,6 +183,11 @@ Box(
         val latestCenterX by rememberUpdatedState(centerX)
         val latestHalfWidth by rememberUpdatedState(halfWidth)
         val latestParams by rememberUpdatedState(paramsSnapshot)
+        val canvasContentDescription = if (expression.isNotBlank()) {
+            stringResource(R.string.graph_cd_function, expression)
+        } else {
+            stringResource(R.string.graph_cd_canvas)
+        }
             val labelStyle = remember(labelColor) { TextStyle(color = labelColor, fontSize = 10.sp) }
             val calloutStyle = remember(primaryColor) { TextStyle(color = primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             val density = LocalDensity.current
@@ -188,11 +198,7 @@ Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics {
-                        contentDescription = if (expression.isNotBlank()) {
-                            "Интерактивный график функции $expression"
-                        } else {
-                            "Полотно графика функции"
-                        }
+                        contentDescription = canvasContentDescription
                     }
                 .then(
                     if (interactionMode == GraphInteractionMode.TRACE) {
@@ -682,10 +688,12 @@ Box(
             contentColor = if (showTangent) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant
         ) {
             Text(
-                text = if (showTangent) "Касательная: ВКЛ" else "Касательная",
+                text = if (showTangent) stringResource(R.string.graph_tangent_on) else stringResource(R.string.graph_tangent_off),
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -722,7 +730,7 @@ Box(
         val bTxt = NumericExpressionEngine.formatApproximation(integralB, 2).replace('.', decimalSeparator).replace('-', '−')
         val valTxt = if (integralVal.isFinite()) {
             NumericExpressionEngine.formatApproximation(integralVal, 4).replace('.', decimalSeparator).replace('-', '−')
-        } else "не опр."
+        } else stringResource(R.string.graph_undefined)
         Surface(
             modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
             shape = RoundedCornerShape(14.dp),
@@ -756,18 +764,20 @@ Box(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 val prefix = when (pt.kind) {
-                    GraphKeyPointKind.ROOT -> "Корень: "
-                    GraphKeyPointKind.INTERSECTION -> "Пересечение: "
-                    GraphKeyPointKind.MIN -> "Мин.: "
-                    GraphKeyPointKind.MAX -> "Макс.: "
-                    GraphKeyPointKind.Y_INTERCEPT -> "Точка: "
+                    GraphKeyPointKind.ROOT -> stringResource(R.string.graph_point_root)
+                    GraphKeyPointKind.INTERSECTION -> stringResource(R.string.graph_point_intersection)
+                    GraphKeyPointKind.MIN -> stringResource(R.string.graph_point_min)
+                    GraphKeyPointKind.MAX -> stringResource(R.string.graph_point_max)
+                    GraphKeyPointKind.Y_INTERCEPT -> stringResource(R.string.graph_point_point)
                 }
                 Text(
-                    text = "$prefix${pt.label}$slopeSuffix",
+                    text = "$prefix: ${pt.label}$slopeSuffix",
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

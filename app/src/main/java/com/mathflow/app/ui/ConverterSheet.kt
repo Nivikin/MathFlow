@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -249,14 +250,16 @@ fun ConverterScreen(
     val topHasExpr = !isNumberBase && topText.any { it in setOf('+', '−', '×', '÷', '*', '/') && topText.indexOf(it) > 0 }
     val bottomHasExpr = !isNumberBase && bottomText.any { it in setOf('+', '−', '×', '÷', '*', '/') && bottomText.indexOf(it) > 0 }
 
-    val topPaceHint = remember(category, fromUnit, topEval) {
+    val paceKmLabel = stringResource(R.string.conv_pace_km)
+    val paceMiLabel = stringResource(R.string.conv_pace_mi)
+    val topPaceHint = remember(category, fromUnit, topEval, paceKmLabel, paceMiLabel) {
         if (category == UnitCategory.RUNNING_PACE && fromUnit.id in setOf("min_km", "min_mi") && topEval != null) {
-            UnitConverter.formatPaceMmSs(topEval)?.let { "$it /${if (fromUnit.id == "min_km") "км" else "миля"}" }
+            UnitConverter.formatPaceMmSs(topEval)?.let { "$it /${if (fromUnit.id == "min_km") paceKmLabel else paceMiLabel}" }
         } else null
     }
-    val bottomPaceHint = remember(category, toUnit, bottomEval) {
+    val bottomPaceHint = remember(category, toUnit, bottomEval, paceKmLabel, paceMiLabel) {
         if (category == UnitCategory.RUNNING_PACE && toUnit.id in setOf("min_km", "min_mi") && bottomEval != null) {
-            UnitConverter.formatPaceMmSs(bottomEval)?.let { "$it /${if (toUnit.id == "min_km") "км" else "миля"}" }
+            UnitConverter.formatPaceMmSs(bottomEval)?.let { "$it /${if (toUnit.id == "min_km") paceKmLabel else paceMiLabel}" }
         } else null
     }
     val shoeHint = remember(category, activeSlot, topEval, bottomEval, fromUnit, toUnit, decimalSeparator) {
@@ -317,12 +320,14 @@ fun ConverterScreen(
                     },
                     modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Назад")
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.conv_back))
                 }
                 Text(
-                    text = "Конвертер",
+                    text = stringResource(R.string.conv_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
@@ -337,7 +342,7 @@ fun ConverterScreen(
                 ) {
                     Icon(
                         painterResource(if (searchOpen) R.drawable.ic_close else R.drawable.ic_search),
-                        contentDescription = if (searchOpen) "Закрыть поиск" else "Поиск категории"
+                        contentDescription = stringResource(if (searchOpen) R.string.conv_close_search else R.string.conv_search_category)
                     )
                 }
             }
@@ -354,7 +359,7 @@ fun ConverterScreen(
                     },
                     placeholder = {
                         Text(
-                            "Поиск (кулинария, обувь, темп, HEX…)",
+                            stringResource(R.string.conv_search_placeholder),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -371,7 +376,7 @@ fun ConverterScreen(
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
                                     painterResource(R.drawable.ic_close),
-                                    contentDescription = "Очистить поиск",
+                                    contentDescription = stringResource(R.string.conv_clear_search),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -396,6 +401,9 @@ fun ConverterScreen(
                 fontSize = 12.sp
             )
 
+            val copiedLabel = stringResource(R.string.conv_copied)
+            val swapUnitsDesc = stringResource(R.string.conv_swap_units)
+
             // Upper section: two Liquid Glass cards + circular swap + collapsible "All units"
             Column(
                 modifier = Modifier
@@ -419,7 +427,7 @@ fun ConverterScreen(
                                 }
                                 topPaceHint?.let { add(it) }
                                 if (activeSlot == ConverterSlot.TOP && shoeHint != null) add(shoeHint)
-                                if (copiedSlot == ConverterSlot.TOP) add("Скопировано")
+                                if (copiedSlot == ConverterSlot.TOP) add(copiedLabel)
                             }.joinToString(" · "),
                             surfaceColor = glassSurface,
                             glassBorder = glassBorder,
@@ -444,7 +452,7 @@ fun ConverterScreen(
                                 }
                                 bottomPaceHint?.let { add(it) }
                                 if (activeSlot == ConverterSlot.BOTTOM && shoeHint != null) add(shoeHint)
-                                if (copiedSlot == ConverterSlot.BOTTOM) add("Скопировано")
+                                if (copiedSlot == ConverterSlot.BOTTOM) add(copiedLabel)
                             }.joinToString(" · "),
                             surfaceColor = glassSurface,
                             glassBorder = glassBorder,
@@ -479,7 +487,7 @@ fun ConverterScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .size(40.dp)
-                            .semantics { contentDescription = "Поменять единицы местами" }
+                            .semantics { contentDescription = swapUnitsDesc }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -509,10 +517,12 @@ fun ConverterScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Все единицы категории (${allUnitsPreview.size})",
+                                text = stringResource(R.string.conv_all_units_count, allUnitsPreview.size),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -611,14 +621,14 @@ fun ConverterScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ConverterPadButton(
-                        label = "−0,5",
+                        label = "−0${decimalSeparator}5",
                         role = ConverterPadRole.UTILITY,
                         height = 34.dp,
                         modifier = Modifier.weight(1f),
                         onClick = { handleNumpadAction("−0,5") }
                     )
                     ConverterPadButton(
-                        label = "+0,5",
+                        label = "+0${decimalSeparator}5",
                         role = ConverterPadRole.UTILITY,
                         height = 34.dp,
                         modifier = Modifier.weight(1f),
@@ -678,6 +688,8 @@ private fun LiquidConverterCard(
         BorderStroke(1.dp, glassBorder)
     }
 
+    val copyValueLabel = stringResource(R.string.conv_copy_value)
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = surfaceColor,
@@ -688,7 +700,7 @@ private fun LiquidConverterCard(
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
                 onClick = onActivate,
-                onLongClickLabel = "Скопировать значение",
+                onLongClickLabel = copyValueLabel,
                 onLongClick = onLongCopy
             )
     ) {
@@ -713,6 +725,8 @@ private fun LiquidConverterCard(
                             text = "${selected.label} ▾",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
@@ -813,7 +827,7 @@ private fun ConverterNumpadGrid(
             ConverterPadButton("±", ConverterPadRole.DIGIT, keyHeight, Modifier.weight(1f)) { onKey("±") }
             ConverterPadButton("0", ConverterPadRole.DIGIT, keyHeight, Modifier.weight(1f), enabled = digitEnabled(0)) { onKey("0") }
             ConverterPadButton(sep, ConverterPadRole.DIGIT, keyHeight, Modifier.weight(1f), enabled = !isNumberBase) { onKey(sep) }
-            ConverterPadButton("В кальк.", ConverterPadRole.PRIMARY, keyHeight, Modifier.weight(1f), enabled = canInsert, onClick = onInsert)
+            ConverterPadButton(stringResource(R.string.conv_to_calc_short), ConverterPadRole.PRIMARY, keyHeight, Modifier.weight(1f), enabled = canInsert, onClick = onInsert)
         }
     }
 }

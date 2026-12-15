@@ -56,14 +56,23 @@ private fun EquationSolver.toComplexLinear(node: ExpressionNode): ComplexLinearF
     is Constant -> when {
         node.name.equals("i", ignoreCase = true) -> ComplexLinearForm(emptyMap(), ComplexRational.I)
         FunctionRegistry.isConstant(node.name) ->
-            throw UnsupportedOperation("Константа ${node.name} в символьном уравнении с i не поддерживается", node.sourceRange)
+            throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Константа ${node.name} в символьном уравнении с i не поддерживается",
+                    "Constant ${node.name} is not supported in a symbolic equation with i"
+                ),
+                node.sourceRange
+            )
         else -> ComplexLinearForm(mapOf(node.name.lowercase() to ComplexRational.ONE), ComplexRational.ZERO)
     }
     is GroupExpression -> toComplexLinear(node.expression)
     is UnaryExpression -> when (node.operator) {
         UnaryOperator.PLUS -> toComplexLinear(node.operand)
         UnaryOperator.MINUS -> -toComplexLinear(node.operand)
-        UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation("Радикалы в комплексном линейном уравнении", node.sourceRange)
+        UnaryOperator.SQUARE_ROOT -> throw UnsupportedOperation(
+            EngineStrings.t("Радикалы в комплексном линейном уравнении", "Radicals in a complex linear equation are not supported"),
+            node.sourceRange
+        )
     }
     is BinaryExpression -> {
         val l = toComplexLinear(node.left)
@@ -74,23 +83,32 @@ private fun EquationSolver.toComplexLinear(node: ExpressionNode): ComplexLinearF
             BinaryOperator.MULTIPLY -> when {
                 l.isConstant -> r.scale(l.constant)
                 r.isConstant -> l.scale(r.constant)
-                else -> throw UnsupportedOperation("Нелинейное произведение переменных в уравнении с i", node.sourceRange)
+                else -> throw UnsupportedOperation(
+                    EngineStrings.t("Нелинейное произведение переменных в уравнении с i", "Nonlinear product of variables in an equation with i"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.DIVIDE -> {
                 if (!r.isConstant || r.constant == ComplexRational.ZERO) {
-                    throw UnsupportedOperation("Деление на переменную в уравнении с i не поддерживается", node.sourceRange)
+                    throw UnsupportedOperation(
+                        EngineStrings.t("Деление на переменную в уравнении с i не поддерживается", "Division by a variable in an equation with i is not supported"),
+                        node.sourceRange
+                    )
                 }
                 l.divide(r.constant)
             }
             BinaryOperator.POWER -> {
                 if (!l.isConstant || !r.isConstant || r.constant.im != Rational.ZERO || !r.constant.re.isInteger()) {
-                    throw UnsupportedOperation("Нелинейная степень в уравнении с i", node.sourceRange)
+                    throw UnsupportedOperation(
+                        EngineStrings.t("Нелинейная степень в уравнении с i", "Nonlinear power in an equation with i"),
+                        node.sourceRange
+                    )
                 }
                 ComplexLinearForm(emptyMap(), l.constant.pow(r.constant.re.numerator.toInt()))
             }
         }
     }
-    else -> throw UnsupportedOperation("Операция в уравнении с i не поддерживается")
+    else -> throw UnsupportedOperation(EngineStrings.t("Операция в уравнении с i не поддерживается", "Operation in an equation with i is not supported"))
 }
 
 internal fun EquationSolver.canValidateComplexEquation(parsed: ParsedEquation, variableHint: String?): Boolean {

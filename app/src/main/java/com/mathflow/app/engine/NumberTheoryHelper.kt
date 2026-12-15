@@ -18,10 +18,10 @@ object NumberTheoryHelper {
 
     fun combinations(n: Int, k: Int, budget: CalculationBudget = CalculationBudgetScope.current()): BigInteger {
         if (n < 0 || k < 0 || k > n) {
-            throw DomainError("nCr(n; k) определено для целых 0 ≤ k ≤ n", SourceRange(0, 0))
+            throw DomainError(EngineStrings.t("nCr(n; k) определено для целых 0 ≤ k ≤ n", "nCr(n; k) is defined for integers 0 ≤ k ≤ n"), SourceRange(0, 0))
         }
         if (n > 2000) {
-            throw ExpressionTooComplex("Слишком большое n для nCr (макс. 2000)", SourceRange(0, 0))
+            throw ExpressionTooComplex(EngineStrings.t("Слишком большое n для nCr (макс. 2000)", "n is too large for nCr (max 2000)"), SourceRange(0, 0))
         }
         val r = minOf(k, n - k)
         var acc = BigInteger.ONE
@@ -35,10 +35,10 @@ object NumberTheoryHelper {
 
     fun permutations(n: Int, k: Int, budget: CalculationBudget = CalculationBudgetScope.current()): BigInteger {
         if (n < 0 || k < 0 || k > n) {
-            throw DomainError("nPr(n; k) определено для целых 0 ≤ k ≤ n", SourceRange(0, 0))
+            throw DomainError(EngineStrings.t("nPr(n; k) определено для целых 0 ≤ k ≤ n", "nPr(n; k) is defined for integers 0 ≤ k ≤ n"), SourceRange(0, 0))
         }
         if (n > 1500) {
-            throw ExpressionTooComplex("Слишком большое n для nPr (макс. 1500)", SourceRange(0, 0))
+            throw ExpressionTooComplex(EngineStrings.t("Слишком большое n для nPr (макс. 1500)", "n is too large for nPr (max 1500)"), SourceRange(0, 0))
         }
         var acc = BigInteger.ONE
         for (i in 0 until k) {

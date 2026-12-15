@@ -44,7 +44,7 @@ class Rational private constructor(
 
     fun pow(exponent: Int): Rational {
         if (exponent == 0) return ONE
-        if (exponent !in -MAX_POWER..MAX_POWER) throw ExpressionTooComplex("Показатель степени превышает предел $MAX_POWER")
+        if (exponent !in -MAX_POWER..MAX_POWER) throw ExpressionTooComplex(EngineStrings.t("Показатель степени превышает предел $MAX_POWER", "Exponent exceeds the limit of $MAX_POWER"))
         if (exponent < 0 && numerator.signum() == 0) throw DivisionByZero(SourceRange(0, 0))
         val power = kotlin.math.abs(exponent)
         checkPowerSize(numerator, power)
@@ -61,8 +61,8 @@ class Rational private constructor(
 
     fun toDoubleChecked(): Double {
         val result = BigDecimal(numerator).divide(BigDecimal(denominator), MathContext.DECIMAL64).toDouble()
-        if (!result.isFinite()) throw NumericOverflow("Число нельзя представить конечным приближением")
-        if (numerator.signum() != 0 && result == 0.0) throw NumericOverflow("Число слишком мало для конечного приближения")
+        if (!result.isFinite()) throw NumericOverflow(EngineStrings.t("Число нельзя представить конечным приближением", "Number cannot be represented as a finite approximation"))
+        if (numerator.signum() != 0 && result == 0.0) throw NumericOverflow(EngineStrings.t("Число слишком мало для конечного приближения", "Number is too small for a finite approximation"))
         return result
     }
 
@@ -106,7 +106,7 @@ class Rational private constructor(
             require(value.signum() >= 0)
             if (value <= BigInteger.ONE) return value
             if (value.bitLength() > MAX_COMPONENT_BITS) {
-                throw NumericOverflow("Слишком большое число для точного корня")
+                throw NumericOverflow(EngineStrings.t("Слишком большое число для точного корня", "Number is too large for an exact root"))
             }
             var estimate = BigInteger.ONE.shiftLeft((value.bitLength() + 1) / 2)
             while (true) {
@@ -122,18 +122,18 @@ class Rational private constructor(
             val eIndex = normalized.indexOfFirst { it == 'e' || it == 'E' }
             val mantissa = if (eIndex < 0) normalized else normalized.substring(0, eIndex)
             val exponent = if (eIndex < 0) 0 else normalized.substring(eIndex + 1).toIntOrNull()
-                ?: throw NumericOverflow("Некорректный показатель числа")
-            if (kotlin.math.abs(exponent) > MAX_POWER) throw ExpressionTooComplex("Показатель числа превышает предел $MAX_POWER")
+                ?: throw NumericOverflow(EngineStrings.t("Некорректный показатель числа", "Invalid number exponent"))
+            if (kotlin.math.abs(exponent) > MAX_POWER) throw ExpressionTooComplex(EngineStrings.t("Показатель числа превышает предел $MAX_POWER", "Number exponent exceeds the limit of $MAX_POWER"))
 
             val point = mantissa.indexOf('.')
             val fractionalDigits = if (point < 0) 0 else mantissa.length - point - 1
             val digits = mantissa.replace(".", "")
-            if (digits.isEmpty() || digits.any { it !in '0'..'9' }) throw NumericOverflow("Некорректное число")
-            val unscaled = digits.toBigIntegerOrNull() ?: throw NumericOverflow("Некорректное число")
+            if (digits.isEmpty() || digits.any { it !in '0'..'9' }) throw NumericOverflow(EngineStrings.t("Некорректное число", "Invalid number"))
+            val unscaled = digits.toBigIntegerOrNull() ?: throw NumericOverflow(EngineStrings.t("Некорректное число", "Invalid number"))
             val scale = fractionalDigits - exponent
             // Guard against BigInteger allocation explosion before calling TEN.pow
             if (kotlin.math.abs(scale) > 3000) {
-                throw NumericOverflow("Число превышает допустимую точность")
+                throw NumericOverflow(EngineStrings.t("Число превышает допустимую точность", "Number exceeds supported precision"))
             }
             if (scale >= 0) return of(unscaled, TEN.pow(scale))
             return of(unscaled.multiply(TEN.pow(-scale)))
@@ -142,13 +142,13 @@ class Rational private constructor(
         private fun checkPowerSize(value: BigInteger, exponent: Int) {
             val bits = value.abs().bitLength()
             if (bits > 1 && bits.toLong() * exponent > MAX_COMPONENT_BITS) {
-                throw NumericOverflow("Результат степени превышает ограничение точности")
+                throw NumericOverflow(EngineStrings.t("Результат степени превышает ограничение точности", "Power result exceeds precision limit"))
             }
         }
 
         private fun ensureSize(numerator: BigInteger, denominator: BigInteger) {
             if (numerator.abs().bitLength() > MAX_COMPONENT_BITS || denominator.bitLength() > MAX_COMPONENT_BITS) {
-                throw NumericOverflow("Рациональное число превышает ограничение ${MAX_COMPONENT_BITS} бит")
+                throw NumericOverflow(EngineStrings.t("Рациональное число превышает ограничение ${MAX_COMPONENT_BITS} бит", "Rational number exceeds the ${MAX_COMPONENT_BITS}-bit limit"))
             }
         }
     }

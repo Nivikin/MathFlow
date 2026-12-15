@@ -44,6 +44,8 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.mathflow.app.R
 import com.mathflow.app.engine.UnitCategory
 import androidx.compose.runtime.Composable
@@ -423,9 +425,9 @@ fun MathFlowApp(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     listOf(
-                                        Triple(0, R.drawable.ic_calculate, "Кальк."),
-                                        Triple(1, R.drawable.ic_tools, "Студия"),
-                                        Triple(2, R.drawable.ic_history, "История")
+                                        Triple(0, R.drawable.ic_calculate, stringResource(R.string.nav_calc_short)),
+                                        Triple(1, R.drawable.ic_tools, stringResource(R.string.nav_studio_short)),
+                                        Triple(2, R.drawable.ic_history, stringResource(R.string.nav_history))
                                     ).forEach { (idx, iconRes, label) ->
                                         NavigationRailItem(
                                             selected = pagerState.currentPage == idx,
@@ -441,7 +443,8 @@ fun MathFlowApp(
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 1
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         )
@@ -611,9 +614,9 @@ fun MathFlowApp(
                 if (crashText != null && !crashPromptDismissed) {
                     AlertDialog(
                         onDismissRequest = { crashPromptDismissed = true },
-                        title = { Text("Обнаружен отчёт о сбое") },
+                        title = { Text(stringResource(R.string.common_crash_dialog_title)) },
                         text = {
-                            Text("В предыдущей сессии произошла ошибка. Можно отправить отчёт разработчику через почту или мессенджер (разрешение на интернет не требуется).")
+                            Text(stringResource(R.string.common_crash_dialog_body))
                         },
                         confirmButton = {
                             TextButton(
@@ -624,7 +627,7 @@ fun MathFlowApp(
                                     }
                                 }
                             ) {
-                                Text("Отправить отчёт")
+                                Text(stringResource(R.string.common_send_report))
                             }
                         },
                         dismissButton = {
@@ -637,7 +640,7 @@ fun MathFlowApp(
                                     }
                                 }
                             ) {
-                                Text("Удалить")
+                                Text(stringResource(R.string.common_delete))
                             }
                         }
                     )

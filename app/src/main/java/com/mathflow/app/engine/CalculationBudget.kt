@@ -5,7 +5,7 @@ import kotlinx.coroutines.asContextElement
 
 /** Cooperative cancellation exception thrown when a computation exceeds its time/step budget or thread interrupt. */
 class CalculationCancelledException(
-    message: String = "Слишком сложное выражение"
+    message: String = EngineStrings.t("Слишком сложное выражение", "Expression is too complex")
 ) : RuntimeException(message)
 
 /**
@@ -21,14 +21,20 @@ class CalculationBudget(
     fun check() {
         val count = ++steps
         if (count > maxSteps) {
-            throw CalculationCancelledException("Превышен лимит вычислительных шагов")
+            throw CalculationCancelledException(
+                EngineStrings.t("Превышен лимит вычислительных шагов", "Calculation step limit exceeded")
+            )
         }
         if ((count and 0x3F) == 0 || count == 1) {
             if (Thread.currentThread().isInterrupted) {
-                throw CalculationCancelledException("Вычисление отменено")
+                throw CalculationCancelledException(
+                    EngineStrings.t("Вычисление отменено", "Calculation cancelled")
+                )
             }
             if (System.nanoTime() > deadlineNanos) {
-                throw CalculationCancelledException("Слишком сложное выражение")
+                throw CalculationCancelledException(
+                    EngineStrings.t("Слишком сложное выражение", "Expression is too complex")
+                )
             }
         }
     }

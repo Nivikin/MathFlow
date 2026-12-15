@@ -5,26 +5,38 @@ import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.pow
 
-enum class LoanPaymentType(val label: String) {
-    ANNUITY("Аннуитетный"),
-    DIFFERENTIATED("Дифф. платёж")
+enum class LoanPaymentType(private val labelRu: String, private val labelEn: String) {
+    ANNUITY("Аннуитетный", "Annuity"),
+    DIFFERENTIATED("Дифф. платёж", "Differentiated");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
-enum class EarlyRepaymentStrategy(val label: String) {
-    REDUCE_TERM("Уменьшить срок"),
-    REDUCE_PAYMENT("Уменьшить платёж")
+enum class EarlyRepaymentStrategy(private val labelRu: String, private val labelEn: String) {
+    REDUCE_TERM("Уменьшить срок", "Reduce term"),
+    REDUCE_PAYMENT("Уменьшить платёж", "Reduce payment");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
-enum class DepositCapitalization(val label: String, val monthsInterval: Int) {
-    MONTHLY("Ежемесячно", 1),
-    QUARTERLY("Ежеквартально", 3),
-    YEARLY("Раз в год", 12),
-    AT_END("В конце срока", 0)
+enum class DepositCapitalization(
+    private val labelRu: String,
+    private val labelEn: String,
+    val monthsInterval: Int
+) {
+    MONTHLY("Ежемесячно", "Monthly", 1),
+    QUARTERLY("Ежеквартально", "Quarterly", 3),
+    YEARLY("Раз в год", "Yearly", 12),
+    AT_END("В конце срока", "At maturity", 0);
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
-enum class VatMode(val label: String) {
-    ADD("Начислить НДС"),
-    EXTRACT("Выделить НДС")
+enum class VatMode(private val labelRu: String, private val labelEn: String) {
+    ADD("Начислить НДС", "Add VAT"),
+    EXTRACT("Выделить НДС", "Extract VAT");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
 data class LoanScheduleRow(

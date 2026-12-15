@@ -30,13 +30,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.DepositPeriodRow
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.FinanceEngine
 import com.mathflow.app.engine.LoanScheduleRow
 import com.mathflow.app.ui.components.LiquidPanelCard
@@ -158,10 +161,12 @@ internal fun ScheduleToggleHeader(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = if (expanded) "Скрыть" else "Показать",
+                    text = stringResource(if (expanded) R.string.fin_hide else R.string.fin_show),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -192,7 +197,11 @@ internal fun LoanScheduleRowCard(
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (isYearly) "${row.periodIndex}-й год" else "Месяц ${row.periodIndex}",
+                    text = if (isYearly) {
+                        stringResource(R.string.fin_schedule_year, row.periodIndex)
+                    } else {
+                        stringResource(R.string.fin_schedule_month, row.periodIndex)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -204,14 +213,24 @@ internal fun LoanScheduleRowCard(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
+            val breakdownBase = stringResource(
+                R.string.fin_schedule_loan_breakdown,
+                FinanceEngine.formatMoney(row.principal, decimalSeparator),
+                FinanceEngine.formatMoney(row.interest, decimalSeparator)
+            )
+            val extraPart = if (row.extra > 0.0) {
+                stringResource(R.string.fin_schedule_loan_extra, FinanceEngine.formatMoney(row.extra, decimalSeparator))
+            } else ""
             Text(
-                text = "Долг: ${FinanceEngine.formatMoney(row.principal, decimalSeparator)} · Проц.: ${FinanceEngine.formatMoney(row.interest, decimalSeparator)}" +
-                    if (row.extra > 0.0) " · Досрочно: ${FinanceEngine.formatMoney(row.extra, decimalSeparator)}" else "",
+                text = breakdownBase + extraPart,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Остаток долга: ${FinanceEngine.formatMoney(row.remainingBalance, decimalSeparator)}",
+                text = stringResource(
+                    R.string.fin_schedule_remaining_balance,
+                    FinanceEngine.formatMoney(row.remainingBalance, decimalSeparator)
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -234,7 +253,11 @@ internal fun DepositScheduleRowCard(
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (isYearly) "${row.periodIndex}-й год" else "Месяц ${row.periodIndex}",
+                    text = if (isYearly) {
+                        stringResource(R.string.fin_schedule_year, row.periodIndex)
+                    } else {
+                        stringResource(R.string.fin_schedule_month, row.periodIndex)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -247,7 +270,11 @@ internal fun DepositScheduleRowCard(
                 )
             }
             Text(
-                text = "Накоплено взносов: ${FinanceEngine.formatMoney(row.contributions, decimalSeparator)} · +Проц.: ${FinanceEngine.formatMoney(row.interestEarned, decimalSeparator)}",
+                text = stringResource(
+                    R.string.fin_schedule_deposit_breakdown,
+                    FinanceEngine.formatMoney(row.contributions, decimalSeparator),
+                    FinanceEngine.formatMoney(row.interestEarned, decimalSeparator)
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -293,7 +320,7 @@ internal fun SummaryActionsRow(
             shape = RoundedCornerShape(16.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
         ) {
-            Text("Копировать", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.fin_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Button(
             onClick = onInsert,
@@ -375,6 +402,7 @@ internal fun FinancePillChip(
             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
             fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(
                 horizontal = if (compact) 10.dp else 14.dp,
                 vertical = if (compact) 7.dp else 8.dp
@@ -398,6 +426,8 @@ internal fun FinanceSmallChip(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -445,7 +475,7 @@ internal fun <T> CompactTogglePill(
 internal fun termOverflowHint(raw: String, unit: TermUnit): String {
     val parsed = FinanceEngine.parsePositiveOrZero(raw) ?: return ""
     val rawMonths = if (unit == TermUnit.YEARS) parsed * 12.0 else parsed
-    return if (rawMonths > 600.0) "Макс. 50 лет (600 мес.)" else ""
+    return if (rawMonths > 600.0) EngineStrings.t("Макс. 50 лет (600 мес.)", "Max 50 yr (600 mo)") else ""
 }
 
 internal fun parseTermMonths(raw: String, unit: TermUnit): Int {
@@ -466,24 +496,25 @@ internal fun convertTermText(raw: String, from: TermUnit, to: TermUnit): String 
 }
 
 internal fun formatTermMonthsHuman(totalMonths: Int): String {
-    if (totalMonths <= 0) return "0 мес."
+    if (totalMonths <= 0) return EngineStrings.t("0 мес.", "0 mo")
     val years = totalMonths / 12
     val months = totalMonths % 12
     val yearsPart = when {
         years == 0 -> ""
-        else -> "$years ${russianYearWord(years)}"
+        else -> "$years ${localizedYearWord(years)}"
     }
-    val monthsPart = if (months > 0) "$months мес." else ""
+    val monthsPart = if (months > 0) EngineStrings.t("$months мес.", "$months mo") else ""
     return listOf(yearsPart, monthsPart).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
-private fun russianYearWord(years: Int): String {
+private fun localizedYearWord(years: Int): String {
     val mod100 = years % 100
     val mod10 = years % 10
+    val en = if (years == 1) "yr" else "yrs"
     return when {
-        mod100 in 11..14 -> "лет"
-        mod10 == 1 -> "год"
-        mod10 in 2..4 -> "года"
-        else -> "лет"
+        mod100 in 11..14 -> EngineStrings.t("лет", en)
+        mod10 == 1 -> EngineStrings.t("год", en)
+        mod10 in 2..4 -> EngineStrings.t("года", en)
+        else -> EngineStrings.t("лет", en)
     }
 }

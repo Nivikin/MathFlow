@@ -13,20 +13,40 @@ import kotlinx.coroutines.withContext
  */
 class ComerTensor(val shape: IntArray, val data: Any) {
     init {
-        require(shape.isNotEmpty()) { "Тензор без размерности" }
-        require(shape.all { it > 0 }) { "Некорректная размерность тензора: ${shape.joinToString("x")}" }
+        require(shape.isNotEmpty()) { EngineStrings.t("Тензор без размерности", "Tensor has no dimensions") }
+        require(shape.all { it > 0 }) {
+            EngineStrings.t(
+                ru = "Некорректная размерность тензора: ${shape.joinToString("x")}",
+                en = "Invalid tensor shape: ${shape.joinToString("x")}"
+            )
+        }
     }
 
     val elementCount: Int get() = shape.fold(1) { acc, value -> acc * value }
 
     fun floatArray(): FloatArray =
-        data as? FloatArray ?: error("Ожидался float-тензор, получен ${data::class.simpleName}")
+        data as? FloatArray ?: error(
+            EngineStrings.t(
+                ru = "Ожидался float-тензор, получен ${data::class.simpleName}",
+                en = "Expected float tensor, got ${data::class.simpleName}"
+            )
+        )
 
     fun longArray(): LongArray =
-        data as? LongArray ?: error("Ожидался int64-тензор, получен ${data::class.simpleName}")
+        data as? LongArray ?: error(
+            EngineStrings.t(
+                ru = "Ожидался int64-тензор, получен ${data::class.simpleName}",
+                en = "Expected int64 tensor, got ${data::class.simpleName}"
+            )
+        )
 
     fun booleanArray(): BooleanArray =
-        data as? BooleanArray ?: error("Ожидался bool-тензор, получен ${data::class.simpleName}")
+        data as? BooleanArray ?: error(
+            EngineStrings.t(
+                ru = "Ожидался bool-тензор, получен ${data::class.simpleName}",
+                en = "Expected bool tensor, got ${data::class.simpleName}"
+            )
+        )
 }
 
 /** A single encoder/decoder ONNX session. Implementations live in the Android UI layer. */
@@ -57,13 +77,17 @@ data class ComerVocab(
     companion object {
         fun fromJson(json: String): ComerVocab {
             val idxStart = json.indexOf("\"idx2word\"")
-            require(idxStart >= 0) { "В vocab.json нет секции idx2word" }
+            require(idxStart >= 0) {
+                EngineStrings.t("В vocab.json нет секции idx2word", "vocab.json is missing idx2word section")
+            }
             val block = json.substring(idxStart)
             val entry = Regex("\"(\\d+)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
             val words = entry.findAll(block).associate { match ->
                 match.groupValues[1].toInt() to unescapeJson(match.groupValues[2])
             }
-            require(words.isNotEmpty()) { "В vocab.json нет токенов" }
+            require(words.isNotEmpty()) {
+                EngineStrings.t("В vocab.json нет токенов", "vocab.json contains no tokens")
+            }
             val pad = specialToken(json, "pad")
             val sos = specialToken(json, "sos")
             val eos = specialToken(json, "eos")
@@ -80,7 +104,12 @@ data class ComerVocab(
 
         private fun specialToken(json: String, name: String): Int =
             Regex("\"$name\"\\s*:\\s*(\\d+)").find(json)?.groupValues?.get(1)?.toInt()
-                ?: error("В vocab.json нет special token '$name'")
+                ?: error(
+                    EngineStrings.t(
+                        ru = "В vocab.json нет special token '$name'",
+                        en = "vocab.json is missing special token '$name'"
+                    )
+                )
 
         private fun unescapeJson(value: String): String {
             val out = StringBuilder(value.length)
@@ -228,7 +257,7 @@ class ComerOcrEngine(
                 kind = ScannedMathKind.INVALID,
                 isValid = false,
                 isGraphable = false,
-                errorMessage = latexResult.error ?: "Не удалось разобрать LaTeX"
+                errorMessage = latexResult.error ?: EngineStrings.t("Не удалось разобрать LaTeX", "Failed to parse LaTeX")
             )
         } else {
             ScannedExpressionParser.parseAndValidate(latexResult.mathFlow).let { base ->
@@ -350,11 +379,14 @@ class ComerOcrEngine(
         )
         val outputs = decoder.run(encoderInputs + ("input_ids" to inputTensor))
         val logits = outputs["logits"]?.floatArray()
-            ?: error("Декодер CoMER не вернул logits")
+            ?: error(EngineStrings.t("Декодер CoMER не вернул logits", "CoMER decoder did not return logits"))
         val vocabSize = vocab.vocabSize
         val expected = ids.size * vocabSize
         require(logits.size >= expected) {
-            "Неожиданный размер logits: ${logits.size}, ожидалось $expected"
+            EngineStrings.t(
+                ru = "Неожиданный размер logits: ${logits.size}, ожидалось $expected",
+                en = "Unexpected logits size: ${logits.size}, expected $expected"
+            )
         }
         val offset = (ids.size - 1) * vocabSize
         return DoubleArray(vocabSize) { logits[offset + it].toDouble() }

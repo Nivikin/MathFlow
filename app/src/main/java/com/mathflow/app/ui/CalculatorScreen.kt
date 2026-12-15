@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,7 @@ import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.ui.components.CopyFeedbackController
+import com.mathflow.app.ui.theme.LocalAppLanguage
 import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import com.mathflow.app.engine.ExpressionStatus
@@ -148,6 +150,7 @@ fun CalculatorScreen(
     var isPullingHistory by remember { mutableStateOf(false) }
 
     val keyboardController = LocalSoftwareKeyboardController.current
+    val appLanguage = LocalAppLanguage.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -268,9 +271,10 @@ fun CalculatorScreen(
         settings.decimalSeparatorChar,
         settings.repeatEqualsEnabled,
         lastHistoryAnswer,
-        userVariables
+        userVariables,
+        appLanguage
     ) {
-        vm.updateEnvironment(settings, lastHistoryAnswer, userVariables)
+        vm.updateEnvironment(settings, lastHistoryAnswer, userVariables, appLanguage)
     }
     SideEffect {
         onExpressionUpdated(vm.serializedExpression)
@@ -445,7 +449,7 @@ fun CalculatorScreen(
 
     val onMainKey: (String) -> Unit = remember(triggerHaptic) {
         { key ->
-            val isSolve = key == "=" || key == "Решить"
+            val isSolve = key == "="
             triggerHaptic(if (isSolve) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
             when (key) {
                 "AC" -> vm.clearAll()
@@ -454,7 +458,7 @@ fun CalculatorScreen(
                 "÷", "×", "+" -> vm.applyBinaryOperatorInput { it.insertText(key) }
                 "−" -> vm.applyInputAfterEquals(isBinaryOperator = true) { it.insertText(key) }
                 "±" -> vm.mutate { it.toggleSign() }
-                "=", "Решить" -> {
+                "=" -> {
                     equalsPulseNonce += 1
                     scope.launch { vm.performCalculate(onSaveCalculation) }
                 }
@@ -529,9 +533,10 @@ fun CalculatorScreen(
         } else null
     }
     val isIncomplete = evaluated.validation.status == ExpressionStatus.INCOMPLETE && vm.errorMessage.isBlank()
+    val continueInputHint = stringResource(R.string.calc_continue_input)
     val displayResultText = vm.errorMessage.ifBlank {
         if (activeDisplayRaw.isNotBlank()) MathDisplayFormatter.format(activeDisplayRaw, decSep, settings.groupingEnabled)
-        else evaluated.validation.message ?: if (evaluated.validation.status == ExpressionStatus.INCOMPLETE) "Продолжите ввод" else ""
+        else evaluated.validation.message ?: if (evaluated.validation.status == ExpressionStatus.INCOMPLETE) continueInputHint else ""
     }
 
     val performSmartPaste: () -> Unit = remember(context, triggerHaptic) {

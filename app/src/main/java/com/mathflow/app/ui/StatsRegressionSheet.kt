@@ -36,10 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
@@ -48,7 +50,6 @@ import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.RegressionModel
 import com.mathflow.app.engine.RegressionResult
 import com.mathflow.app.engine.StatsRegressionEngine
-import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.components.MathFlowChromeTokens
@@ -72,22 +73,27 @@ fun StatsRegressionScreen(
         MathDisplayFormatter.format(NumericExpressionEngine.formatApproximation(v, precision.coerceAtMost(6)), decimalSeparator)
     }
 
+    val tabDescriptive = stringResource(R.string.stats_tab_descriptive)
+    val tabRegression = stringResource(R.string.stats_tab_regression)
+    val tabHypotheses = stringResource(R.string.stats_tab_hypotheses)
+    val sampleInputCd = stringResource(R.string.stats_sample_cd)
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
-                title = "Статистика",
+                title = stringResource(R.string.stats_title),
                 onBack = onClose
             )
 
-            // Unified Liquid Glass segmented slider (Статистика | Регрессия | Гипотезы)
+            // Unified Liquid Glass segmented slider (Stats | Regression | Hypotheses)
             LiquidSegmentedSlider(
                 options = listOf(0, 1, 2),
                 selected = selectedTab,
                 label = {
                     when (it) {
-                        0 -> "Статистика"
-                        1 -> "Регрессия"
-                        else -> "Гипотезы"
+                        0 -> tabDescriptive
+                        1 -> tabRegression
+                        else -> tabHypotheses
                     }
                 },
                 onSelect = { selectedTab = it },
@@ -118,22 +124,22 @@ fun StatsRegressionScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    "Выборка X",
+                                    stringResource(R.string.stats_sample_x),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { sampleInput = "" }) {
-                                    Text("Очистить")
+                                    Text(stringResource(R.string.stats_clear), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             OutlinedTextField(
                                 value = sampleInput,
                                 onValueChange = { sampleInput = it },
                                 modifier = Modifier.fillMaxWidth().semantics {
-                                    contentDescription = "Список чисел выборки"
+                                    contentDescription = sampleInputCd
                                 },
-                                placeholder = { Text("Например: 2, 4, 5, 7, 9") },
+                                placeholder = { Text(stringResource(R.string.stats_sample_placeholder)) },
                                 singleLine = false,
                                 maxLines = 4
                             )
@@ -150,16 +156,16 @@ fun StatsRegressionScreen(
                         onSuccess = { s ->
                             val modeStr = if (s.modes.isEmpty()) "—" else s.modes.joinToString("; ", transform = fmt)
                             val rows = listOf(
-                                "Количество (n)" to s.n.toString(),
-                                "Сумма (Σx)" to fmt(s.sum),
-                                "Среднее (x̄)" to fmt(s.mean),
-                                "Медиана" to fmt(s.median),
-                                "Мода" to modeStr,
-                                "Min / Max" to "${fmt(s.min)} / ${fmt(s.max)}",
-                                "Дисперсия выб. (s²)" to (s.sampleVariance?.let(fmt) ?: "—"),
-                                "Дисперсия ген. (σ²)" to fmt(s.populationVariance),
-                                "Откл. выб. (s)" to (s.sampleStdDev?.let(fmt) ?: "—"),
-                                "Откл. ген. (σ)" to fmt(s.populationStdDev)
+                                stringResource(R.string.stats_metric_count) to s.n.toString(),
+                                stringResource(R.string.stats_metric_sum) to fmt(s.sum),
+                                stringResource(R.string.stats_metric_mean) to fmt(s.mean),
+                                stringResource(R.string.stats_metric_median) to fmt(s.median),
+                                stringResource(R.string.stats_metric_mode) to modeStr,
+                                stringResource(R.string.stats_metric_min_max) to "${fmt(s.min)} / ${fmt(s.max)}",
+                                stringResource(R.string.stats_metric_sample_var) to (s.sampleVariance?.let(fmt) ?: "—"),
+                                stringResource(R.string.stats_metric_pop_var) to fmt(s.populationVariance),
+                                stringResource(R.string.stats_metric_sample_sd) to (s.sampleStdDev?.let(fmt) ?: "—"),
+                                stringResource(R.string.stats_metric_pop_sd) to fmt(s.populationStdDev)
                             )
                             Card(
                                 shape = RoundedCornerShape(22.dp),
@@ -185,7 +191,7 @@ fun StatsRegressionScreen(
                         },
                         onFailure = { err ->
                             Text(
-                                err.message ?: "Введите числа через пробел или запятую",
+                                err.message ?: stringResource(R.string.stats_enter_numbers_hint),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -252,14 +258,14 @@ fun StatsRegressionScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(14.dp)
                                     ) {
-                                        Text("Открыть график")
+                                        Text(stringResource(R.string.stats_open_graph), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
                         },
                         onFailure = { err ->
                             Text(
-                                err.message ?: "Проверьте таблицу точек",
+                                err.message ?: stringResource(R.string.stats_check_points_hint),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -325,7 +331,7 @@ fun StatsRegressionScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("+ Добавить точку")
+                                Text(stringResource(R.string.stats_add_point), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

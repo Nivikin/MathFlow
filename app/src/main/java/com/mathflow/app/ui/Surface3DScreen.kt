@@ -45,15 +45,19 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.NumericExpressionEngine
 import com.mathflow.app.engine.Surface3DEngine
 import com.mathflow.app.engine.Surface3DGrid
@@ -84,18 +88,21 @@ internal enum class SurfaceDomainRange(val label: String, val bound: Double) {
 }
 
 internal data class Surface3DPreset(
-    val title: String,
+    private val titleRu: String,
+    private val titleEn: String,
     val formula: String,
     val defaultDomain: SurfaceDomainRange = SurfaceDomainRange.R5
-)
+) {
+    val title: String get() = EngineStrings.t(titleRu, titleEn)
+}
 
 internal val SURFACE_3D_PRESETS: List<Surface3DPreset> = listOf(
-    Surface3DPreset("Волна", "sin(sqrt(x^2 + y^2))", SurfaceDomainRange.R5),
-    Surface3DPreset("Седло", "(x^2 - y^2) / 5", SurfaceDomainRange.R5),
-    Surface3DPreset("Холмы", "cos(x) * sin(y)", SurfaceDomainRange.R5),
-    Surface3DPreset("Гаусс", "3 * exp(-(x^2 + y^2) / 6)", SurfaceDomainRange.R5),
-    Surface3DPreset("Воронка", "ln(x^2 + y^2 + 0.4)", SurfaceDomainRange.R5),
-    Surface3DPreset("Сфера +", "sqrt(16 - x^2 - y^2)", SurfaceDomainRange.R5)
+    Surface3DPreset("Волна", "Wave", "sin(sqrt(x^2 + y^2))", SurfaceDomainRange.R5),
+    Surface3DPreset("Седло", "Saddle", "(x^2 - y^2) / 5", SurfaceDomainRange.R5),
+    Surface3DPreset("Холмы", "Hills", "cos(x) * sin(y)", SurfaceDomainRange.R5),
+    Surface3DPreset("Гаусс", "Gaussian", "3 * exp(-(x^2 + y^2) / 6)", SurfaceDomainRange.R5),
+    Surface3DPreset("Воронка", "Funnel", "ln(x^2 + y^2 + 0.4)", SurfaceDomainRange.R5),
+    Surface3DPreset("Сфера +", "Sphere +", "sqrt(16 - x^2 - y^2)", SurfaceDomainRange.R5)
 )
 
 @Composable
@@ -164,7 +171,7 @@ fun Surface3DScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
-                title = "3D-поверхности",
+                title = stringResource(R.string.s3d_title),
                 onBack = onClose,
                 actions = {
                     LiquidTogglePill(
@@ -253,6 +260,8 @@ fun Surface3DScreen(
                             fontSize = 12.sp
                         )
 
+                        val wireframeLabel = stringResource(R.string.s3d_mode_wireframe)
+                        val fillLabel = stringResource(R.string.s3d_mode_fill)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +270,7 @@ fun Surface3DScreen(
                             LiquidTogglePill(
                                 options = listOf(false, true),
                                 selected = wireframeOnly,
-                                label = { if (it) "Сетка" else "Заливка" },
+                                label = { if (it) wireframeLabel else fillLabel },
                                 onSelect = { wireframeOnly = it },
                                 modifier = Modifier.weight(1f),
                                 height = MathFlowChromeTokens.HeaderActionHeight,
@@ -269,7 +278,7 @@ fun Surface3DScreen(
                                 horizontalItemPadding = 8.dp
                             )
                             LiquidHeaderActionPill(
-                                text = "Срез z",
+                                text = stringResource(R.string.s3d_slice_z),
                                 emphasized = sliceEnabled,
                                 onClick = { sliceEnabled = !sliceEnabled }
                             )
@@ -345,7 +354,7 @@ fun Surface3DScreen(
                     if (grid == null) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = errorMsg ?: "Вычисляю поверхность…",
+                                text = errorMsg ?: stringResource(R.string.s3d_computing),
                                 color = if (errorMsg != null) colorScheme.error else colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(20.dp)
@@ -358,13 +367,14 @@ fun Surface3DScreen(
                         val midColor = Color(0xFF06B6D4)
                         val highColor = Color(0xFFF59E0B)
                         val contourColor = Color(0xFFFACC15)
+                        val surfaceCd = stringResource(R.string.s3d_cd_surface, expr, domain.label)
 
                         Box(modifier = Modifier.fillMaxSize()) {
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .semantics {
-                                        contentDescription = "Интерактивная 3D-поверхность z = $expr на области ${domain.label}"
+                                        contentDescription = surfaceCd
                                     }
                                     .pointerInput(grid) {
                                         detectTapGestures(
@@ -624,7 +634,7 @@ fun Surface3DScreen(
                                 val dfdy = (zU - zD) / spanY
                                 "(${fmtVal(x0)}; ${fmtVal(y0)}; ${fmtVal(z0)}) · ∇f = (${fmtVal(dfdx)}; ${fmtVal(dfdy)})"
                             } else {
-                                "z ∈ [${fmtVal(grid.zMin)}; ${fmtVal(grid.zMax)}] · тап по точке — ∇f"
+                                stringResource(R.string.s3d_range_tap_hint, fmtVal(grid.zMin), fmtVal(grid.zMax))
                             }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -638,6 +648,8 @@ fun Surface3DScreen(
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = if (inspectedVertexIdx >= 0) colorScheme.primary else colorScheme.onSurfaceVariant,
                                     fontWeight = if (inspectedVertexIdx >= 0) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }

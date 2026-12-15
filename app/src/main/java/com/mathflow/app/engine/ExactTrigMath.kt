@@ -32,7 +32,9 @@ data class ExactRadicalSum(
             val root = if (d == BigInteger.ONE) 1.0 else sqrt(d.toDouble())
             acc += c * root
         }
-        if (!acc.isFinite()) throw NumericOverflow("Результат превышает диапазон Double")
+        if (!acc.isFinite()) throw NumericOverflow(
+            EngineStrings.t("Результат превышает диапазон Double", "Result exceeds Double range")
+        )
         return acc
     }
 
@@ -47,7 +49,9 @@ data class ExactRadicalSum(
             val next = (merged[d] ?: Rational.ZERO) + c
             if (next == Rational.ZERO) merged.remove(d) else merged[d] = next
         }
-        if (merged.size > MAX_TERMS) throw ExpressionTooComplex("Слишком много радикальных членов")
+        if (merged.size > MAX_TERMS) throw ExpressionTooComplex(
+            EngineStrings.t("Слишком много радикальных членов", "Too many radical terms")
+        )
         return ExactRadicalSum(merged, piCoeff + other.piCoeff)
     }
 
@@ -416,7 +420,13 @@ object ExactTrigMath {
         if (k == 6 || k == 18) {
             if (range != null) {
                 val at = angleLabel.ifEmpty { "${k * 15}°" }
-                throw DomainError("Не определено: tan $at не существует (cos $at = 0)", range)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Не определено: tan $at не существует (cos $at = 0)",
+                        "Undefined: tan $at does not exist (cos $at = 0)"
+                    ),
+                    range
+                )
             }
             return null
         }
@@ -428,7 +438,13 @@ object ExactTrigMath {
         if (k == 0 || k == 12) {
             if (range != null) {
                 val at = angleLabel.ifEmpty { "${k * 15}°" }
-                throw DomainError("Не определено: cot $at не существует (sin $at = 0)", range)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Не определено: cot $at не существует (sin $at = 0)",
+                        "Undefined: cot $at does not exist (sin $at = 0)"
+                    ),
+                    range
+                )
             }
             return null
         }
@@ -440,7 +456,13 @@ object ExactTrigMath {
         if (k == 6 || k == 18) {
             if (range != null) {
                 val at = angleLabel.ifEmpty { "${k * 15}°" }
-                throw DomainError("Не определено: sec $at не существует (cos $at = 0)", range)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Не определено: sec $at не существует (cos $at = 0)",
+                        "Undefined: sec $at does not exist (cos $at = 0)"
+                    ),
+                    range
+                )
             }
             return null
         }
@@ -452,7 +474,13 @@ object ExactTrigMath {
         if (k == 0 || k == 12) {
             if (range != null) {
                 val at = angleLabel.ifEmpty { "${k * 15}°" }
-                throw DomainError("Не определено: csc $at не существует (sin $at = 0)", range)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Не определено: csc $at не существует (sin $at = 0)",
+                        "Undefined: csc $at does not exist (sin $at = 0)"
+                    ),
+                    range
+                )
             }
             return null
         }
@@ -513,7 +541,7 @@ object ExactTrigMath {
                     UnaryOperator.SQUARE_ROOT -> {
                         val rat = operand.asPureRational() ?: return null
                         if (rat.numerator.signum() < 0) {
-                            throw DomainError("Нет вещественного корня", node.sourceRange)
+                            throw DomainError(EngineStrings.t("Нет вещественного корня", "No real root"), node.sourceRange)
                         }
                         ExactRadicalSum.fromSqrtRational(rat)
                     }
@@ -569,7 +597,7 @@ object ExactTrigMath {
             "sqrt" -> {
                 val rat = arg.asPureRational() ?: return null
                 if (rat.numerator.signum() < 0) {
-                    throw DomainError("Нет вещественного корня", node.sourceRange)
+                    throw DomainError(EngineStrings.t("Нет вещественного корня", "No real root"), node.sourceRange)
                 }
                 ExactRadicalSum.fromSqrtRational(rat)
             }
@@ -608,7 +636,10 @@ object ExactTrigMath {
             "asin" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
                 if (approx < -1.0 - 1e-12 || approx > 1.0 + 1e-12) {
-                    throw DomainError("Аргумент arcsin должен быть от −1 до 1", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Аргумент arcsin должен быть от −1 до 1", "Argument of arcsin must be between −1 and 1"),
+                        node.sourceRange
+                    )
                 }
                 val step = asinLookup[arg] ?: return null
                 angleResultFromStep(step, angleMode)
@@ -616,7 +647,10 @@ object ExactTrigMath {
             "acos" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
                 if (approx < -1.0 - 1e-12 || approx > 1.0 + 1e-12) {
-                    throw DomainError("Аргумент arccos должен быть от −1 до 1", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Аргумент arccos должен быть от −1 до 1", "Argument of arccos must be between −1 and 1"),
+                        node.sourceRange
+                    )
                 }
                 val step = acosLookup[arg] ?: return null
                 angleResultFromStep(step, angleMode)
@@ -632,7 +666,10 @@ object ExactTrigMath {
             "asec" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
                 if (abs(approx) < 1.0 - 1e-12) {
-                    throw DomainError("Аргумент arcsec должен удовлетворять |x| ≥ 1", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Аргумент arcsec должен удовлетворять |x| ≥ 1", "Argument of arcsec must satisfy |x| ≥ 1"),
+                        node.sourceRange
+                    )
                 }
                 val inv = ExactRadicalSum.ONE.dividedByOrNull(arg, node.sourceRange) ?: return null
                 val step = acosLookup[inv] ?: return null
@@ -641,7 +678,10 @@ object ExactTrigMath {
             "acsc" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
                 if (abs(approx) < 1.0 - 1e-12) {
-                    throw DomainError("Аргумент arccsc должен удовлетворять |x| ≥ 1", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Аргумент arccsc должен удовлетворять |x| ≥ 1", "Argument of arccsc must satisfy |x| ≥ 1"),
+                        node.sourceRange
+                    )
                 }
                 val inv = ExactRadicalSum.ONE.dividedByOrNull(arg, node.sourceRange) ?: return null
                 val step = asinLookup[inv] ?: return null
@@ -651,30 +691,51 @@ object ExactTrigMath {
                 if (node.name == "artanh") {
                     val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
                     if (abs(approx) >= 1.0 - 1e-12) {
-                        throw DomainError("Аргумент artanh должен удовлетворять |x| < 1", node.sourceRange)
+                        throw DomainError(
+                            EngineStrings.t("Аргумент artanh должен удовлетворять |x| < 1", "Argument of artanh must satisfy |x| < 1"),
+                            node.sourceRange
+                        )
                     }
                 }
                 null
             }
             "cosh", "sech" -> if (arg.isZero) ExactRadicalSum.ONE else null
-            "coth" -> if (arg.isZero) throw DomainError("Не определено: coth(0) не существует (sinh 0 = 0)", node.sourceRange) else null
-            "csch" -> if (arg.isZero) throw DomainError("Не определено: csch(0) не существует (sinh 0 = 0)", node.sourceRange) else null
+            "coth" -> if (arg.isZero) throw DomainError(
+                EngineStrings.t("Не определено: coth(0) не существует (sinh 0 = 0)", "Undefined: coth(0) does not exist (sinh 0 = 0)"),
+                node.sourceRange
+            ) else null
+            "csch" -> if (arg.isZero) throw DomainError(
+                EngineStrings.t("Не определено: csch(0) не существует (sinh 0 = 0)", "Undefined: csch(0) does not exist (sinh 0 = 0)"),
+                node.sourceRange
+            ) else null
             "arcosh" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
-                if (approx < 1.0 - 1e-12) throw DomainError("Аргумент arcosh должен быть ≥ 1", node.sourceRange)
+                if (approx < 1.0 - 1e-12) throw DomainError(
+                    EngineStrings.t("Аргумент arcosh должен быть ≥ 1", "Argument of arcosh must be ≥ 1"),
+                    node.sourceRange
+                )
                 if (arg == ExactRadicalSum.ONE) ExactRadicalSum.ZERO else null
             }
             "arcoth" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
-                if (abs(approx) <= 1.0 + 1e-12) throw DomainError("Аргумент arcoth должен удовлетворять |x| > 1", node.sourceRange)
+                if (abs(approx) <= 1.0 + 1e-12) throw DomainError(
+                    EngineStrings.t("Аргумент arcoth должен удовлетворять |x| > 1", "Argument of arcoth must satisfy |x| > 1"),
+                    node.sourceRange
+                )
                 null
             }
             "arsech" -> {
                 val approx = runCatching { arg.toDoubleChecked() }.getOrNull() ?: return null
-                if (approx <= 0.0 || approx > 1.0 + 1e-12) throw DomainError("Аргумент arsech должен удовлетворять 0 < x ≤ 1", node.sourceRange)
+                if (approx <= 0.0 || approx > 1.0 + 1e-12) throw DomainError(
+                    EngineStrings.t("Аргумент arsech должен удовлетворять 0 < x ≤ 1", "Argument of arsech must satisfy 0 < x ≤ 1"),
+                    node.sourceRange
+                )
                 if (arg == ExactRadicalSum.ONE) ExactRadicalSum.ZERO else null
             }
-            "arcsch" -> if (arg.isZero) throw DomainError("Не определено: arcsch(0) не существует", node.sourceRange) else null
+            "arcsch" -> if (arg.isZero) throw DomainError(
+                EngineStrings.t("Не определено: arcsch(0) не существует", "Undefined: arcsch(0) does not exist"),
+                node.sourceRange
+            ) else null
             else -> null
         }
     }

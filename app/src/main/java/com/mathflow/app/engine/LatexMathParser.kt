@@ -20,18 +20,21 @@ object LatexMathParser {
 
     fun parse(latex: String): LatexParseResult {
         if (latex.isBlank()) {
-            return LatexParseResult("", error = "Пустой LaTeX")
+            return LatexParseResult("", error = EngineStrings.t("Пустой LaTeX", "Empty LaTeX"))
         }
         // Homework/exam expressions frequently end with trailing '=' or duplicated '= =' from OCR.
         val cleanedLatex = latex.trim().replace(Regex("""(?:\s*=\s*)+$"""), "").trim()
         if (cleanedLatex.isBlank()) {
-            return LatexParseResult("", error = "Пустой LaTeX")
+            return LatexParseResult("", error = EngineStrings.t("Пустой LaTeX", "Empty LaTeX"))
         }
         val parser = Parser(tokenize(cleanedLatex))
         val text = parser.parse().trim().replace(Regex("""(?:\s*=\s*)+$"""), "").trim()
         val parserError = parser.error
         if (text.isBlank()) {
-            return LatexParseResult("", error = parserError ?: "Не удалось разобрать LaTeX")
+            return LatexParseResult(
+                "",
+                error = parserError ?: EngineStrings.t("Не удалось разобрать LaTeX", "Failed to parse LaTeX")
+            )
         }
         if (text.any { it == '=' || it == '<' || it == '>' }) {
             val equation = runCatching { EquationParser.parse(text) }
@@ -257,7 +260,9 @@ object LatexMathParser {
 
         private fun parseAtom(): Node {
             val token = next()
-                ?: return Node("", PRECEDENCE_ATOM).also { fail("Неожиданный конец формулы") }
+                ?: return Node("", PRECEDENCE_ATOM).also {
+                    fail(EngineStrings.t("Неожиданный конец формулы", "Unexpected end of formula"))
+                }
             return when (token) {
                 is Tok.Sym -> when {
                     token.ch.isDigit() || token.ch == '.' -> parseNumber(token.ch)
@@ -268,7 +273,7 @@ object LatexMathParser {
                     token.ch == '|' -> parseAbsolute()
                     token.ch == ',' -> Node(";", PRECEDENCE_ATOM)
                     else -> {
-                        fail("Неизвестный символ '${token.ch}'")
+                        fail(EngineStrings.t("Неизвестный символ '${token.ch}'", "Unknown symbol '${token.ch}'"))
                         Node("", PRECEDENCE_ATOM)
                     }
                 }
@@ -297,7 +302,7 @@ object LatexMathParser {
                 }
             }
             if (text.length == 1 && first == '.') {
-                fail("Некорректная десятичная запись")
+                fail(EngineStrings.t("Некорректная десятичная запись", "Invalid decimal number"))
             }
             return Node(text.toString(), PRECEDENCE_ATOM)
         }
@@ -354,19 +359,19 @@ object LatexMathParser {
             "Pi" -> Node("Pi", PRECEDENCE_ATOM)
             "infty" -> Node("∞", PRECEDENCE_ATOM)
             "pm", "mp" -> {
-                fail("Знак ± пока не поддерживается")
+                fail(EngineStrings.t("Знак ± пока не поддерживается", "The ± sign is not supported yet"))
                 Node("", PRECEDENCE_ATOM)
             }
             "in", "exists", "forall" -> {
-                fail("Логические символы пока не поддерживаются")
+                fail(EngineStrings.t("Логические символы пока не поддерживаются", "Logical symbols are not supported yet"))
                 Node("", PRECEDENCE_ATOM)
             }
             "rightarrow", "to" -> {
-                fail("Стрелка допустима только в пределе или сумме")
+                fail(EngineStrings.t("Стрелка допустима только в пределе или сумме", "Arrow is only allowed in a limit or series"))
                 Node("", PRECEDENCE_ATOM)
             }
             else -> {
-                fail("Неизвестная LaTeX-команда \\$name")
+                fail(EngineStrings.t("Неизвестная LaTeX-команда \\$name", "Unknown LaTeX command \\$name"))
                 Node("", PRECEDENCE_ATOM)
             }
         }
@@ -437,7 +442,7 @@ object LatexMathParser {
             val spec = if (matchSym('_')) consumeScriptTokens() else emptyList()
             val arrow = splitOnArrow(spec)
             if (arrow == null) {
-                fail("Не удалось разобрать предел")
+                fail(EngineStrings.t("Не удалось разобрать предел", "Failed to parse limit"))
                 return Node("", PRECEDENCE_ATOM)
             }
             val variable = Parser(arrow.first).parse().trim()
@@ -455,7 +460,7 @@ object LatexMathParser {
             }
             val bounds = lowerTokens?.let { splitOnRelation(it, '=') }
             if (bounds == null) {
-                fail("У суммы/произведения не указан индекс")
+                fail(EngineStrings.t("У суммы/произведения не указан индекс", "Missing index for sum/product"))
                 return Node("", PRECEDENCE_ATOM)
             }
             val variable = Parser(bounds.first).parse().trim()
@@ -483,7 +488,7 @@ object LatexMathParser {
             val variable = differential ?: "x"
             val integrand = Parser(integrandTokens).parse().trim()
             if (integrand.isBlank()) {
-                fail("Не удалось разобрать подынтегральное выражение")
+                fail(EngineStrings.t("Не удалось разобрать подынтегральное выражение", "Failed to parse integrand"))
                 return Node("", PRECEDENCE_ATOM)
             }
             val lower = lowerTokens?.let { Parser(it).parse().trim() }
@@ -542,7 +547,7 @@ object LatexMathParser {
 
         private fun consumeGroup(open: Char, close: Char): List<Tok> {
             if (!matchSym(open)) {
-                fail("Ожидалась '$open'")
+                fail(EngineStrings.t("Ожидалась '$open'", "Expected '$open'"))
                 return emptyList()
             }
             return consumeGroupBody(open, close)
@@ -564,7 +569,7 @@ object LatexMathParser {
                 }
                 body += token
             }
-            fail("Не закрыта скобка '$open'")
+            fail(EngineStrings.t("Не закрыта скобка '$open'", "Unclosed bracket '$open'"))
             return body
         }
 
@@ -575,7 +580,7 @@ object LatexMathParser {
                 if (token is Tok.Sym && token.ch == symbol) return body
                 body += token
             }
-            fail("Не закрыт разделитель '$symbol'")
+            fail(EngineStrings.t("Не закрыт разделитель '$symbol'", "Unclosed delimiter '$symbol'"))
             return body
         }
 

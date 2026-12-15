@@ -35,18 +35,18 @@ object SpecialMathFunctions {
         x <= 0.0 && abs(x - kotlin.math.round(x)) < 1e-12
 
     fun gamma(x: Double, range: SourceRange = SourceRange(0, 0)): Double {
-        if (!x.isFinite()) throw DomainError("Аргумент gamma должен быть конечным", range)
+        if (!x.isFinite()) throw DomainError(EngineStrings.t("Аргумент gamma должен быть конечным", "Argument of gamma must be finite"), range)
         if (isNonPositiveInteger(x)) {
-            throw DomainError("Функция Γ(x) не определена в целых неположительных точках", range)
+            throw DomainError(EngineStrings.t("Функция Γ(x) не определена в целых неположительных точках", "Γ(x) is undefined at non-positive integers"), range)
         }
-        if (x > 171.624) throw NumericOverflow("Переполнение: Γ(x) превышает диапазон Double", range)
+        if (x > 171.624) throw NumericOverflow(EngineStrings.t("Переполнение: Γ(x) превышает диапазон Double", "Overflow: Γ(x) exceeds Double range"), range)
         if (x < 0.5) {
             val sinPiX = sin(PI * x)
             if (abs(sinPiX) < 1e-15) {
-                throw DomainError("Функция Γ(x) не определена в целых неположительных точках", range)
+                throw DomainError(EngineStrings.t("Функция Γ(x) не определена в целых неположительных точках", "Γ(x) is undefined at non-positive integers"), range)
             }
             val result = PI / (sinPiX * gamma(1.0 - x, range))
-            if (!result.isFinite()) throw NumericOverflow("Переполнение Γ(x)", range)
+            if (!result.isFinite()) throw NumericOverflow(EngineStrings.t("Переполнение Γ(x)", "Overflow in Γ(x)"), range)
             return result
         }
         val z = x - 1.0
@@ -56,7 +56,7 @@ object SpecialMathFunctions {
         }
         val t = z + 7.5
         val res = SQRT_2PI * t.pow(z + 0.5) * exp(-t) * acc
-        if (!res.isFinite()) throw NumericOverflow("Переполнение Γ(x)", range)
+        if (!res.isFinite()) throw NumericOverflow(EngineStrings.t("Переполнение Γ(x)", "Overflow in Γ(x)"), range)
         return res
     }
 
@@ -84,21 +84,21 @@ object SpecialMathFunctions {
     }
 
     fun normPdf(x: Double, mu: Double = 0.0, sigma: Double = 1.0, range: SourceRange = SourceRange(0, 0)): Double {
-        if (sigma <= 0.0) throw DomainError("Стандартное отклонение σ должно быть > 0", range)
+        if (sigma <= 0.0) throw DomainError(EngineStrings.t("Стандартное отклонение σ должно быть > 0", "Standard deviation σ must be > 0"), range)
         val z = (x - mu) / sigma
         return exp(-0.5 * z * z) / (sigma * SQRT_2PI)
     }
 
     fun normCdf(x: Double, mu: Double = 0.0, sigma: Double = 1.0, range: SourceRange = SourceRange(0, 0)): Double {
-        if (sigma <= 0.0) throw DomainError("Стандартное отклонение σ должно быть > 0", range)
+        if (sigma <= 0.0) throw DomainError(EngineStrings.t("Стандартное отклонение σ должно быть > 0", "Standard deviation σ must be > 0"), range)
         val z = (x - mu) / (sigma * SQRT_2)
         return 0.5 * (1.0 + erf(z))
     }
 
     /** Peter Acklam's rational approximation for standard normal quantile Φ⁻¹(p), relative error < 1.15e-9. */
     fun invNorm(p: Double, mu: Double = 0.0, sigma: Double = 1.0, range: SourceRange = SourceRange(0, 0)): Double {
-        if (sigma <= 0.0) throw DomainError("Стандартное отклонение σ должно быть > 0", range)
-        if (p <= 0.0 || p >= 1.0) throw DomainError("Вероятность p в invNorm должна быть в (0; 1)", range)
+        if (sigma <= 0.0) throw DomainError(EngineStrings.t("Стандартное отклонение σ должно быть > 0", "Standard deviation σ must be > 0"), range)
+        if (p <= 0.0 || p >= 1.0) throw DomainError(EngineStrings.t("Вероятность p в invNorm должна быть в (0; 1)", "Probability p in invNorm must be in (0; 1)"), range)
         val a = doubleArrayOf(
             -3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
             1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00
@@ -140,9 +140,9 @@ object SpecialMathFunctions {
 
     fun binomPdf(kVal: Double, nVal: Double, p: Double, range: SourceRange = SourceRange(0, 0)): Double {
         if (kVal % 1.0 != 0.0 || nVal % 1.0 != 0.0 || nVal < 0.0 || kVal < 0.0 || kVal > nVal) {
-            throw DomainError("binomPdf(k; n; p) требует целые 0 ≤ k ≤ n", range)
+            throw DomainError(EngineStrings.t("binomPdf(k; n; p) требует целые 0 ≤ k ≤ n", "binomPdf(k; n; p) requires integers 0 ≤ k ≤ n"), range)
         }
-        if (p < 0.0 || p > 1.0) throw DomainError("Вероятность p должна быть в [0; 1]", range)
+        if (p < 0.0 || p > 1.0) throw DomainError(EngineStrings.t("Вероятность p должна быть в [0; 1]", "Probability p must be in [0; 1]"), range)
         val k = kVal.toInt()
         val n = nVal.toInt()
         if (p == 0.0) return if (k == 0) 1.0 else 0.0
@@ -153,9 +153,9 @@ object SpecialMathFunctions {
 
     fun poissonPdf(kVal: Double, lambda: Double, range: SourceRange = SourceRange(0, 0)): Double {
         if (kVal % 1.0 != 0.0 || kVal < 0.0) {
-            throw DomainError("poissonPdf(k; λ) требует целое k ≥ 0", range)
+            throw DomainError(EngineStrings.t("poissonPdf(k; λ) требует целое k ≥ 0", "poissonPdf(k; λ) requires an integer k ≥ 0"), range)
         }
-        if (lambda <= 0.0) throw DomainError("Параметр λ в poissonPdf должен быть > 0", range)
+        if (lambda <= 0.0) throw DomainError(EngineStrings.t("Параметр λ в poissonPdf должен быть > 0", "Parameter λ in poissonPdf must be > 0"), range)
         val k = kVal.toInt()
         return exp(-lambda + k * ln(lambda) - logGamma(k + 1.0))
     }

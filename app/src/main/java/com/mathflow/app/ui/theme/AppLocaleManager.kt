@@ -1,0 +1,97 @@
+package com.mathflow.app.ui.theme
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import com.mathflow.app.engine.AppLanguage
+import com.mathflow.app.engine.EngineLocale
+import java.util.Locale
+
+val LocalAppLanguage = compositionLocalOf { AppLanguage.EN }
+
+object AppLocaleManager {
+    fun resolveLocale(appLanguageSetting: String, baseConfig: Configuration): Locale {
+        return when (appLanguageSetting.uppercase(Locale.ROOT)) {
+            "RU" -> Locale.forLanguageTag("ru")
+            "EN" -> Locale.ENGLISH
+            else -> {
+                val sysLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !baseConfig.locales.isEmpty) {
+                    baseConfig.locales[0]
+                } else {
+                    Locale.getDefault()
+                }
+                if (sysLocale.language.equals("ru", ignoreCase = true)) {
+                    Locale.forLanguageTag("ru")
+                } else {
+                    Locale.ENGLISH
+                }
+            }
+        }
+    }
+
+    fun syncSystemApplicationLocales(context: Context, appLanguageSetting: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                val lm = context.getSystemService(LocaleManager::class.java) ?: return@runCatching
+                val targetList = when (appLanguageSetting.uppercase(Locale.ROOT)) {
+                    "RU" -> LocaleList.forLanguageTags("ru")
+                    "EN" -> LocaleList.forLanguageTags("en")
+                    else -> LocaleList.getEmptyLocaleList()
+                }
+                if (lm.applicationLocales != targetList) {
+                    lm.applicationLocales = targetList
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Provides an immediately-updated localized [LocalContext], [LocalConfiguration], and [LocalAppLanguage]
+ * on Android 26+ without needing Activity recreation, while keeping [EngineLocale.current] synchronized.
+ */
+@Composable
+fun LocalizedAppContainer(
+    appLanguageSetting: String,
+    content: @Composable () -> Unit
+) {
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
+    val targetLocale = remember(appLanguageSetting, baseConfig) {
+        AppLocaleManager.resolveLocale(appLanguageSetting, baseConfig)
+    }
+    val resolvedLang = remember(targetLocale) {
+        if (targetLocale.language.equals("ru", ignoreCase = true)) AppLanguage.RU else AppLanguage.EN
+    }
+    // Keep pure-Kotlin engine locale synchronized before composing children
+    EngineLocale.current = resolvedLang
+
+    val localizedConfig = remember(baseConfig, targetLocale) {
+        Configuration(baseConfig).apply {
+            setLocale(targetLocale)
+        }
+    }
+    val localizedContext = remember(baseContext, localizedConfig) {
+        baseContext.createConfigurationContext(localizedConfig)
+    }
+
+    SideEffect {
+        EngineLocale.current = resolvedLang
+    }
+
+    CompositionLocalProvider(
+        LocalAppLanguage provides resolvedLang,
+        LocalConfiguration provides localizedConfig,
+        LocalContext provides localizedContext,
+        content = content
+    )
+}

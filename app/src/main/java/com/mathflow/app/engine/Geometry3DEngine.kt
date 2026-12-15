@@ -13,169 +13,299 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-enum class GeometryShape(val title: String, val supportsSides: Boolean = false) {
-    CUBE("Куб"),
-    BOX("Параллелепипед"),
-    SPHERE("Шар"),
-    CYLINDER("Цилиндр"),
-    CONE("Конус"),
-    FRUSTUM("Усеч. конус"),
-    PYRAMID("Пирамида", supportsSides = true),
-    PRISM("Призма", supportsSides = true),
-    TETRAHEDRON("Тетраэдр"),
-    TORUS("Тор")
+enum class GeometryShape(
+    private val titleRu: String,
+    private val titleEn: String,
+    val supportsSides: Boolean = false
+) {
+    CUBE("Куб", "Cube"),
+    BOX("Параллелепипед", "Cuboid"),
+    SPHERE("Шар", "Sphere"),
+    CYLINDER("Цилиндр", "Cylinder"),
+    CONE("Конус", "Cone"),
+    FRUSTUM("Усеч. конус", "Frustum"),
+    PYRAMID("Пирамида", "Pyramid", supportsSides = true),
+    PRISM("Призма", "Prism", supportsSides = true),
+    TETRAHEDRON("Тетраэдр", "Tetrahedron"),
+    TORUS("Тор", "Torus");
+
+    val title: String get() = EngineStrings.t(titleRu, titleEn)
 }
 
 data class GeometryGivenField(
     val key: String,
-    val label: String,
+    private val labelRu: String,
+    private val labelEn: String,
     val defaultText: String
-)
+) {
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
+}
 
 enum class GeometryGivenMode(
     val shape: GeometryShape,
-    val title: String,
+    private val titleRu: String,
+    private val titleEn: String,
     val fields: List<GeometryGivenField>
 ) {
-    CUBE_A(GeometryShape.CUBE, "Ребро a", listOf(GeometryGivenField("a", "Ребро a", "6"))),
-    CUBE_V(GeometryShape.CUBE, "Объём", listOf(GeometryGivenField("v", "Объём V", "216"))),
-    CUBE_S(GeometryShape.CUBE, "Площадь", listOf(GeometryGivenField("s", "Площадь S", "216"))),
-    CUBE_D(GeometryShape.CUBE, "Диаг.", listOf(GeometryGivenField("d", "Диагональ d", "10"))),
+    CUBE_A(
+        GeometryShape.CUBE,
+        "Ребро a",
+        "Edge a",
+        listOf(GeometryGivenField("a", "Ребро a", "Edge a", "6"))
+    ),
+    CUBE_V(
+        GeometryShape.CUBE,
+        "Объём",
+        "Volume",
+        listOf(GeometryGivenField("v", "Объём V", "Volume V", "216"))
+    ),
+    CUBE_S(
+        GeometryShape.CUBE,
+        "Площадь",
+        "Area",
+        listOf(GeometryGivenField("s", "Площадь S", "Area S", "216"))
+    ),
+    CUBE_D(
+        GeometryShape.CUBE,
+        "Диаг.",
+        "Diag.",
+        listOf(GeometryGivenField("d", "Диагональ d", "Diagonal d", "10"))
+    ),
 
     BOX_ABC(
         GeometryShape.BOX,
         "a, b, c",
+        "a, b, c",
         listOf(
-            GeometryGivenField("a", "Длина a", "6"),
-            GeometryGivenField("b", "Ширина b", "4"),
-            GeometryGivenField("c", "Высота c", "5")
+            GeometryGivenField("a", "Длина a", "Length a", "6"),
+            GeometryGivenField("b", "Ширина b", "Width b", "4"),
+            GeometryGivenField("c", "Высота c", "Height c", "5")
         )
     ),
     BOX_ABV(
         GeometryShape.BOX,
         "a, b и V",
+        "a, b & V",
         listOf(
-            GeometryGivenField("a", "Длина a", "6"),
-            GeometryGivenField("b", "Ширина b", "4"),
-            GeometryGivenField("v", "Объём V", "120")
+            GeometryGivenField("a", "Длина a", "Length a", "6"),
+            GeometryGivenField("b", "Ширина b", "Width b", "4"),
+            GeometryGivenField("v", "Объём V", "Volume V", "120")
         )
     ),
     BOX_ABD(
         GeometryShape.BOX,
         "a, b и d",
+        "a, b & d",
         listOf(
-            GeometryGivenField("a", "Длина a", "6"),
-            GeometryGivenField("b", "Ширина b", "4"),
-            GeometryGivenField("d", "Диагональ d", "9")
+            GeometryGivenField("a", "Длина a", "Length a", "6"),
+            GeometryGivenField("b", "Ширина b", "Width b", "4"),
+            GeometryGivenField("d", "Диагональ d", "Diagonal d", "9")
         )
     ),
 
-    SPHERE_R(GeometryShape.SPHERE, "Радиус", listOf(GeometryGivenField("r", "Радиус R", "5"))),
-    SPHERE_D(GeometryShape.SPHERE, "Диаметр", listOf(GeometryGivenField("d", "Диаметр D", "10"))),
-    SPHERE_V(GeometryShape.SPHERE, "Объём", listOf(GeometryGivenField("v", "Объём V", "500"))),
-    SPHERE_S(GeometryShape.SPHERE, "Площадь", listOf(GeometryGivenField("s", "Площадь S", "100"))),
+    SPHERE_R(
+        GeometryShape.SPHERE,
+        "Радиус",
+        "Radius",
+        listOf(GeometryGivenField("r", "Радиус R", "Radius R", "5"))
+    ),
+    SPHERE_D(
+        GeometryShape.SPHERE,
+        "Диаметр",
+        "Diameter",
+        listOf(GeometryGivenField("d", "Диаметр D", "Diameter D", "10"))
+    ),
+    SPHERE_V(
+        GeometryShape.SPHERE,
+        "Объём",
+        "Volume",
+        listOf(GeometryGivenField("v", "Объём V", "Volume V", "500"))
+    ),
+    SPHERE_S(
+        GeometryShape.SPHERE,
+        "Площадь",
+        "Area",
+        listOf(GeometryGivenField("s", "Площадь S", "Area S", "100"))
+    ),
 
     CYL_RH(
         GeometryShape.CYLINDER,
         "r и h",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("h", "Высота h", "8"))
+        "r & h",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("h", "Высота h", "Height h", "8")
+        )
     ),
     CYL_RV(
         GeometryShape.CYLINDER,
         "r и V",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("v", "Объём V", "200"))
+        "r & V",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("v", "Объём V", "Volume V", "200")
+        )
     ),
     CYL_RS_LAT(
         GeometryShape.CYLINDER,
         "r и Sбок",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("slat", "Бок. площ. Sбок", "150"))
+        "r & S_lat",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("slat", "Бок. площ. Sбок", "Lat. area S_lat", "150")
+        )
     ),
     CYL_HV(
         GeometryShape.CYLINDER,
         "h и V",
-        listOf(GeometryGivenField("h", "Высота h", "8"), GeometryGivenField("v", "Объём V", "200"))
+        "h & V",
+        listOf(
+            GeometryGivenField("h", "Высота h", "Height h", "8"),
+            GeometryGivenField("v", "Объём V", "Volume V", "200")
+        )
     ),
 
     CONE_RH(
         GeometryShape.CONE,
         "r и h",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("h", "Высота h", "8"))
+        "r & h",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("h", "Высота h", "Height h", "8")
+        )
     ),
     CONE_RL(
         GeometryShape.CONE,
         "r и l",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("l", "Образующая l", "8,5"))
+        "r & l",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("l", "Образующая l", "Slant height l", "8,5")
+        )
     ),
     CONE_HL(
         GeometryShape.CONE,
         "h и l",
-        listOf(GeometryGivenField("h", "Высота h", "8"), GeometryGivenField("l", "Образующая l", "8,5"))
+        "h & l",
+        listOf(
+            GeometryGivenField("h", "Высота h", "Height h", "8"),
+            GeometryGivenField("l", "Образующая l", "Slant height l", "8,5")
+        )
     ),
     CONE_RV(
         GeometryShape.CONE,
         "r и V",
-        listOf(GeometryGivenField("r", "Радиус r", "3"), GeometryGivenField("v", "Объём V", "75"))
+        "r & V",
+        listOf(
+            GeometryGivenField("r", "Радиус r", "Radius r", "3"),
+            GeometryGivenField("v", "Объём V", "Volume V", "75")
+        )
     ),
 
     FRUSTUM_RRH(
         GeometryShape.FRUSTUM,
         "R, r, h",
+        "R, r, h",
         listOf(
-            GeometryGivenField("bigR", "Нижний рад. R", "5"),
-            GeometryGivenField("smallR", "Верхний рад. r", "3"),
-            GeometryGivenField("h", "Высота h", "7")
+            GeometryGivenField("bigR", "Нижний рад. R", "Bottom rad. R", "5"),
+            GeometryGivenField("smallR", "Верхний рад. r", "Top rad. r", "3"),
+            GeometryGivenField("h", "Высота h", "Height h", "7")
         )
     ),
     FRUSTUM_RRL(
         GeometryShape.FRUSTUM,
         "R, r, l",
+        "R, r, l",
         listOf(
-            GeometryGivenField("bigR", "Нижний рад. R", "5"),
-            GeometryGivenField("smallR", "Верхний рад. r", "3"),
-            GeometryGivenField("l", "Образующая l", "7,5")
+            GeometryGivenField("bigR", "Нижний рад. R", "Bottom rad. R", "5"),
+            GeometryGivenField("smallR", "Верхний рад. r", "Top rad. r", "3"),
+            GeometryGivenField("l", "Образующая l", "Slant height l", "7,5")
         )
     ),
 
     PYR_AH(
         GeometryShape.PYRAMID,
         "a и h",
-        listOf(GeometryGivenField("a", "Сторона осн. a", "6"), GeometryGivenField("h", "Высота h", "8"))
+        "a & h",
+        listOf(
+            GeometryGivenField("a", "Сторона осн. a", "Base edge a", "6"),
+            GeometryGivenField("h", "Высота h", "Height h", "8")
+        )
     ),
     PYR_AL(
         GeometryShape.PYRAMID,
         "a и апоф. l",
-        listOf(GeometryGivenField("a", "Сторона осн. a", "6"), GeometryGivenField("l", "Апофема l", "8,5"))
+        "a & slant l",
+        listOf(
+            GeometryGivenField("a", "Сторона осн. a", "Base edge a", "6"),
+            GeometryGivenField("l", "Апофема l", "Slant height l", "8,5")
+        )
     ),
     PYR_AB(
         GeometryShape.PYRAMID,
         "a и ребро b",
-        listOf(GeometryGivenField("a", "Сторона осн. a", "6"), GeometryGivenField("b", "Бок. ребро b", "9,5"))
+        "a & edge b",
+        listOf(
+            GeometryGivenField("a", "Сторона осн. a", "Base edge a", "6"),
+            GeometryGivenField("b", "Бок. ребро b", "Lateral edge b", "9,5")
+        )
     ),
 
     PRISM_AH(
         GeometryShape.PRISM,
         "a и h",
-        listOf(GeometryGivenField("a", "Сторона осн. a", "5"), GeometryGivenField("h", "Высота h", "8"))
+        "a & h",
+        listOf(
+            GeometryGivenField("a", "Сторона осн. a", "Base edge a", "5"),
+            GeometryGivenField("h", "Высота h", "Height h", "8")
+        )
     ),
     PRISM_AV(
         GeometryShape.PRISM,
         "a и V",
-        listOf(GeometryGivenField("a", "Сторона осн. a", "5"), GeometryGivenField("v", "Объём V", "200"))
+        "a & V",
+        listOf(
+            GeometryGivenField("a", "Сторона осн. a", "Base edge a", "5"),
+            GeometryGivenField("v", "Объём V", "Volume V", "200")
+        )
     ),
 
-    TET_A(GeometryShape.TETRAHEDRON, "Ребро a", listOf(GeometryGivenField("a", "Ребро a", "6"))),
-    TET_H(GeometryShape.TETRAHEDRON, "Высота h", listOf(GeometryGivenField("h", "Высота h", "5"))),
-    TET_V(GeometryShape.TETRAHEDRON, "Объём V", listOf(GeometryGivenField("v", "Объём V", "30"))),
-    TET_S(GeometryShape.TETRAHEDRON, "Площадь S", listOf(GeometryGivenField("s", "Площадь S", "60"))),
+    TET_A(
+        GeometryShape.TETRAHEDRON,
+        "Ребро a",
+        "Edge a",
+        listOf(GeometryGivenField("a", "Ребро a", "Edge a", "6"))
+    ),
+    TET_H(
+        GeometryShape.TETRAHEDRON,
+        "Высота h",
+        "Height h",
+        listOf(GeometryGivenField("h", "Высота h", "Height h", "5"))
+    ),
+    TET_V(
+        GeometryShape.TETRAHEDRON,
+        "Объём V",
+        "Volume V",
+        listOf(GeometryGivenField("v", "Объём V", "Volume V", "30"))
+    ),
+    TET_S(
+        GeometryShape.TETRAHEDRON,
+        "Площадь S",
+        "Area S",
+        listOf(GeometryGivenField("s", "Площадь S", "Area S", "60"))
+    ),
 
     TORUS_RR(
         GeometryShape.TORUS,
         "R и r",
+        "R & r",
         listOf(
-            GeometryGivenField("bigR", "Большой рад. R", "6"),
-            GeometryGivenField("smallR", "Малый рад. r", "2")
+            GeometryGivenField("bigR", "Большой рад. R", "Major rad. R", "6"),
+            GeometryGivenField("smallR", "Малый рад. r", "Minor rad. r", "2")
         )
     );
+
+    val title: String get() = EngineStrings.t(titleRu, titleEn)
 
     companion object {
         fun modesFor(shape: GeometryShape): List<GeometryGivenMode> =
@@ -306,7 +436,12 @@ object Geometry3DEngine {
         for (f in mode.fields) {
             val v = inputs[f.key]
             if (v == null || !v.isFinite() || v <= 0.0) {
-                return Geometry3DOutcome.Error("Введите положительное значение для «${f.label}»")
+                return Geometry3DOutcome.Error(
+                    EngineStrings.t(
+                        "Введите положительное значение для «${f.label}»",
+                        "Enter a positive value for \"${f.label}\""
+                    )
+                )
             }
         }
         return when (mode.shape) {
@@ -334,7 +469,7 @@ object Geometry3DEngine {
             GeometryGivenMode.CUBE_V -> cbrt(inputs.getValue("v"))
             GeometryGivenMode.CUBE_S -> sqrt(inputs.getValue("s") / 6.0)
             GeometryGivenMode.CUBE_D -> inputs.getValue("d") / sqrt(3.0)
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!a.isFinite() || a <= 0.0 || a > MAX_DIM) return overflowError()
         val v = a * a * a
@@ -347,8 +482,8 @@ object Geometry3DEngine {
         val edgeSum = 12.0 * a
         if (!v.isFinite() || !sTotal.isFinite()) return overflowError()
 
-        val volMetric = metric("V", "Объём", "V", null, v, sep, prec)
-        val areaMetric = metric("S", "Полная площадь", "S", null, sTotal, sep, prec)
+        val volMetric = metric("V", EngineStrings.t("Объём", "Volume"), "V", null, v, sep, prec)
+        val areaMetric = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), "S", null, sTotal, sep, prec)
         val dFaceExact = formatRootCoeff(a, 2, sep)
         val dSpaceExact = formatRootCoeff(a, 3, sep)
         val rOutExact = formatRootCoeff(a / 2.0, 3, sep)
@@ -360,13 +495,13 @@ object Geometry3DEngine {
                 volume = volMetric,
                 surfaceArea = areaMetric,
                 metrics = listOfNotNull(
-                    metric("a", "Ребро куба", "a", null, a, sep, prec),
-                    metric("S_face", "Площадь грани", "Sгр", null, sFace, sep, prec),
-                    metric("d_face", "Диагональ грани", "dгр", dFaceExact, dFace, sep, prec),
-                    metric("d", "Простр. диагональ", "d", dSpaceExact, dSpace, sep, prec),
-                    metric("r_in", "Радиус впис. сферы", "rвп", formatFraction(a / 2.0), rIn, sep, prec),
-                    metric("R_out", "Радиус опис. сферы", "Rоп", rOutExact, rOut, sep, prec),
-                    metric("L", "Сумма всех рёбер", "L", null, edgeSum, sep, prec)
+                    metric("a", EngineStrings.t("Ребро куба", "Cube edge"), "a", null, a, sep, prec),
+                    metric("S_face", EngineStrings.t("Площадь грани", "Face area"), EngineStrings.t("Sгр", "S_face"), null, sFace, sep, prec),
+                    metric("d_face", EngineStrings.t("Диагональ грани", "Face diagonal"), EngineStrings.t("dгр", "d_face"), dFaceExact, dFace, sep, prec),
+                    metric("d", EngineStrings.t("Простр. диагональ", "Space diagonal"), "d", dSpaceExact, dSpace, sep, prec),
+                    metric("r_in", EngineStrings.t("Радиус впис. сферы", "Inscribed sphere radius"), EngineStrings.t("rвп", "r_in"), formatFraction(a / 2.0), rIn, sep, prec),
+                    metric("R_out", EngineStrings.t("Радиус опис. сферы", "Circumscribed sphere radius"), EngineStrings.t("Rоп", "R_out"), rOutExact, rOut, sep, prec),
+                    metric("L", EngineStrings.t("Сумма всех рёбер", "Total edge length"), "L", null, edgeSum, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.CUBE,
@@ -396,11 +531,16 @@ object Geometry3DEngine {
                 val d = inputs.getValue("d")
                 val minD = sqrt(a * a + b * b)
                 if (d <= minD + 1e-12) {
-                    return Geometry3DOutcome.Error("Диагональ d должна быть больше √(a² + b²) = ${compactVal(minD, sep)}")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Диагональ d должна быть больше √(a² + b²) = ${compactVal(minD, sep)}",
+                            "Diagonal d must be greater than √(a² + b²) = ${compactVal(minD, sep)}"
+                        )
+                    )
                 }
                 sqrt((d * d - a * a - b * b).coerceAtLeast(0.0))
             }
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!c.isFinite() || c <= 0.0 || c > MAX_DIM || a > MAX_DIM || b > MAX_DIM) return overflowError()
         val v = a * b * c
@@ -415,16 +555,16 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.BOX,
                 mode = mode,
-                volume = metric("V", "Объём", "V", null, v, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", null, sTotal, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", null, v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), null, sTotal, sep, prec),
                 metrics = listOf(
-                    metric("a", "Длина", "a", null, a, sep, prec),
-                    metric("b", "Ширина", "b", null, b, sep, prec),
-                    metric("c", "Высота", "c", null, c, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", null, sLat, sep, prec),
-                    metric("S_base", "Площадь основания", "Sосн", null, sBase, sep, prec),
-                    metric("d", "Простр. диагональ", "d", null, d, sep, prec),
-                    metric("L", "Сумма всех рёбер", "L", null, edgeSum, sep, prec)
+                    metric("a", EngineStrings.t("Длина", "Length"), "a", null, a, sep, prec),
+                    metric("b", EngineStrings.t("Ширина", "Width"), "b", null, b, sep, prec),
+                    metric("c", EngineStrings.t("Высота", "Height"), "c", null, c, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), null, sLat, sep, prec),
+                    metric("S_base", EngineStrings.t("Площадь основания", "Base area"), EngineStrings.t("Sосн", "S_base"), null, sBase, sep, prec),
+                    metric("d", EngineStrings.t("Простр. диагональ", "Space diagonal"), "d", null, d, sep, prec),
+                    metric("L", EngineStrings.t("Сумма всех рёбер", "Total edge length"), "L", null, edgeSum, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.BOX,
@@ -452,7 +592,7 @@ object Geometry3DEngine {
             GeometryGivenMode.SPHERE_D -> inputs.getValue("d") / 2.0
             GeometryGivenMode.SPHERE_V -> cbrt(3.0 * inputs.getValue("v") / (4.0 * PI))
             GeometryGivenMode.SPHERE_S -> sqrt(inputs.getValue("s") / (4.0 * PI))
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!r.isFinite() || r <= 0.0 || r > MAX_DIM) return overflowError()
         val d = 2.0 * r
@@ -468,13 +608,13 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.SPHERE,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatPiCoeff(vCoeff, "π"), v, sep, prec),
-                surfaceArea = metric("S", "Площадь сферы", "S", formatPiCoeff(sCoeff, "π"), s, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatPiCoeff(vCoeff, "π"), v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Площадь сферы", "Sphere surface area"), "S", formatPiCoeff(sCoeff, "π"), s, sep, prec),
                 metrics = listOf(
-                    metric("R", "Радиус", "R", null, r, sep, prec),
-                    metric("D", "Диаметр", "D", null, d, sep, prec),
-                    metric("C", "Длина экватора", "C", formatPiCoeff(cCoeff, "π"), cCoeff * PI, sep, prec),
-                    metric("S_circle", "Площадь больш. круга", "Sкр", formatPiCoeff(greatCoeff, "π"), greatCoeff * PI, sep, prec)
+                    metric("R", EngineStrings.t("Радиус", "Radius"), "R", null, r, sep, prec),
+                    metric("D", EngineStrings.t("Диаметр", "Diameter"), "D", null, d, sep, prec),
+                    metric("C", EngineStrings.t("Длина экватора", "Great circle circumference"), "C", formatPiCoeff(cCoeff, "π"), cCoeff * PI, sep, prec),
+                    metric("S_circle", EngineStrings.t("Площадь больш. круга", "Great circle area"), EngineStrings.t("Sкр", "S_circ"), formatPiCoeff(greatCoeff, "π"), greatCoeff * PI, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.SPHERE,
@@ -510,7 +650,7 @@ object Geometry3DEngine {
                 h = inputs.getValue("h")
                 r = sqrt(inputs.getValue("v") / (PI * h))
             }
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!r.isFinite() || !h.isFinite() || r <= 0.0 || h <= 0.0 || r > MAX_DIM || h > MAX_DIM) return overflowError()
         val vCoeff = r * r * h
@@ -525,15 +665,15 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.CYLINDER,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatPiCoeff(vCoeff, "π"), v, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", formatPiCoeff(sTotCoeff, "π"), sTot, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatPiCoeff(vCoeff, "π"), v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), formatPiCoeff(sTotCoeff, "π"), sTot, sep, prec),
                 metrics = listOf(
-                    metric("r", "Радиус основания", "r", null, r, sep, prec),
-                    metric("D", "Диаметр основания", "D", null, 2.0 * r, sep, prec),
-                    metric("h", "Высота", "h", null, h, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
-                    metric("S_base", "Площадь основания", "Sосн", formatPiCoeff(sBaseCoeff, "π"), sBaseCoeff * PI, sep, prec),
-                    metric("S_ax", "Площадь осевого сеч.", "Sсеч", null, 2.0 * r * h, sep, prec)
+                    metric("r", EngineStrings.t("Радиус основания", "Base radius"), "r", null, r, sep, prec),
+                    metric("D", EngineStrings.t("Диаметр основания", "Base diameter"), "D", null, 2.0 * r, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", null, h, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
+                    metric("S_base", EngineStrings.t("Площадь основания", "Base area"), EngineStrings.t("Sосн", "S_base"), formatPiCoeff(sBaseCoeff, "π"), sBaseCoeff * PI, sep, prec),
+                    metric("S_ax", EngineStrings.t("Площадь осевого сеч.", "Axial cross-section area"), EngineStrings.t("Sсеч", "S_ax"), null, 2.0 * r * h, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.CYLINDER,
@@ -566,7 +706,12 @@ object Geometry3DEngine {
                 r = inputs.getValue("r")
                 l = inputs.getValue("l")
                 if (l <= r + 1e-12) {
-                    return Geometry3DOutcome.Error("Образующая l должна быть строго больше радиуса r")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Образующая l должна быть строго больше радиуса r",
+                            "Slant height l must be strictly greater than radius r"
+                        )
+                    )
                 }
                 h = sqrt((l * l - r * r).coerceAtLeast(0.0))
             }
@@ -574,7 +719,12 @@ object Geometry3DEngine {
                 h = inputs.getValue("h")
                 l = inputs.getValue("l")
                 if (l <= h + 1e-12) {
-                    return Geometry3DOutcome.Error("Образующая l должна быть строго больше высоты h")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Образующая l должна быть строго больше высоты h",
+                            "Slant height l must be strictly greater than height h"
+                        )
+                    )
                 }
                 r = sqrt((l * l - h * h).coerceAtLeast(0.0))
             }
@@ -583,7 +733,7 @@ object Geometry3DEngine {
                 h = 3.0 * inputs.getValue("v") / (PI * r * r)
                 l = sqrt(r * r + h * h)
             }
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!r.isFinite() || !h.isFinite() || !l.isFinite() || r <= 0.0 || h <= 0.0 || r > MAX_DIM || h > MAX_DIM) {
             return overflowError()
@@ -594,21 +744,21 @@ object Geometry3DEngine {
         val sTotCoeff = r * (r + l)
         val apexRad = 2.0 * atan(r / h)
         val apexDisplay = if (angleMode == AngleMode.DEG) apexRad * 180.0 / PI else apexRad
-        val apexSuffix = if (angleMode == AngleMode.DEG) "°" else " рад"
+        val apexSuffix = if (angleMode == AngleMode.DEG) "°" else EngineStrings.t(" рад", " rad")
 
         return Geometry3DOutcome.Success(
             Geometry3DResult(
                 shape = GeometryShape.CONE,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatPiCoeff(vCoeff, "π"), vCoeff * PI, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", formatPiCoeff(sTotCoeff, "π"), sTotCoeff * PI, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatPiCoeff(vCoeff, "π"), vCoeff * PI, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), formatPiCoeff(sTotCoeff, "π"), sTotCoeff * PI, sep, prec),
                 metrics = listOf(
-                    metric("r", "Радиус основания", "r", null, r, sep, prec),
-                    metric("h", "Высота", "h", null, h, sep, prec),
-                    metric("l", "Образующая", "l", null, l, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
-                    metric("S_base", "Площадь основания", "Sосн", formatPiCoeff(sBaseCoeff, "π"), sBaseCoeff * PI, sep, prec),
-                    metric("alpha", "Угол при вершине", "α", "${formatDecimal(apexDisplay, sep, 4)}$apexSuffix", "${formatDecimal(apexDisplay, sep, 4)}$apexSuffix", apexDisplay)
+                    metric("r", EngineStrings.t("Радиус основания", "Base radius"), "r", null, r, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", null, h, sep, prec),
+                    metric("l", EngineStrings.t("Образующая", "Slant height"), "l", null, l, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
+                    metric("S_base", EngineStrings.t("Площадь основания", "Base area"), EngineStrings.t("Sосн", "S_base"), formatPiCoeff(sBaseCoeff, "π"), sBaseCoeff * PI, sep, prec),
+                    metric("alpha", EngineStrings.t("Угол при вершине", "Apex angle"), "α", "${formatDecimal(apexDisplay, sep, 4)}$apexSuffix", "${formatDecimal(apexDisplay, sep, 4)}$apexSuffix", apexDisplay)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.CONE,
@@ -642,11 +792,16 @@ object Geometry3DEngine {
                 l = inputs.getValue("l")
                 val minL = abs(bigR - smallR)
                 if (l <= minL + 1e-12) {
-                    return Geometry3DOutcome.Error("Образующая l должна быть больше |R − r| = ${compactVal(minL, sep)}")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Образующая l должна быть больше |R − r| = ${compactVal(minL, sep)}",
+                            "Slant height l must be greater than |R − r| = ${compactVal(minL, sep)}"
+                        )
+                    )
                 }
                 h = sqrt((l * l - (bigR - smallR).pow(2)).coerceAtLeast(0.0))
             }
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!h.isFinite() || !l.isFinite() || h <= 0.0 || bigR > MAX_DIM || smallR > MAX_DIM || h > MAX_DIM) {
             return overflowError()
@@ -661,16 +816,16 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.FRUSTUM,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatPiCoeff(vCoeff, "π"), vCoeff * PI, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", formatPiCoeff(sTotCoeff, "π"), sTotCoeff * PI, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatPiCoeff(vCoeff, "π"), vCoeff * PI, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), formatPiCoeff(sTotCoeff, "π"), sTotCoeff * PI, sep, prec),
                 metrics = listOf(
-                    metric("R", "Нижний радиус", "R", null, bigR, sep, prec),
-                    metric("r", "Верхний радиус", "r", null, smallR, sep, prec),
-                    metric("h", "Высота", "h", null, h, sep, prec),
-                    metric("l", "Образующая", "l", null, l, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
-                    metric("S1", "Площадь нижн. осн.", "S₁", formatPiCoeff(s1Coeff, "π"), s1Coeff * PI, sep, prec),
-                    metric("S2", "Площадь верхн. осн.", "S₂", formatPiCoeff(s2Coeff, "π"), s2Coeff * PI, sep, prec)
+                    metric("R", EngineStrings.t("Нижний радиус", "Bottom radius"), "R", null, bigR, sep, prec),
+                    metric("r", EngineStrings.t("Верхний радиус", "Top radius"), "r", null, smallR, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", null, h, sep, prec),
+                    metric("l", EngineStrings.t("Образующая", "Slant height"), "l", null, l, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), formatPiCoeff(sLatCoeff, "π"), sLatCoeff * PI, sep, prec),
+                    metric("S1", EngineStrings.t("Площадь нижн. осн.", "Bottom base area"), "S₁", formatPiCoeff(s1Coeff, "π"), s1Coeff * PI, sep, prec),
+                    metric("S2", EngineStrings.t("Площадь верхн. осн.", "Top base area"), "S₂", formatPiCoeff(s2Coeff, "π"), s2Coeff * PI, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.FRUSTUM,
@@ -710,7 +865,12 @@ object Geometry3DEngine {
             GeometryGivenMode.PYR_AL -> {
                 apothem = inputs.getValue("l")
                 if (apothem <= rInBase + 1e-12) {
-                    return Geometry3DOutcome.Error("Апофема l должна быть больше rосн = ${compactVal(rInBase, sep)}")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Апофема l должна быть больше rосн = ${compactVal(rInBase, sep)}",
+                            "Slant height l must be greater than r_base = ${compactVal(rInBase, sep)}"
+                        )
+                    )
                 }
                 h = sqrt((apothem * apothem - rInBase * rInBase).coerceAtLeast(0.0))
                 sideEdge = sqrt(h * h + rOutBase * rOutBase)
@@ -718,12 +878,17 @@ object Geometry3DEngine {
             GeometryGivenMode.PYR_AB -> {
                 sideEdge = inputs.getValue("b")
                 if (sideEdge <= rOutBase + 1e-12) {
-                    return Geometry3DOutcome.Error("Бок. ребро b должно быть больше Rосн = ${compactVal(rOutBase, sep)}")
+                    return Geometry3DOutcome.Error(
+                        EngineStrings.t(
+                            "Бок. ребро b должно быть больше Rосн = ${compactVal(rOutBase, sep)}",
+                            "Lateral edge b must be greater than R_base = ${compactVal(rOutBase, sep)}"
+                        )
+                    )
                 }
                 h = sqrt((sideEdge * sideEdge - rOutBase * rOutBase).coerceAtLeast(0.0))
                 apothem = sqrt(h * h + rInBase * rInBase)
             }
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!h.isFinite() || h <= 0.0 || a > MAX_DIM || h > MAX_DIM) return overflowError()
         val sBase = n * a * a / (4.0 * tan(PI / n))
@@ -735,17 +900,17 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.PYRAMID,
                 mode = mode,
-                volume = metric("V", "Объём", "V", null, v, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", null, sTotal, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", null, v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), null, sTotal, sep, prec),
                 metrics = listOf(
-                    metric("a", "Сторона основания ($n-уг.)", "a", null, a, sep, prec),
-                    metric("h", "Высота", "h", null, h, sep, prec),
-                    metric("l", "Апофема", "l", null, apothem, sep, prec),
-                    metric("b", "Боковое ребро", "b", null, sideEdge, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", null, sLat, sep, prec),
-                    metric("S_base", "Площадь основания", "Sосн", null, sBase, sep, prec),
-                    metric("r_base", "Радиус впис. окр. осн.", "rосн", null, rInBase, sep, prec),
-                    metric("R_base", "Радиус опис. окр. осн.", "Rосн", null, rOutBase, sep, prec)
+                    metric("a", EngineStrings.t("Сторона основания ($n-уг.)", "Base edge ($n-gon)"), "a", null, a, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", null, h, sep, prec),
+                    metric("l", EngineStrings.t("Апофема", "Slant height"), "l", null, apothem, sep, prec),
+                    metric("b", EngineStrings.t("Боковое ребро", "Lateral edge"), "b", null, sideEdge, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), null, sLat, sep, prec),
+                    metric("S_base", EngineStrings.t("Площадь основания", "Base area"), EngineStrings.t("Sосн", "S_base"), null, sBase, sep, prec),
+                    metric("r_base", EngineStrings.t("Радиус впис. окр. осн.", "Base inradius"), EngineStrings.t("rосн", "r_base"), null, rInBase, sep, prec),
+                    metric("R_base", EngineStrings.t("Радиус опис. окр. осн.", "Base circumradius"), EngineStrings.t("Rосн", "R_base"), null, rOutBase, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.PYRAMID,
@@ -775,7 +940,7 @@ object Geometry3DEngine {
         val h = when (mode) {
             GeometryGivenMode.PRISM_AH -> inputs.getValue("h")
             GeometryGivenMode.PRISM_AV -> inputs.getValue("v") / sBase
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!h.isFinite() || h <= 0.0 || a > MAX_DIM || h > MAX_DIM) return overflowError()
         val perim = n * a
@@ -789,15 +954,15 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.PRISM,
                 mode = mode,
-                volume = metric("V", "Объём", "V", null, v, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "Sполн", null, sTotal, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", null, v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), EngineStrings.t("Sполн", "S_tot"), null, sTotal, sep, prec),
                 metrics = listOf(
-                    metric("a", "Сторона основания ($n-уг.)", "a", null, a, sep, prec),
-                    metric("h", "Высота", "h", null, h, sep, prec),
-                    metric("P", "Периметр основания", "Pосн", null, perim, sep, prec),
-                    metric("S_base", "Площадь основания", "Sосн", null, sBase, sep, prec),
-                    metric("S_lat", "Боковая площадь", "Sбок", null, sLat, sep, prec),
-                    metric("L", "Сумма всех рёбер", "L", null, edgeSum, sep, prec)
+                    metric("a", EngineStrings.t("Сторона основания ($n-уг.)", "Base edge ($n-gon)"), "a", null, a, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", null, h, sep, prec),
+                    metric("P", EngineStrings.t("Периметр основания", "Base perimeter"), EngineStrings.t("Pосн", "P_base"), null, perim, sep, prec),
+                    metric("S_base", EngineStrings.t("Площадь основания", "Base area"), EngineStrings.t("Sосн", "S_base"), null, sBase, sep, prec),
+                    metric("S_lat", EngineStrings.t("Боковая площадь", "Lateral surface area"), EngineStrings.t("Sбок", "S_lat"), null, sLat, sep, prec),
+                    metric("L", EngineStrings.t("Сумма всех рёбер", "Total edge length"), "L", null, edgeSum, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.PRISM,
@@ -823,7 +988,7 @@ object Geometry3DEngine {
             GeometryGivenMode.TET_H -> inputs.getValue("h") * 3.0 / sqrt(6.0)
             GeometryGivenMode.TET_V -> cbrt(12.0 * inputs.getValue("v") / sqrt(2.0))
             GeometryGivenMode.TET_S -> sqrt(inputs.getValue("s") / sqrt(3.0))
-            else -> return Geometry3DOutcome.Error("Неверный режим")
+            else -> return invalidModeError()
         }
         if (!a.isFinite() || a <= 0.0 || a > MAX_DIM) return overflowError()
         val h = a * sqrt(6.0) / 3.0
@@ -838,14 +1003,14 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.TETRAHEDRON,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatRootCoeff(a * a * a / 12.0, 2, sep), v, sep, prec),
-                surfaceArea = metric("S", "Полная площадь", "S", formatRootCoeff(a * a, 3, sep), s, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatRootCoeff(a * a * a / 12.0, 2, sep), v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Полная площадь", "Total surface area"), "S", formatRootCoeff(a * a, 3, sep), s, sep, prec),
                 metrics = listOf(
-                    metric("a", "Ребро", "a", null, a, sep, prec),
-                    metric("h", "Высота", "h", formatRootCoeff(a / 3.0, 6, sep), h, sep, prec),
-                    metric("l", "Апофема грани", "m", formatRootCoeff(a / 2.0, 3, sep), apothem, sep, prec),
-                    metric("r_in", "Радиус впис. сферы", "rвп", formatRootCoeff(a / 12.0, 6, sep), rIn, sep, prec),
-                    metric("R_out", "Радиус опис. сферы", "Rоп", formatRootCoeff(a / 4.0, 6, sep), rOut, sep, prec)
+                    metric("a", EngineStrings.t("Ребро", "Edge"), "a", null, a, sep, prec),
+                    metric("h", EngineStrings.t("Высота", "Height"), "h", formatRootCoeff(a / 3.0, 6, sep), h, sep, prec),
+                    metric("l", EngineStrings.t("Апофема грани", "Face altitude"), "m", formatRootCoeff(a / 2.0, 3, sep), apothem, sep, prec),
+                    metric("r_in", EngineStrings.t("Радиус впис. сферы", "Inscribed sphere radius"), EngineStrings.t("rвп", "r_in"), formatRootCoeff(a / 12.0, 6, sep), rIn, sep, prec),
+                    metric("R_out", EngineStrings.t("Радиус опис. сферы", "Circumscribed sphere radius"), EngineStrings.t("Rоп", "R_out"), formatRootCoeff(a / 4.0, 6, sep), rOut, sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.TETRAHEDRON,
@@ -867,7 +1032,12 @@ object Geometry3DEngine {
         val bigR = inputs.getValue("bigR")
         val smallR = inputs.getValue("smallR")
         if (bigR <= smallR + 1e-12) {
-            return Geometry3DOutcome.Error("Большой радиус R должен быть строго больше малого радиуса r")
+            return Geometry3DOutcome.Error(
+                EngineStrings.t(
+                    "Большой радиус R должен быть строго больше малого радиуса r",
+                    "Major radius R must be strictly greater than minor radius r"
+                )
+            )
         }
         if (bigR > MAX_DIM || smallR > MAX_DIM) return overflowError()
         val vCoeff = 2.0 * bigR * smallR * smallR
@@ -880,13 +1050,13 @@ object Geometry3DEngine {
             Geometry3DResult(
                 shape = GeometryShape.TORUS,
                 mode = mode,
-                volume = metric("V", "Объём", "V", formatPiCoeff(vCoeff, "π²"), v, sep, prec),
-                surfaceArea = metric("S", "Площадь поверхности", "S", formatPiCoeff(sCoeff, "π²"), s, sep, prec),
+                volume = metric("V", EngineStrings.t("Объём", "Volume"), "V", formatPiCoeff(vCoeff, "π²"), v, sep, prec),
+                surfaceArea = metric("S", EngineStrings.t("Площадь поверхности", "Surface area"), "S", formatPiCoeff(sCoeff, "π²"), s, sep, prec),
                 metrics = listOf(
-                    metric("R", "Большой радиус", "R", null, bigR, sep, prec),
-                    metric("r", "Малый радиус трубки", "r", null, smallR, sep, prec),
-                    metric("D_ext", "Внешний диаметр", "Dвнеш", null, 2.0 * (bigR + smallR), sep, prec),
-                    metric("D_in", "Внутренний диаметр", "dотв", null, 2.0 * (bigR - smallR), sep, prec)
+                    metric("R", EngineStrings.t("Большой радиус", "Major radius"), "R", null, bigR, sep, prec),
+                    metric("r", EngineStrings.t("Малый радиус трубки", "Tube radius"), "r", null, smallR, sep, prec),
+                    metric("D_ext", EngineStrings.t("Внешний диаметр", "Outer diameter"), EngineStrings.t("Dвнеш", "D_out"), null, 2.0 * (bigR + smallR), sep, prec),
+                    metric("D_in", EngineStrings.t("Внутренний диаметр", "Inner diameter"), EngineStrings.t("dотв", "d_in"), null, 2.0 * (bigR - smallR), sep, prec)
                 ),
                 dimensions = GeometryModelDimensions(
                     shape = GeometryShape.TORUS,
@@ -899,7 +1069,16 @@ object Geometry3DEngine {
         )
     }
 
-    private fun overflowError() = Geometry3DOutcome.Error("Слишком большие размеры фигуры — уменьшите значения")
+    private fun invalidModeError() = Geometry3DOutcome.Error(
+        EngineStrings.t("Неверный режим", "Invalid mode")
+    )
+
+    private fun overflowError() = Geometry3DOutcome.Error(
+        EngineStrings.t(
+            "Слишком большие размеры фигуры — уменьшите значения",
+            "Dimensions are too large — enter smaller values"
+        )
+    )
 
     private fun metric(
         id: String,

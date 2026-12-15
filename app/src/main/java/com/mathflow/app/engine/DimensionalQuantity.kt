@@ -46,21 +46,21 @@ data class UnitDimension(
     fun displaySymbol(): String {
         if (currency != null && m == 0 && kg == 0 && s == 0 && a == 0) return currency
         val sym = when {
-            m == 1 && kg == 0 && s == 0 && a == 0 -> "м"
-            m == 2 && kg == 0 && s == 0 && a == 0 -> "м²"
-            m == 3 && kg == 0 && s == 0 && a == 0 -> "м³"
-            m == 0 && kg == 1 && s == 0 && a == 0 -> "кг"
-            m == 0 && kg == 0 && s == 1 && a == 0 -> "с"
-            m == 0 && kg == 0 && s == -1 && a == 0 -> "Гц"
-            m == 0 && kg == 0 && s == 0 && a == 1 -> "А"
-            m == 1 && kg == 0 && s == -1 && a == 0 -> "м/с"
-            m == 1 && kg == 0 && s == -2 && a == 0 -> "м/с²"
-            m == 1 && kg == 1 && s == -2 && a == 0 -> "Н"
-            m == 2 && kg == 1 && s == -2 && a == 0 -> "Дж"
-            m == 2 && kg == 1 && s == -3 && a == 0 -> "Вт"
-            m == 2 && kg == 1 && s == -3 && a == -1 -> "В"
-            m == 2 && kg == 1 && s == -3 && a == -2 -> "Ом"
-            m == -1 && kg == 1 && s == -2 && a == 0 -> "Па"
+            m == 1 && kg == 0 && s == 0 && a == 0 -> EngineStrings.t("м", "m")
+            m == 2 && kg == 0 && s == 0 && a == 0 -> EngineStrings.t("м²", "m²")
+            m == 3 && kg == 0 && s == 0 && a == 0 -> EngineStrings.t("м³", "m³")
+            m == 0 && kg == 1 && s == 0 && a == 0 -> EngineStrings.t("кг", "kg")
+            m == 0 && kg == 0 && s == 1 && a == 0 -> EngineStrings.t("с", "s")
+            m == 0 && kg == 0 && s == -1 && a == 0 -> EngineStrings.t("Гц", "Hz")
+            m == 0 && kg == 0 && s == 0 && a == 1 -> EngineStrings.t("А", "A")
+            m == 1 && kg == 0 && s == -1 && a == 0 -> EngineStrings.t("м/с", "m/s")
+            m == 1 && kg == 0 && s == -2 && a == 0 -> EngineStrings.t("м/с²", "m/s²")
+            m == 1 && kg == 1 && s == -2 && a == 0 -> EngineStrings.t("Н", "N")
+            m == 2 && kg == 1 && s == -2 && a == 0 -> EngineStrings.t("Дж", "J")
+            m == 2 && kg == 1 && s == -3 && a == 0 -> EngineStrings.t("Вт", "W")
+            m == 2 && kg == 1 && s == -3 && a == -1 -> EngineStrings.t("В", "V")
+            m == 2 && kg == 1 && s == -3 && a == -2 -> EngineStrings.t("Ом", "Ω")
+            m == -1 && kg == 1 && s == -2 && a == 0 -> EngineStrings.t("Па", "Pa")
             else -> buildCompositeSymbol()
         }
         return if (currency != null && sym.isNotEmpty()) "$currency·$sym" else sym
@@ -72,10 +72,10 @@ data class UnitDimension(
             if (p == 1) parts += sym
             else if (p != 0) parts += "$sym^$p"
         }
-        addPart("м", m)
-        addPart("кг", kg)
-        addPart("с", s)
-        addPart("А", a)
+        addPart(EngineStrings.t("м", "m"), m)
+        addPart(EngineStrings.t("кг", "kg"), kg)
+        addPart(EngineStrings.t("с", "s"), s)
+        addPart(EngineStrings.t("А", "A"), a)
         return parts.joinToString("·")
     }
 
@@ -105,13 +105,13 @@ data class DimensionalQuantity(
         // Smart human-friendly scaling for velocity (km/h) and electrical power (kW)
         if (dimension == UnitDimension(m = 1, s = -1) && preferKmPerHour) {
             val kmh = siValue * 3.6
-            return "${formatScalar(kmh, precision, decimalSeparator)} км/ч"
+            return "${formatScalar(kmh, precision, decimalSeparator)} ${EngineStrings.t("км/ч", "km/h")}"
         }
         if (dimension == UnitDimension.WATT && abs(siValue) >= 1000.0) {
-            return "${formatScalar(siValue / 1000.0, precision, decimalSeparator)} кВт"
+            return "${formatScalar(siValue / 1000.0, precision, decimalSeparator)} ${EngineStrings.t("кВт", "kW")}"
         }
         if (dimension == UnitDimension.METER && abs(siValue) >= 1000.0) {
-            return "${formatScalar(siValue / 1000.0, precision, decimalSeparator)} км"
+            return "${formatScalar(siValue / 1000.0, precision, decimalSeparator)} ${EngineStrings.t("км", "km")}"
         }
         val sym = dimension.displaySymbol()
         return if (sym.isEmpty()) {
@@ -160,10 +160,13 @@ object DimensionalEngine {
         "g" to UnitSpec(0.001, UnitDimension.KILOGRAM),
         "г" to UnitSpec(0.001, UnitDimension.KILOGRAM),
         "h" to UnitSpec(3600.0, UnitDimension.SECOND, prefersKmh = true),
+        "hr" to UnitSpec(3600.0, UnitDimension.SECOND, prefersKmh = true),
         "ч" to UnitSpec(3600.0, UnitDimension.SECOND, prefersKmh = true),
+        "час" to UnitSpec(3600.0, UnitDimension.SECOND, prefersKmh = true),
         "min" to UnitSpec(60.0, UnitDimension.SECOND),
         "мин" to UnitSpec(60.0, UnitDimension.SECOND),
         "s" to UnitSpec(1.0, UnitDimension.SECOND),
+        "sec" to UnitSpec(1.0, UnitDimension.SECOND),
         "с" to UnitSpec(1.0, UnitDimension.SECOND),
         "ms" to UnitSpec(0.001, UnitDimension.SECOND),
         "мс" to UnitSpec(0.001, UnitDimension.SECOND),
@@ -172,6 +175,7 @@ object DimensionalEngine {
         "A" to UnitSpec(1.0, UnitDimension.AMPERE),
         "А" to UnitSpec(1.0, UnitDimension.AMPERE),
         "ohm" to UnitSpec(1.0, UnitDimension.OHM),
+        "Ohm" to UnitSpec(1.0, UnitDimension.OHM),
         "Ом" to UnitSpec(1.0, UnitDimension.OHM),
         "Ω" to UnitSpec(1.0, UnitDimension.OHM),
         "W" to UnitSpec(1.0, UnitDimension.WATT),
@@ -211,10 +215,12 @@ object DimensionalEngine {
         return try {
             val result = parser.parseExpr()
             if (!parser.isAtEnd()) return DimensionalEvalResult.NotApplicable
-            if (!result.siValue.isFinite()) return DimensionalEvalResult.Error("Неопределённое значение")
+            if (!result.siValue.isFinite()) {
+                return DimensionalEvalResult.Error(EngineStrings.t("Неопределённое значение", "Undefined value"))
+            }
             DimensionalEvalResult.Success(result.copy(preferKmPerHour = preferKmh))
         } catch (e: IllegalArgumentException) {
-            DimensionalEvalResult.Error(e.message ?: "Ошибка единиц измерения")
+            DimensionalEvalResult.Error(e.message ?: EngineStrings.t("Ошибка единиц измерения", "Unit error"))
         }
     }
 
@@ -245,8 +251,13 @@ object DimensionalEngine {
                 } else {
                     val right = parseTerm()
                     if (left.dimension != right.dimension) {
+                        val leftSym = left.dimension.displaySymbol().ifEmpty { EngineStrings.t("число", "number") }
+                        val rightSym = right.dimension.displaySymbol().ifEmpty { EngineStrings.t("число", "number") }
                         throw IllegalArgumentException(
-                            "Несовместимые единицы: ${left.dimension.displaySymbol().ifEmpty { "число" }} и ${right.dimension.displaySymbol().ifEmpty { "число" }}"
+                            EngineStrings.t(
+                                ru = "Несовместимые единицы: $leftSym и $rightSym",
+                                en = "Incompatible units: $leftSym and $rightSym"
+                            )
                         )
                     }
                     left = DimensionalQuantity(
@@ -273,7 +284,9 @@ object DimensionalEngine {
                         preferKmPerHour = preferKmh
                     )
                 } else {
-                    if (abs(right.siValue) < 1e-12) throw IllegalArgumentException("Деление на ноль")
+                    if (abs(right.siValue) < 1e-12) {
+                        throw IllegalArgumentException(EngineStrings.t("Деление на ноль", "Division by zero"))
+                    }
                     DimensionalQuantity(
                         siValue = left.siValue / right.siValue,
                         dimension = left.dimension / right.dimension,
@@ -291,11 +304,21 @@ object DimensionalEngine {
                 pos++
                 val exp = parseUnary()
                 if (!exp.dimension.isDimensionless) {
-                    throw IllegalArgumentException("Показатель степени должен быть безразмерным")
+                    throw IllegalArgumentException(
+                        EngineStrings.t(
+                            ru = "Показатель степени должен быть безразмерным",
+                            en = "Exponent must be dimensionless"
+                        )
+                    )
                 }
                 val intExp = exp.siValue.roundToInt()
                 if (!base.dimension.isDimensionless && abs(exp.siValue - intExp) > 1e-6) {
-                    throw IllegalArgumentException("Дробная степень величины с единицами не поддерживается")
+                    throw IllegalArgumentException(
+                        EngineStrings.t(
+                            ru = "Дробная степень величины с единицами не поддерживается",
+                            en = "Fractional power of a dimensional quantity is not supported"
+                        )
+                    )
                 }
                 base = DimensionalQuantity(
                     siValue = base.siValue.pow(exp.siValue),
@@ -317,7 +340,9 @@ object DimensionalEngine {
         }
 
         private fun parsePrimary(): DimensionalQuantity {
-            val tok = peek() ?: throw IllegalArgumentException("Неожиданный конец выражения")
+            val tok = peek() ?: throw IllegalArgumentException(
+                EngineStrings.t("Неожиданный конец выражения", "Unexpected end of expression")
+            )
             var res = when (tok) {
                 is Tok.Num -> {
                     pos++
@@ -332,18 +357,30 @@ object DimensionalEngine {
                     pos++
                     env[tok.name]
                         ?: env.entries.firstOrNull { it.key.equals(tok.name, ignoreCase = true) }?.value
-                        ?: throw IllegalArgumentException("Неизвестная переменная «${tok.name}»")
+                        ?: throw IllegalArgumentException(
+                            EngineStrings.t(
+                                ru = "Неизвестная переменная «${tok.name}»",
+                                en = "Unknown variable \"${tok.name}\""
+                            )
+                        )
                 }
                 is Tok.Op -> {
                     if (tok.ch == '(') {
                         pos++
                         val inside = parseExpr()
                         val close = peek() as? Tok.Op
-                        if (close == null || close.ch != ')') throw IllegalArgumentException("Ожидалась «)»")
+                        if (close == null || close.ch != ')') {
+                            throw IllegalArgumentException(EngineStrings.t("Ожидалась «)»", "Expected \")\""))
+                        }
                         pos++
                         inside
                     } else {
-                        throw IllegalArgumentException("Недопустимый символ: ${tok.ch}")
+                        throw IllegalArgumentException(
+                            EngineStrings.t(
+                                ru = "Недопустимый символ: ${tok.ch}",
+                                en = "Invalid character: ${tok.ch}"
+                            )
+                        )
                     }
                 }
             }

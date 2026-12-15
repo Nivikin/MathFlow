@@ -10,8 +10,15 @@ data class ExactMatrix(
     val cells: List<List<Rational>>
 ) {
     init {
-        require(rows in 1..6 && cols in 1..6) { "Поддерживаются матрицы размером от 1×1 до 6×6" }
-        require(cells.size == rows && cells.all { it.size == cols }) { "Некорректная структура матрицы" }
+        require(rows in 1..6 && cols in 1..6) {
+            EngineStrings.t(
+                "Поддерживаются матрицы размером от 1×1 до 6×6",
+                "Matrix sizes from 1×1 to 6×6 are supported"
+            )
+        }
+        require(cells.size == rows && cells.all { it.size == cols }) {
+            EngineStrings.t("Некорректная структура матрицы", "Invalid matrix structure")
+        }
     }
 
     val isSquare: Boolean get() = rows == cols
@@ -21,7 +28,13 @@ data class ExactMatrix(
 
     operator fun plus(other: ExactMatrix): ExactMatrix {
         if (rows != other.rows || cols != other.cols) {
-            throw DomainError("Нельзя сложить матрицы ${rows}×$cols и ${other.rows}×${other.cols}", ZERO_RANGE)
+            throw DomainError(
+                EngineStrings.t(
+                    "Нельзя сложить матрицы ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Cannot add ${rows}×$cols and ${other.rows}×${other.cols} matrices"
+                ),
+                ZERO_RANGE
+            )
         }
         return ExactMatrix(rows, cols, List(rows) { r ->
             List(cols) { c -> cells[r][c] + other.cells[r][c] }
@@ -30,7 +43,13 @@ data class ExactMatrix(
 
     operator fun minus(other: ExactMatrix): ExactMatrix {
         if (rows != other.rows || cols != other.cols) {
-            throw DomainError("Нельзя вычесть матрицы ${rows}×$cols и ${other.rows}×${other.cols}", ZERO_RANGE)
+            throw DomainError(
+                EngineStrings.t(
+                    "Нельзя вычесть матрицы ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Cannot subtract ${rows}×$cols and ${other.rows}×${other.cols} matrices"
+                ),
+                ZERO_RANGE
+            )
         }
         return ExactMatrix(rows, cols, List(rows) { r ->
             List(cols) { c -> cells[r][c] - other.cells[r][c] }
@@ -39,7 +58,13 @@ data class ExactMatrix(
 
     operator fun times(other: ExactMatrix): ExactMatrix {
         if (cols != other.rows) {
-            throw DomainError("Несовместимые размеры матриц для умножения: ${rows}×$cols и ${other.rows}×${other.cols}", ZERO_RANGE)
+            throw DomainError(
+                EngineStrings.t(
+                    "Несовместимые размеры матриц для умножения: ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Incompatible matrix dimensions for multiplication: ${rows}×$cols and ${other.rows}×${other.cols}"
+                ),
+                ZERO_RANGE
+            )
         }
         return ExactMatrix(rows, other.cols, List(rows) { r ->
             List(other.cols) { c ->
@@ -65,14 +90,20 @@ data class ExactMatrix(
     })
 
     fun trace(): Rational {
-        if (!isSquare) throw DomainError("След определён только для квадратной матрицы", ZERO_RANGE)
+        if (!isSquare) throw DomainError(
+            EngineStrings.t("След определён только для квадратной матрицы", "Trace is only defined for a square matrix"),
+            ZERO_RANGE
+        )
         var sum = Rational.ZERO
         for (i in 0 until rows) sum += cells[i][i]
         return sum
     }
 
     fun determinant(): Rational {
-        if (!isSquare) throw DomainError("Определитель определён только для квадратной матрицы", ZERO_RANGE)
+        if (!isSquare) throw DomainError(
+            EngineStrings.t("Определитель определён только для квадратной матрицы", "Determinant is only defined for a square matrix"),
+            ZERO_RANGE
+        )
         val budget = CalculationBudgetScope.currentOrNull()
         val n = rows
         val work = Array(n) { r -> cells[r].toTypedArray() }
@@ -183,7 +214,10 @@ data class ExactMatrix(
     }
 
     fun inverse(): ExactMatrix {
-        if (!isSquare) throw DomainError("Обратная матрица определена только для квадратной матрицы", ZERO_RANGE)
+        if (!isSquare) throw DomainError(
+            EngineStrings.t("Обратная матрица определена только для квадратной матрицы", "Inverse is only defined for a square matrix"),
+            ZERO_RANGE
+        )
         val budget = CalculationBudgetScope.currentOrNull()
         val n = rows
         val aug = Array(n) { r ->
@@ -205,7 +239,13 @@ data class ExactMatrix(
                 }
             }
             if (pivot == -1) {
-                throw DomainError("Матрица вырождена (det = 0): обратной матрицы не существует", ZERO_RANGE)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Матрица вырождена (det = 0): обратной матрицы не существует",
+                        "Matrix is singular (det = 0): inverse does not exist"
+                    ),
+                    ZERO_RANGE
+                )
             }
             if (pivot != col) {
                 val tmp = aug[col]
@@ -231,8 +271,13 @@ data class ExactMatrix(
     }
 
     fun pow(exponent: Int): ExactMatrix {
-        if (!isSquare) throw DomainError("В степень можно возводить только квадратную матрицу", ZERO_RANGE)
-        if (abs(exponent) > 64) throw ExpressionTooComplex("Показатель степени матрицы не должен превышать 64")
+        if (!isSquare) throw DomainError(
+            EngineStrings.t("В степень можно возводить только квадратную матрицу", "Only a square matrix can be raised to a power"),
+            ZERO_RANGE
+        )
+        if (abs(exponent) > 64) throw ExpressionTooComplex(
+            EngineStrings.t("Показатель степени матрицы не должен превышать 64", "Matrix exponent must not exceed 64")
+        )
         if (exponent == 0) return identity(rows)
         val budget = CalculationBudgetScope.currentOrNull()
         val base = if (exponent < 0) inverse() else this
@@ -262,21 +307,39 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
 
     operator fun plus(other: ApproxMatrix): ApproxMatrix {
         if (rows != other.rows || cols != other.cols) {
-            throw DomainError("Нельзя сложить матрицы ${rows}×$cols и ${other.rows}×${other.cols}", SourceRange(0, 0))
+            throw DomainError(
+                EngineStrings.t(
+                    "Нельзя сложить матрицы ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Cannot add ${rows}×$cols and ${other.rows}×${other.cols} matrices"
+                ),
+                SourceRange(0, 0)
+            )
         }
         return ApproxMatrix(rows, cols, List(rows) { r -> List(cols) { c -> cells[r][c] + other.cells[r][c] } })
     }
 
     operator fun minus(other: ApproxMatrix): ApproxMatrix {
         if (rows != other.rows || cols != other.cols) {
-            throw DomainError("Нельзя вычесть матрицы ${rows}×$cols и ${other.rows}×${other.cols}", SourceRange(0, 0))
+            throw DomainError(
+                EngineStrings.t(
+                    "Нельзя вычесть матрицы ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Cannot subtract ${rows}×$cols and ${other.rows}×${other.cols} matrices"
+                ),
+                SourceRange(0, 0)
+            )
         }
         return ApproxMatrix(rows, cols, List(rows) { r -> List(cols) { c -> cells[r][c] - other.cells[r][c] } })
     }
 
     operator fun times(other: ApproxMatrix): ApproxMatrix {
         if (cols != other.rows) {
-            throw DomainError("Несовместимые размеры матриц для умножения: ${rows}×$cols и ${other.rows}×${other.cols}", SourceRange(0, 0))
+            throw DomainError(
+                EngineStrings.t(
+                    "Несовместимые размеры матриц для умножения: ${rows}×$cols и ${other.rows}×${other.cols}",
+                    "Incompatible matrix dimensions for multiplication: ${rows}×$cols and ${other.rows}×${other.cols}"
+                ),
+                SourceRange(0, 0)
+            )
         }
         return ApproxMatrix(rows, other.cols, List(rows) { r ->
             List(other.cols) { c ->
@@ -297,12 +360,18 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
     fun transpose() = ApproxMatrix(cols, rows, List(cols) { c -> List(rows) { r -> cells[r][c] } })
 
     fun trace(): Double {
-        if (rows != cols) throw DomainError("След определён только для квадратной матрицы", SourceRange(0, 0))
+        if (rows != cols) throw DomainError(
+            EngineStrings.t("След определён только для квадратной матрицы", "Trace is only defined for a square matrix"),
+            SourceRange(0, 0)
+        )
         return (0 until rows).sumOf { cells[it][it] }
     }
 
     fun determinant(): Double {
-        if (rows != cols) throw DomainError("Определитель определён только для квадратной матрицы", SourceRange(0, 0))
+        if (rows != cols) throw DomainError(
+            EngineStrings.t("Определитель определён только для квадратной матрицы", "Determinant is only defined for a square matrix"),
+            SourceRange(0, 0)
+        )
         val n = rows
         val work = Array(n) { r -> cells[r].toDoubleArray() }
         var det = 1.0
@@ -368,14 +437,23 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
     }
 
     fun inverse(): ApproxMatrix {
-        if (rows != cols) throw DomainError("Обратная матрица определена только для квадратной матрицы", SourceRange(0, 0))
+        if (rows != cols) throw DomainError(
+            EngineStrings.t("Обратная матрица определена только для квадратной матрицы", "Inverse is only defined for a square matrix"),
+            SourceRange(0, 0)
+        )
         val n = rows
         val aug = Array(n) { r -> DoubleArray(2 * n) { c -> when { c < n -> cells[r][c]; c - n == r -> 1.0; else -> 0.0 } } }
         for (col in 0 until n) {
             var pivot = col
             for (r in col + 1 until n) if (abs(aug[r][col]) > abs(aug[pivot][col])) pivot = r
             if (abs(aug[pivot][col]) < 1e-12) {
-                throw DomainError("Матрица вырождена (det = 0): обратной матрицы не существует", SourceRange(0, 0))
+                throw DomainError(
+                    EngineStrings.t(
+                        "Матрица вырождена (det = 0): обратной матрицы не существует",
+                        "Matrix is singular (det = 0): inverse does not exist"
+                    ),
+                    SourceRange(0, 0)
+                )
             }
             if (pivot != col) { val tmp = aug[col]; aug[col] = aug[pivot]; aug[pivot] = tmp }
             val pv = aug[col][col]
@@ -390,8 +468,13 @@ private data class ApproxMatrix(val rows: Int, val cols: Int, val cells: List<Li
     }
 
     fun pow(exponent: Int): ApproxMatrix {
-        if (rows != cols) throw DomainError("В степень можно возводить только квадратную матрицу", SourceRange(0, 0))
-        if (abs(exponent) > 64) throw ExpressionTooComplex("Показатель степени матрицы не должен превышать 64")
+        if (rows != cols) throw DomainError(
+            EngineStrings.t("В степень можно возводить только квадратную матрицу", "Only a square matrix can be raised to a power"),
+            SourceRange(0, 0)
+        )
+        if (abs(exponent) > 64) throw ExpressionTooComplex(
+            EngineStrings.t("Показатель степени матрицы не должен превышать 64", "Matrix exponent must not exceed 64")
+        )
         if (exponent == 0) return ApproxMatrix(rows, rows, List(rows) { r -> List(rows) { c -> if (r == c) 1.0 else 0.0 } })
         val base = if (exponent < 0) inverse() else this
         var exp = abs(exponent)
@@ -458,20 +541,35 @@ object MatrixExpressionEngine {
                 val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
                 val resText = fmtVal(resultValue)
                 buildList {
-                    add(SolutionStep("Исходная матрица", fmtVal(argVal)))
+                    add(SolutionStep(EngineStrings.t("Исходная матрица", "Original matrix"), fmtVal(argVal)))
                     when {
                         argVal is MatrixValue.ExactMat && argVal.matrix.rows == 2 && argVal.matrix.cols == 2 -> {
                             val c = argVal.matrix.cells
-                            add(SolutionStep("Определитель 2×2", "(${fmtRat(c[0][0])})·(${fmtRat(c[1][1])}) − (${fmtRat(c[0][1])})·(${fmtRat(c[1][0])})"))
+                            add(
+                                SolutionStep(
+                                    EngineStrings.t("Определитель 2×2", "2×2 Determinant"),
+                                    "(${fmtRat(c[0][0])})·(${fmtRat(c[1][1])}) − (${fmtRat(c[0][1])})·(${fmtRat(c[1][0])})"
+                                )
+                            )
                         }
                         argVal is MatrixValue.ApproxMat && argVal.matrix.rows == 2 && argVal.matrix.cols == 2 -> {
                             val c = argVal.matrix.cells
                             val f = { d: Double -> NumericExpressionEngine.formatApproximation(d, precision).replace('-', '−') }
-                            add(SolutionStep("Определитель 2×2", "(${f(c[0][0])})·(${f(c[1][1])}) − (${f(c[0][1])})·(${f(c[1][0])})"))
+                            add(
+                                SolutionStep(
+                                    EngineStrings.t("Определитель 2×2", "2×2 Determinant"),
+                                    "(${f(c[0][0])})·(${f(c[1][1])}) − (${f(c[0][1])})·(${f(c[1][0])})"
+                                )
+                            )
                         }
-                        else -> add(SolutionStep("Метод Гаусса", "Приведение к треугольному виду"))
+                        else -> add(
+                            SolutionStep(
+                                EngineStrings.t("Метод Гаусса", "Gaussian elimination"),
+                                EngineStrings.t("Приведение к треугольному виду", "Row reduction to triangular form")
+                            )
+                        )
                     }
-                    add(SolutionStep("Определитель", "det = $resText"))
+                    add(SolutionStep(EngineStrings.t("Определитель", "Determinant"), "det = $resText"))
                 }
             }
             unwrapped is FunctionCall && unwrapped.name == "inv" && unwrapped.arguments.size == 1 -> {
@@ -482,26 +580,39 @@ object MatrixExpressionEngine {
                     else -> null
                 }
                 buildList {
-                    add(SolutionStep("Исходная матрица A", fmtVal(argVal)))
-                    if (detText != null) add(SolutionStep("Проверка невырожденности", "det(A) = $detText ≠ 0"))
-                    add(SolutionStep("Метод Гаусса–Жордана", "[A | I] → [I | A⁻¹]"))
-                    add(SolutionStep("Обратная матрица A⁻¹", fmtVal(resultValue)))
+                    add(SolutionStep(EngineStrings.t("Исходная матрица A", "Original matrix A"), fmtVal(argVal)))
+                    if (detText != null) add(
+                        SolutionStep(
+                            EngineStrings.t("Проверка невырожденности", "Non-singularity check"),
+                            "det(A) = $detText ≠ 0"
+                        )
+                    )
+                    add(SolutionStep(EngineStrings.t("Метод Гаусса–Жордана", "Gauss–Jordan elimination"), "[A | I] → [I | A⁻¹]"))
+                    add(SolutionStep(EngineStrings.t("Обратная матрица A⁻¹", "Inverse matrix A⁻¹"), fmtVal(resultValue)))
                 }
             }
             unwrapped is FunctionCall && unwrapped.name == "trans" && unwrapped.arguments.size == 1 -> {
                 val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
                 listOf(
-                    SolutionStep("Исходная матрица A", fmtVal(argVal)),
-                    SolutionStep("Транспонирование", "(Aᵀ)ᵢⱼ = Aⱼᵢ"),
-                    SolutionStep("Результат Aᵀ", fmtVal(resultValue))
+                    SolutionStep(EngineStrings.t("Исходная матрица A", "Original matrix A"), fmtVal(argVal)),
+                    SolutionStep(EngineStrings.t("Транспонирование", "Transpose"), "(Aᵀ)ᵢⱼ = Aⱼᵢ"),
+                    SolutionStep(EngineStrings.t("Результат Aᵀ", "Result Aᵀ"), fmtVal(resultValue))
                 )
             }
             unwrapped is FunctionCall && (unwrapped.name == "rank" || unwrapped.name == "trace") && unwrapped.arguments.size == 1 -> {
                 val argVal = runCatching { evalValue(unwrapped.arguments.single(), angleMode, ansValue) }.getOrNull() ?: return emptyList()
-                val title = if (unwrapped.name == "rank") "Ранг матрицы" else "След матрицы"
-                val opFormula = if (unwrapped.name == "rank") "rank(A) = число ненулевых строк RREF" else "tr(A) = ∑ aᵢᵢ"
+                val title = if (unwrapped.name == "rank") {
+                    EngineStrings.t("Ранг матрицы", "Matrix rank")
+                } else {
+                    EngineStrings.t("След матрицы", "Matrix trace")
+                }
+                val opFormula = if (unwrapped.name == "rank") {
+                    EngineStrings.t("rank(A) = число ненулевых строк RREF", "rank(A) = number of non-zero rows in RREF")
+                } else {
+                    "tr(A) = ∑ aᵢᵢ"
+                }
                 listOf(
-                    SolutionStep("Исходная матрица A", fmtVal(argVal)),
+                    SolutionStep(EngineStrings.t("Исходная матрица A", "Original matrix A"), fmtVal(argVal)),
                     SolutionStep(title, "$opFormula = ${fmtVal(resultValue)}")
                 )
             }
@@ -517,9 +628,9 @@ object MatrixExpressionEngine {
                         BinaryOperator.POWER -> "^"
                     }
                     listOf(
-                        SolutionStep("Операнд 1", fmtVal(lVal)),
-                        SolutionStep("Операция ($opSym)", fmtVal(rVal)),
-                        SolutionStep("Результат", fmtVal(resultValue))
+                        SolutionStep(EngineStrings.t("Операнд 1", "Operand 1"), fmtVal(lVal)),
+                        SolutionStep(EngineStrings.t("Операция ($opSym)", "Operation ($opSym)"), fmtVal(rVal)),
+                        SolutionStep(EngineStrings.t("Результат", "Result"), fmtVal(resultValue))
                     )
                 } else emptyList()
             }
@@ -567,51 +678,111 @@ object MatrixExpressionEngine {
         is FunctionCall -> when (node.name) {
             "__list__" -> evalMatrixLiteral(node, angleMode, ansValue)
             "det" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("det ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("det ожидает матрицу", "det expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactScalar(arg.matrix.determinant())
                     is MatrixValue.ApproxMat -> MatrixValue.ApproxScalar(arg.matrix.determinant())
-                    else -> throw DomainError("Аргумент det должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент det должен быть матрицей", "Argument of det must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             "inv" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("inv ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("inv ожидает матрицу", "inv expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactMat(arg.matrix.inverse())
                     is MatrixValue.ApproxMat -> MatrixValue.ApproxMat(arg.matrix.inverse())
-                    else -> throw DomainError("Аргумент inv должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент inv должен быть матрицей", "Argument of inv must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             "trans" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("trans ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("trans ожидает матрицу", "trans expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactMat(arg.matrix.transpose())
                     is MatrixValue.ApproxMat -> MatrixValue.ApproxMat(arg.matrix.transpose())
-                    else -> throw DomainError("Аргумент trans должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент trans должен быть матрицей", "Argument of trans must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             "rank" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("rank ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("rank ожидает матрицу", "rank expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactScalar(Rational.of(arg.matrix.rank().toLong()))
                     is MatrixValue.ApproxMat -> MatrixValue.ExactScalar(Rational.of(arg.matrix.rank().toLong()))
-                    else -> throw DomainError("Аргумент rank должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент rank должен быть матрицей", "Argument of rank must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             "rref" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("rref ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("rref ожидает матрицу", "rref expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactMat(arg.matrix.rref())
                     is MatrixValue.ApproxMat -> MatrixValue.ApproxMat(arg.matrix.rref())
-                    else -> throw DomainError("Аргумент rref должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент rref должен быть матрицей", "Argument of rref must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             "trace" -> {
-                val arg = evalValue(node.arguments.singleOrNull() ?: throw SyntaxError("trace ожидает матрицу", node.sourceRange), angleMode, ansValue)
+                val arg = evalValue(
+                    node.arguments.singleOrNull() ?: throw SyntaxError(
+                        EngineStrings.t("trace ожидает матрицу", "trace expects a matrix"),
+                        node.sourceRange
+                    ),
+                    angleMode,
+                    ansValue
+                )
                 when (arg) {
                     is MatrixValue.ExactMat -> MatrixValue.ExactScalar(arg.matrix.trace())
                     is MatrixValue.ApproxMat -> MatrixValue.ApproxScalar(arg.matrix.trace())
-                    else -> throw DomainError("Аргумент trace должен быть матрицей", node.sourceRange)
+                    else -> throw DomainError(
+                        EngineStrings.t("Аргумент trace должен быть матрицей", "Argument of trace must be a matrix"),
+                        node.sourceRange
+                    )
                 }
             }
             else -> evalScalarNode(node, angleMode, ansValue)
@@ -640,12 +811,18 @@ object MatrixExpressionEngine {
         }
 
     private fun evalMatrixLiteral(call: FunctionCall, angleMode: AngleMode, ansValue: NumericValue?): MatrixValue {
-        if (call.arguments.isEmpty()) throw SyntaxError("Матрица не может быть пустой", call.sourceRange)
+        if (call.arguments.isEmpty()) throw SyntaxError(
+            EngineStrings.t("Матрица не может быть пустой", "Matrix cannot be empty"),
+            call.sourceRange
+        )
         val first = call.arguments.first()
         val rawRows = if (first is FunctionCall && first.name == "__list__") {
             call.arguments.map { arg ->
                 if (arg !is FunctionCall || arg.name != "__list__" || arg.arguments.isEmpty()) {
-                    throw SyntaxError("Некорректная строка матрицы", arg.sourceRange)
+                    throw SyntaxError(
+                        EngineStrings.t("Некорректная строка матрицы", "Invalid matrix row"),
+                        arg.sourceRange
+                    )
                 }
                 arg.arguments
             }
@@ -655,10 +832,19 @@ object MatrixExpressionEngine {
         val rowCount = rawRows.size
         val colCount = rawRows.first().size
         if (rowCount !in 1..6 || colCount !in 1..6) {
-            throw DomainError("Размер матрицы должен быть от 1×1 до 6×6", call.sourceRange)
+            throw DomainError(
+                EngineStrings.t("Размер матрицы должен быть от 1×1 до 6×6", "Matrix size must be between 1×1 and 6×6"),
+                call.sourceRange
+            )
         }
         if (rawRows.any { it.size != colCount }) {
-            throw SyntaxError("Все строки матрицы должны иметь одинаковую длину", call.sourceRange)
+            throw SyntaxError(
+                EngineStrings.t(
+                    "Все строки матрицы должны иметь одинаковую длину",
+                    "All matrix rows must have the same length"
+                ),
+                call.sourceRange
+            )
         }
         var allExact = true
         val evaluatedRows = rawRows.map { row ->
@@ -690,13 +876,19 @@ object MatrixExpressionEngine {
                 left is MatrixValue.ExactMat && right is MatrixValue.ExactMat -> MatrixValue.ExactMat(left.matrix + right.matrix)
                 left.isMatrix() && right.isMatrix() -> MatrixValue.ApproxMat(left.asApproxMat() + right.asApproxMat())
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.ADD, left, right, node.sourceRange)
-                else -> throw DomainError("Нельзя сложить матрицу и число", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Нельзя сложить матрицу и число", "Cannot add a matrix and a scalar"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.SUBTRACT -> when {
                 left is MatrixValue.ExactMat && right is MatrixValue.ExactMat -> MatrixValue.ExactMat(left.matrix - right.matrix)
                 left.isMatrix() && right.isMatrix() -> MatrixValue.ApproxMat(left.asApproxMat() - right.asApproxMat())
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.SUBTRACT, left, right, node.sourceRange)
-                else -> throw DomainError("Нельзя вычесть матрицу и число", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Нельзя вычесть матрицу и число", "Cannot subtract a matrix and a scalar"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.MULTIPLY -> when {
                 left is MatrixValue.ExactMat && right is MatrixValue.ExactMat -> MatrixValue.ExactMat(left.matrix * right.matrix)
@@ -706,13 +898,22 @@ object MatrixExpressionEngine {
                 left.isMatrix() && right.isScalar() -> MatrixValue.ApproxMat(left.asApproxMat().scale(right.asDouble()))
                 left.isScalar() && right.isMatrix() -> MatrixValue.ApproxMat(right.asApproxMat().scale(left.asDouble()))
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.MULTIPLY, left, right, node.sourceRange)
-                else -> throw DomainError("Некорректное умножение", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Некорректное умножение", "Invalid multiplication"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.DIVIDE -> when {
                 left is MatrixValue.ExactMat && right is MatrixValue.ExactScalar -> MatrixValue.ExactMat(left.matrix.divScalar(right.value))
                 left.isMatrix() && right.isScalar() -> MatrixValue.ApproxMat(left.asApproxMat().divScalar(right.asDouble()))
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.DIVIDE, left, right, node.sourceRange)
-                else -> throw DomainError("Деление на матрицу не определено: используйте inv(A)", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t(
+                        "Деление на матрицу не определено: используйте inv(A)",
+                        "Division by a matrix is undefined: use inv(A)"
+                    ),
+                    node.sourceRange
+                )
             }
             BinaryOperator.POWER -> when {
                 left.isMatrix() && right.isScalar() -> {
@@ -723,7 +924,13 @@ object MatrixExpressionEngine {
                         val d = right.asDouble()
                         val rounded = kotlin.math.round(d)
                         if (abs(d - rounded) > 1e-9 || abs(rounded) > 64) {
-                            throw DomainError("Показатель степени матрицы должен быть целым числом", node.sourceRange)
+                            throw DomainError(
+                                EngineStrings.t(
+                                    "Показатель степени матрицы должен быть целым числом",
+                                    "Matrix exponent must be an integer"
+                                ),
+                                node.sourceRange
+                            )
                         }
                         rounded.toInt()
                     }
@@ -731,7 +938,13 @@ object MatrixExpressionEngine {
                     else MatrixValue.ApproxMat(left.asApproxMat().pow(expInt))
                 }
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.POWER, left, right, node.sourceRange)
-                else -> throw DomainError("Некорректная операция возведения в степень", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t(
+                        "Некорректная операция возведения в степень",
+                        "Invalid exponentiation operation"
+                    ),
+                    node.sourceRange
+                )
             }
         }
     }

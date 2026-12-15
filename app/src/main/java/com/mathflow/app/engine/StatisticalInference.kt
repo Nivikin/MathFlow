@@ -25,35 +25,47 @@ object StatisticalInferenceEngine {
     // ---------------------------------------------------------------------
 
     fun normalPdf(x: Double, mean: Double = 0.0, standardDeviation: Double = 1.0): Double {
-        require(standardDeviation > 0.0) { "Стандартное отклонение должно быть > 0" }
+        require(standardDeviation > 0.0) {
+            EngineStrings.t("Стандартное отклонение должно быть > 0", "Standard deviation must be > 0")
+        }
         val z = (x - mean) / standardDeviation
         return exp(-0.5 * z * z) / (standardDeviation * sqrt(2.0 * PI))
     }
 
     /** Normal CDF via the complementary error function. */
     fun normalCdf(x: Double, mean: Double = 0.0, standardDeviation: Double = 1.0): Double {
-        require(standardDeviation > 0.0) { "Стандартное отклонение должно быть > 0" }
+        require(standardDeviation > 0.0) {
+            EngineStrings.t("Стандартное отклонение должно быть > 0", "Standard deviation must be > 0")
+        }
         val z = (x - mean) / standardDeviation
         return (0.5 * erfc(-z / sqrt(2.0))).coerceIn(0.0, 1.0)
     }
 
     /** Inverse standard normal CDF (Acklam approximation with one Halley refinement). */
     fun normalInverseCdf(p: Double, mean: Double = 0.0, standardDeviation: Double = 1.0): Double {
-        require(p > 0.0 && p < 1.0) { "Вероятность должна быть в (0; 1)" }
-        require(standardDeviation > 0.0) { "Стандартное отклонение должно быть > 0" }
+        require(p > 0.0 && p < 1.0) {
+            EngineStrings.t("Вероятность должна быть в (0; 1)", "Probability must be in (0, 1)")
+        }
+        require(standardDeviation > 0.0) {
+            EngineStrings.t("Стандартное отклонение должно быть > 0", "Standard deviation must be > 0")
+        }
         val z = standardNormalQuantile(p)
         return mean + standardDeviation * z
     }
 
     fun studentTPdf(x: Double, df: Double): Double {
-        require(df > 0.0) { "Степени свободы должны быть > 0" }
+        require(df > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         val logCoefficient = lnGamma((df + 1.0) / 2.0) -
             lnGamma(df / 2.0) - 0.5 * ln(df * PI)
         return exp(logCoefficient - 0.5 * (df + 1.0) * ln(1.0 + x * x / df))
     }
 
     fun studentTCdf(x: Double, df: Double): Double {
-        require(df > 0.0) { "Степени свободы должны быть > 0" }
+        require(df > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (x.isNaN()) return Double.NaN
         if (x == 0.0) return 0.5
         val tail = 0.5 * regularizedIncompleteBeta(df / 2.0, 0.5, df / (df + x * x))
@@ -61,8 +73,12 @@ object StatisticalInferenceEngine {
     }
 
     fun studentTInverseCdf(p: Double, df: Double): Double {
-        require(p > 0.0 && p < 1.0) { "Вероятность должна быть в (0; 1)" }
-        require(df > 0.0) { "Степени свободы должны быть > 0" }
+        require(p > 0.0 && p < 1.0) {
+            EngineStrings.t("Вероятность должна быть в (0; 1)", "Probability must be in (0, 1)")
+        }
+        require(df > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (p == 0.5) return 0.0
         if (p < 0.5) return -studentTInverseCdf(1.0 - p, df)
         var low = 0.0
@@ -80,7 +96,9 @@ object StatisticalInferenceEngine {
     }
 
     fun chiSquaredPdf(x: Double, df: Double): Double {
-        require(df > 0.0) { "Степени свободы должны быть > 0" }
+        require(df > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (x < 0.0) return 0.0
         if (x == 0.0) {
             return when {
@@ -95,13 +113,17 @@ object StatisticalInferenceEngine {
     }
 
     fun chiSquaredCdf(x: Double, df: Double): Double {
-        require(df > 0.0) { "Степени свободы должны быть > 0" }
+        require(df > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (x <= 0.0) return 0.0
         return regularizedGammaP(df / 2.0, x / 2.0).coerceIn(0.0, 1.0)
     }
 
     fun fPdf(x: Double, df1: Double, df2: Double): Double {
-        require(df1 > 0.0 && df2 > 0.0) { "Степени свободы должны быть > 0" }
+        require(df1 > 0.0 && df2 > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (x <= 0.0) return 0.0
         val logPdf = (df1 / 2.0) * ln(df1) + (df2 / 2.0) * ln(df2) +
             (df1 / 2.0 - 1.0) * ln(x) -
@@ -111,7 +133,9 @@ object StatisticalInferenceEngine {
     }
 
     fun fCdf(x: Double, df1: Double, df2: Double): Double {
-        require(df1 > 0.0 && df2 > 0.0) { "Степени свободы должны быть > 0" }
+        require(df1 > 0.0 && df2 > 0.0) {
+            EngineStrings.t("Степени свободы должны быть > 0", "Degrees of freedom must be > 0")
+        }
         if (x <= 0.0) return 0.0
         val y = df1 * x / (df1 * x + df2)
         return regularizedIncompleteBeta(df1 / 2.0, df2 / 2.0, y).coerceIn(0.0, 1.0)
@@ -127,17 +151,27 @@ object StatisticalInferenceEngine {
         alpha: Double = DEFAULT_ALPHA
     ): HypothesisTestResult {
         validateAlpha(alpha)
-        requireFinite(sample, "выборка")
-        require(sample.size >= 2) { "Для t-теста нужно минимум 2 наблюдения" }
+        requireFinite(sample, "выборка", "sample")
+        require(sample.size >= 2) {
+            EngineStrings.t(
+                "Для t-теста нужно минимум 2 наблюдения",
+                "At least 2 observations are required for a t-test"
+            )
+        }
         val n = sample.size
         val mean = sample.average()
         val s = sampleStdDev(sample)
-        require(s > 0.0) { "Стандартное отклонение выборки должно быть > 0" }
+        require(s > 0.0) {
+            EngineStrings.t(
+                "Стандартное отклонение выборки должно быть > 0",
+                "Sample standard deviation must be > 0"
+            )
+        }
         val statistic = (mean - mu0) / (s / sqrt(n.toDouble()))
         val df = n - 1.0
         val pValue = twoTailedTPValue(statistic, df)
         return HypothesisTestResult(
-            testName = "Одновыборочный t-тест",
+            testName = EngineStrings.t("Одновыборочный t-тест", "One-sample t-test"),
             statistic = statistic,
             pValue = pValue,
             degreesOfFreedom = df,
@@ -149,8 +183,14 @@ object StatisticalInferenceEngine {
                 reject = pValue < alpha,
                 pValue = pValue,
                 alpha = alpha,
-                rejectText = "Среднее значимо отличается от ${formatNumber(mu0)}.",
-                keepText = "Нет оснований считать среднее отличным от ${formatNumber(mu0)}."
+                rejectText = EngineStrings.t(
+                    "Среднее значимо отличается от ${formatNumber(mu0)}.",
+                    "The mean differs significantly from ${formatNumber(mu0)}."
+                ),
+                keepText = EngineStrings.t(
+                    "Нет оснований считать среднее отличным от ${formatNumber(mu0)}.",
+                    "No evidence that the mean differs from ${formatNumber(mu0)}."
+                )
             )
         )
     }
@@ -161,10 +201,13 @@ object StatisticalInferenceEngine {
         alpha: Double = DEFAULT_ALPHA
     ): HypothesisTestResult {
         validateAlpha(alpha)
-        requireFinite(sample1, "первая выборка")
-        requireFinite(sample2, "вторая выборка")
+        requireFinite(sample1, "первая выборка", "first sample")
+        requireFinite(sample2, "вторая выборка", "second sample")
         require(sample1.size >= 2 && sample2.size >= 2) {
-            "Для двухвыборочного t-теста нужно минимум 2 наблюдения в каждой выборке"
+            EngineStrings.t(
+                "Для двухвыборочного t-теста нужно минимум 2 наблюдения в каждой выборке",
+                "At least 2 observations per sample are required for a two-sample t-test"
+            )
         }
         val n1 = sample1.size.toDouble()
         val n2 = sample2.size.toDouble()
@@ -173,13 +216,18 @@ object StatisticalInferenceEngine {
         val v1 = sampleVariance(sample1)
         val v2 = sampleVariance(sample2)
         val seSquared = v1 / n1 + v2 / n2
-        require(seSquared > 0.0) { "Дисперсии обеих выборок не могут быть нулевыми" }
+        require(seSquared > 0.0) {
+            EngineStrings.t(
+                "Дисперсии обеих выборок не могут быть нулевыми",
+                "Variances of both samples cannot both be zero"
+            )
+        }
         val statistic = (mean1 - mean2) / sqrt(seSquared)
         val df = seSquared * seSquared /
             ((v1 / n1).pow(2) / (n1 - 1.0) + (v2 / n2).pow(2) / (n2 - 1.0))
         val pValue = twoTailedTPValue(statistic, df)
         return HypothesisTestResult(
-            testName = "Двухвыборочный t-тест Уэлча",
+            testName = EngineStrings.t("Двухвыборочный t-тест Уэлча", "Welch's two-sample t-test"),
             statistic = statistic,
             pValue = pValue,
             degreesOfFreedom = df,
@@ -191,8 +239,14 @@ object StatisticalInferenceEngine {
                 reject = pValue < alpha,
                 pValue = pValue,
                 alpha = alpha,
-                rejectText = "Средние двух выборок значимо различаются.",
-                keepText = "Нет оснований считать средние двух выборок различными."
+                rejectText = EngineStrings.t(
+                    "Средние двух выборок значимо различаются.",
+                    "The two sample means differ significantly."
+                ),
+                keepText = EngineStrings.t(
+                    "Нет оснований считать средние двух выборок различными.",
+                    "No evidence that the two sample means differ."
+                )
             )
         )
     }
@@ -203,22 +257,38 @@ object StatisticalInferenceEngine {
         alpha: Double = DEFAULT_ALPHA
     ): HypothesisTestResult {
         validateAlpha(alpha)
-        requireFinite(sample1, "первая выборка")
-        requireFinite(sample2, "вторая выборка")
-        require(sample1.size == sample2.size) { "Выборки для парного теста должны быть одного размера" }
-        require(sample1.size >= 2) { "Для парного t-теста нужно минимум 2 пары" }
+        requireFinite(sample1, "первая выборка", "first sample")
+        requireFinite(sample2, "вторая выборка", "second sample")
+        require(sample1.size == sample2.size) {
+            EngineStrings.t(
+                "Выборки для парного теста должны быть одного размера",
+                "Samples for a paired test must have equal size"
+            )
+        }
+        require(sample1.size >= 2) {
+            EngineStrings.t(
+                "Для парного t-теста нужно минимум 2 пары",
+                "At least 2 pairs are required for a paired t-test"
+            )
+        }
         val differences = DoubleArray(sample1.size) { sample1[it] - sample2[it] }
         val base = oneSampleTTest(differences, 0.0, alpha)
         return base.copy(
-            testName = "Парный t-тест",
+            testName = EngineStrings.t("Парный t-тест", "Paired t-test"),
             nullHypothesis = "H₀: μd = 0",
             alternative = "H₁: μd ≠ 0",
             interpretation = interpretation(
                 reject = base.rejectNull,
                 pValue = base.pValue,
                 alpha = alpha,
-                rejectText = "Средняя разность пар значимо отличается от нуля.",
-                keepText = "Нет оснований считать среднюю разность пар отличной от нуля."
+                rejectText = EngineStrings.t(
+                    "Средняя разность пар значимо отличается от нуля.",
+                    "The mean paired difference differs significantly from zero."
+                ),
+                keepText = EngineStrings.t(
+                    "Нет оснований считать среднюю разность пар отличной от нуля.",
+                    "No evidence that the mean paired difference differs from zero."
+                )
             )
         )
     }
@@ -229,12 +299,29 @@ object StatisticalInferenceEngine {
         alpha: Double = DEFAULT_ALPHA
     ): HypothesisTestResult {
         validateAlpha(alpha)
-        requireFinite(observed, "наблюдаемые частоты")
-        requireFinite(expected, "ожидаемые частоты")
-        require(observed.size == expected.size) { "Размеры наблюдаемых и ожидаемых частот должны совпадать" }
-        require(observed.size >= 2) { "Для критерия χ² нужно минимум 2 категории" }
-        require(observed.all { it >= 0.0 }) { "Наблюдаемые частоты не могут быть отрицательными" }
-        require(expected.all { it > 0.0 }) { "Ожидаемые частоты должны быть > 0" }
+        requireFinite(observed, "наблюдаемые частоты", "observed frequencies")
+        requireFinite(expected, "ожидаемые частоты", "expected frequencies")
+        require(observed.size == expected.size) {
+            EngineStrings.t(
+                "Размеры наблюдаемых и ожидаемых частот должны совпадать",
+                "Observed and expected frequency arrays must have the same length"
+            )
+        }
+        require(observed.size >= 2) {
+            EngineStrings.t(
+                "Для критерия χ² нужно минимум 2 категории",
+                "At least 2 categories are required for the χ² test"
+            )
+        }
+        require(observed.all { it >= 0.0 }) {
+            EngineStrings.t(
+                "Наблюдаемые частоты не могут быть отрицательными",
+                "Observed frequencies cannot be negative"
+            )
+        }
+        require(expected.all { it > 0.0 }) {
+            EngineStrings.t("Ожидаемые частоты должны быть > 0", "Expected frequencies must be > 0")
+        }
         var statistic = 0.0
         for (i in observed.indices) {
             val diff = observed[i] - expected[i]
@@ -243,20 +330,32 @@ object StatisticalInferenceEngine {
         val df = observed.size - 1.0
         val pValue = (1.0 - chiSquaredCdf(statistic, df)).coerceIn(0.0, 1.0)
         return HypothesisTestResult(
-            testName = "Критерий согласия χ²",
+            testName = EngineStrings.t("Критерий согласия χ²", "Chi-squared goodness-of-fit test"),
             statistic = statistic,
             pValue = pValue,
             degreesOfFreedom = df,
             alpha = alpha,
             rejectNull = pValue < alpha,
-            nullHypothesis = "H₀: распределение соответствует ожидаемому",
-            alternative = "H₁: распределение отличается от ожидаемого",
+            nullHypothesis = EngineStrings.t(
+                "H₀: распределение соответствует ожидаемому",
+                "H₀: distribution matches expected"
+            ),
+            alternative = EngineStrings.t(
+                "H₁: распределение отличается от ожидаемого",
+                "H₁: distribution differs from expected"
+            ),
             interpretation = interpretation(
                 reject = pValue < alpha,
                 pValue = pValue,
                 alpha = alpha,
-                rejectText = "Наблюдаемые частоты значимо отличаются от ожидаемых.",
-                keepText = "Наблюдаемые частоты согласуются с ожидаемыми."
+                rejectText = EngineStrings.t(
+                    "Наблюдаемые частоты значимо отличаются от ожидаемых.",
+                    "Observed frequencies differ significantly from expected."
+                ),
+                keepText = EngineStrings.t(
+                    "Наблюдаемые частоты согласуются с ожидаемыми.",
+                    "Observed frequencies are consistent with expected."
+                )
             )
         )
     }
@@ -270,12 +369,22 @@ object StatisticalInferenceEngine {
         confidenceLevel: Double = 0.95
     ): ConfidenceInterval {
         validateConfidenceLevel(confidenceLevel)
-        requireFinite(sample, "выборка")
-        require(sample.size >= 2) { "Для доверительного интервала нужно минимум 2 наблюдения" }
+        requireFinite(sample, "выборка", "sample")
+        require(sample.size >= 2) {
+            EngineStrings.t(
+                "Для доверительного интервала нужно минимум 2 наблюдения",
+                "At least 2 observations are required for a confidence interval"
+            )
+        }
         val n = sample.size
         val mean = sample.average()
         val s = sampleStdDev(sample)
-        require(s > 0.0) { "Стандартное отклонение выборки должно быть > 0" }
+        require(s > 0.0) {
+            EngineStrings.t(
+                "Стандартное отклонение выборки должно быть > 0",
+                "Sample standard deviation must be > 0"
+            )
+        }
         val df = n - 1.0
         val critical = studentTInverseCdf((1.0 + confidenceLevel) / 2.0, df)
         val margin = critical * s / sqrt(n.toDouble())
@@ -295,17 +404,25 @@ object StatisticalInferenceEngine {
         confidenceLevel: Double = 0.95
     ): ConfidenceInterval {
         validateConfidenceLevel(confidenceLevel)
-        requireFinite(sample1, "первая выборка")
-        requireFinite(sample2, "вторая выборка")
+        requireFinite(sample1, "первая выборка", "first sample")
+        requireFinite(sample2, "вторая выборка", "second sample")
         require(sample1.size >= 2 && sample2.size >= 2) {
-            "Для доверительного интервала нужно минимум 2 наблюдения в каждой выборке"
+            EngineStrings.t(
+                "Для доверительного интервала нужно минимум 2 наблюдения в каждой выборке",
+                "At least 2 observations per sample are required for a confidence interval"
+            )
         }
         val n1 = sample1.size.toDouble()
         val n2 = sample2.size.toDouble()
         val v1 = sampleVariance(sample1)
         val v2 = sampleVariance(sample2)
         val seSquared = v1 / n1 + v2 / n2
-        require(seSquared > 0.0) { "Дисперсии обеих выборок не могут быть нулевыми" }
+        require(seSquared > 0.0) {
+            EngineStrings.t(
+                "Дисперсии обеих выборок не могут быть нулевыми",
+                "Variances of both samples cannot both be zero"
+            )
+        }
         val df = seSquared * seSquared /
             ((v1 / n1).pow(2) / (n1 - 1.0) + (v2 / n2).pow(2) / (n2 - 1.0))
         val critical = studentTInverseCdf((1.0 + confidenceLevel) / 2.0, df)
@@ -339,7 +456,9 @@ object StatisticalInferenceEngine {
 
     /** Lanczos log-gamma for x > 0. */
     fun lnGamma(x: Double): Double {
-        require(x > 0.0) { "lnGamma определён только для x > 0" }
+        require(x > 0.0) {
+            EngineStrings.t("lnGamma определён только для x > 0", "lnGamma is only defined for x > 0")
+        }
         val coefficients = doubleArrayOf(
             76.18009172947146,
             -86.50532032941677,
@@ -360,14 +479,26 @@ object StatisticalInferenceEngine {
     }
 
     fun lnBeta(a: Double, b: Double): Double {
-        require(a > 0.0 && b > 0.0) { "Параметры бета-функции должны быть > 0" }
+        require(a > 0.0 && b > 0.0) {
+            EngineStrings.t(
+                "Параметры бета-функции должны быть > 0",
+                "Beta function parameters must be > 0"
+            )
+        }
         return lnGamma(a) + lnGamma(b) - lnGamma(a + b)
     }
 
     /** Regularized incomplete beta I_x(a,b). */
     fun regularizedIncompleteBeta(a: Double, b: Double, x: Double): Double {
-        require(a > 0.0 && b > 0.0) { "Параметры бета-функции должны быть > 0" }
-        require(x in 0.0..1.0) { "x должен быть в [0; 1]" }
+        require(a > 0.0 && b > 0.0) {
+            EngineStrings.t(
+                "Параметры бета-функции должны быть > 0",
+                "Beta function parameters must be > 0"
+            )
+        }
+        require(x in 0.0..1.0) {
+            EngineStrings.t("x должен быть в [0; 1]", "x must be in [0, 1]")
+        }
         if (x == 0.0) return 0.0
         if (x == 1.0) return 1.0
         val logBeta = lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * ln(x) + b * ln(1.0 - x)
@@ -381,7 +512,9 @@ object StatisticalInferenceEngine {
 
     /** Regularized lower incomplete gamma P(a,x). */
     fun regularizedGammaP(a: Double, x: Double): Double {
-        require(a > 0.0) { "Параметр a должен быть > 0" }
+        require(a > 0.0) {
+            EngineStrings.t("Параметр a должен быть > 0", "Parameter a must be > 0")
+        }
         if (x <= 0.0) return 0.0
         if (x < a + 1.0) {
             var sum = 1.0 / a
@@ -531,16 +664,28 @@ object StatisticalInferenceEngine {
     private fun sampleStdDev(sample: DoubleArray): Double = sqrt(sampleVariance(sample))
 
     private fun validateAlpha(alpha: Double) {
-        require(alpha > 0.0 && alpha < 1.0) { "Уровень значимости α должен быть в (0; 1)" }
+        require(alpha > 0.0 && alpha < 1.0) {
+            EngineStrings.t(
+                "Уровень значимости α должен быть в (0; 1)",
+                "Significance level α must be in (0, 1)"
+            )
+        }
     }
 
     private fun validateConfidenceLevel(level: Double) {
-        require(level > 0.0 && level < 1.0) { "Доверительная вероятность должна быть в (0; 1)" }
+        require(level > 0.0 && level < 1.0) {
+            EngineStrings.t(
+                "Доверительная вероятность должна быть в (0; 1)",
+                "Confidence level must be in (0, 1)"
+            )
+        }
     }
 
-    private fun requireFinite(values: DoubleArray, label: String) {
-        require(values.isNotEmpty()) { "Пустая $label" }
-        require(values.all { it.isFinite() }) { "В $label есть неконечные значения" }
+    private fun requireFinite(values: DoubleArray, labelRu: String, labelEn: String) {
+        require(values.isNotEmpty()) { EngineStrings.t("Пустая $labelRu", "Empty $labelEn") }
+        require(values.all { it.isFinite() }) {
+            EngineStrings.t("В $labelRu есть неконечные значения", "Non-finite values in $labelEn")
+        }
     }
 
     private fun interpretation(
@@ -551,9 +696,15 @@ object StatisticalInferenceEngine {
         keepText: String
     ): String {
         val decision = if (reject) {
-            "p = ${formatNumber(pValue)} < α = ${formatNumber(alpha)}: H₀ отвергается. $rejectText"
+            EngineStrings.t(
+                "p = ${formatNumber(pValue)} < α = ${formatNumber(alpha)}: H₀ отвергается. $rejectText",
+                "p = ${formatNumber(pValue)} < α = ${formatNumber(alpha)}: reject H₀. $rejectText"
+            )
         } else {
-            "p = ${formatNumber(pValue)} ≥ α = ${formatNumber(alpha)}: нет оснований отвергнуть H₀. $keepText"
+            EngineStrings.t(
+                "p = ${formatNumber(pValue)} ≥ α = ${formatNumber(alpha)}: нет оснований отвергнуть H₀. $keepText",
+                "p = ${formatNumber(pValue)} ≥ α = ${formatNumber(alpha)}: fail to reject H₀. $keepText"
+            )
         }
         return decision
     }

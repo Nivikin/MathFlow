@@ -16,8 +16,8 @@ data class LinearSystemSolveResult(
         get() = when (val set = solutions) {
             is SystemSolutionSet.Unique ->
                 variables.joinToString(", ") { v -> "$v = ${set.values.getValue(v).toString().replace('-', '−')}" }
-            SystemSolutionSet.NoSolutions -> "Нет решений"
-            is SystemSolutionSet.InfiniteSolutions -> "Бесконечно много решений"
+            SystemSolutionSet.NoSolutions -> EngineStrings.t("Нет решений", "No solutions")
+            is SystemSolutionSet.InfiniteSolutions -> EngineStrings.t("Бесконечно много решений", "Infinitely many solutions")
         }
 
     val parametricHint: String?
@@ -45,18 +45,25 @@ object LinearSystemSolver {
 
     fun solveEquations(lines: List<String>): LinearSystemSolveResult {
         if (lines.size !in 2..6) {
-            throw UnsupportedOperation("Поддерживаются системы от 2 до 6 уравнений")
+            throw UnsupportedOperation(EngineStrings.t("Поддерживаются системы от 2 до 6 уравнений", "Systems of 2 to 6 equations are supported"))
         }
         val polys = lines.map { line ->
             val eq = EquationParser.parse(line)
             Polynomial.fromAst(eq.left) - Polynomial.fromAst(eq.right)
         }
         if (polys.any { it.degree > 1 }) {
-            throw UnsupportedOperation("Поддерживаются только системы линейных уравнений (1-й степени)")
+            throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Поддерживаются только системы линейных уравнений (1-й степени)",
+                    "Only systems of linear equations (degree 1) are supported"
+                )
+            )
         }
         val allVars = polys.flatMapTo(linkedSetOf()) { it.variables }
         if (allVars.isEmpty() || allVars.size > 6) {
-            throw UnsupportedOperation("Система должна содержать от 1 до 6 переменных")
+            throw UnsupportedOperation(
+                EngineStrings.t("Система должна содержать от 1 до 6 переменных", "System must contain between 1 and 6 variables")
+            )
         }
         val variables = allVars.sortedWith(compareBy({ PREFERRED_ORDER[it] ?: 100 }, { it }))
         val m = polys.size
@@ -119,10 +126,10 @@ object LinearSystemSolver {
         val rrefSnapshot = formatAugmentedMatrix(matrix, n)
 
         fun buildBaseSteps(finalStep: SolutionStep): List<SolutionStep> = buildList {
-            add(SolutionStep("Исходная система", lines.joinToString("\n")))
-            add(SolutionStep("Расширенная матрица", initialSnapshot))
+            add(SolutionStep(EngineStrings.t("Исходная система", "Original system"), lines.joinToString("\n")))
+            add(SolutionStep(EngineStrings.t("Расширенная матрица", "Augmented matrix"), initialSnapshot))
             if (didRowOps && rrefSnapshot != initialSnapshot) {
-                add(SolutionStep("Ступенчатый вид (RREF)", rrefSnapshot))
+                add(SolutionStep(EngineStrings.t("Ступенчатый вид (RREF)", "Reduced row echelon form (RREF)"), rrefSnapshot))
             }
             add(finalStep)
         }
@@ -133,7 +140,12 @@ object LinearSystemSolver {
                 val rhs = matrix[r][n].toString().replace('-', '−')
                 return LinearSystemSolveResult(
                     variables, m, SystemSolutionSet.NoSolutions,
-                    steps = buildBaseSteps(SolutionStep("Проверка совместности", "0 = $rhs ≠ 0 ⇒ нет решений"))
+                    steps = buildBaseSteps(
+                        SolutionStep(
+                            EngineStrings.t("Проверка совместности", "Consistency check"),
+                            EngineStrings.t("0 = $rhs ≠ 0 ⇒ нет решений", "0 = $rhs ≠ 0 ⇒ no solutions")
+                        )
+                    )
                 )
             }
         }
@@ -143,7 +155,12 @@ object LinearSystemSolver {
                 val rhs = matrix[r][n].toString().replace('-', '−')
                 return LinearSystemSolveResult(
                     variables, m, SystemSolutionSet.NoSolutions,
-                    steps = buildBaseSteps(SolutionStep("Проверка совместности", "0 = $rhs ≠ 0 ⇒ нет решений"))
+                    steps = buildBaseSteps(
+                        SolutionStep(
+                            EngineStrings.t("Проверка совместности", "Consistency check"),
+                            EngineStrings.t("0 = $rhs ≠ 0 ⇒ нет решений", "0 = $rhs ≠ 0 ⇒ no solutions")
+                        )
+                    )
                 )
             }
         }
@@ -156,7 +173,7 @@ object LinearSystemSolver {
                 if (col >= 0) solutionMap[variables[col]] = matrix[r][n]
             }
             val result = LinearSystemSolveResult(variables, m, SystemSolutionSet.Unique(solutionMap))
-            return result.copy(steps = buildBaseSteps(SolutionStep("Решение системы", result.summary)))
+            return result.copy(steps = buildBaseSteps(SolutionStep(EngineStrings.t("Решение системы", "System solution"), result.summary)))
         }
 
         // Infinite solutions: build clean parametric expressions for pivot vars in terms of free vars
@@ -191,7 +208,7 @@ object LinearSystemSolver {
         }
         return LinearSystemSolveResult(
             variables, m, SystemSolutionSet.InfiniteSolutions(params),
-            steps = buildBaseSteps(SolutionStep("Параметрический вид", params.joinToString("; ")))
+            steps = buildBaseSteps(SolutionStep(EngineStrings.t("Параметрический вид", "Parametric form"), params.joinToString("; ")))
         )
     }
 

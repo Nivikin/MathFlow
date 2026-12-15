@@ -22,6 +22,7 @@ import com.mathflow.app.data.SettingsRepository
 import com.mathflow.app.ui.AppOverlay
 import com.mathflow.app.ui.MathFlowApp
 import com.mathflow.app.ui.resolveShortcutOverlay
+import com.mathflow.app.ui.theme.LocalizedAppContainer
 import com.mathflow.app.ui.theme.MathFlowTheme
 import com.mathflow.app.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.delay
@@ -74,14 +75,16 @@ class MainActivity : ComponentActivity() {
             }
 
             if (settingsReady) {
-                MathFlowTheme(settings = settings) {
-                    MathFlowApp(
-                        appContext = applicationContext,
-                        settingsRepository = settingsRepository,
-                        settings = settings,
-                        shortcutOverlayRequest = shortcutOverlayRequest,
-                        onConsumeShortcutOverlay = { shortcutOverlayRequest = null }
-                    )
+                LocalizedAppContainer(appLanguageSetting = settings.appLanguage) {
+                    MathFlowTheme(settings = settings) {
+                        MathFlowApp(
+                            appContext = applicationContext,
+                            settingsRepository = settingsRepository,
+                            settings = settings,
+                            shortcutOverlayRequest = shortcutOverlayRequest,
+                            onConsumeShortcutOverlay = { shortcutOverlayRequest = null }
+                        )
+                    }
                 }
             }
         }

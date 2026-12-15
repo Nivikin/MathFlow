@@ -30,13 +30,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.mathflow.app.data.AppSettings
+import com.mathflow.app.engine.EngineStrings
 
-enum class AccentPalette(val id: String, val label: String, val swatchColor: Color) {
-    BLUE("BLUE", "Samsung Blue", Color(0xFF315FAF)),
-    VIOLET("VIOLET", "Violet", Color(0xFF7B4DFF)),
-    EMERALD("EMERALD", "Emerald", Color(0xFF1E8E63)),
-    ROSE("ROSE", "Rose", Color(0xFFD8436B)),
-    GRAPHITE("GRAPHITE", "Graphite", Color(0xFF566074));
+enum class AccentPalette(
+    val id: String,
+    private val labelRu: String,
+    private val labelEn: String,
+    val swatchColor: Color
+) {
+    BLUE("BLUE", "Samsung Синий", "Samsung Blue", Color(0xFF315FAF)),
+    VIOLET("VIOLET", "Фиолетовый", "Violet", Color(0xFF7B4DFF)),
+    EMERALD("EMERALD", "Изумруд", "Emerald", Color(0xFF1E8E63)),
+    ROSE("ROSE", "Розовый", "Rose", Color(0xFFD8436B)),
+    GRAPHITE("GRAPHITE", "Графит", "Graphite", Color(0xFF566074));
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 
     companion object {
         fun fromId(id: String): AccentPalette = entries.firstOrNull { it.id == id } ?: BLUE

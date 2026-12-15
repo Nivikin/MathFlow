@@ -134,7 +134,7 @@ data class ComplexDouble(val re: Double, val im: Double) {
     }
     fun lnComplex(): ComplexDouble {
         val r = absVal()
-        if (r == 0.0) throw DomainError("Логарифм от 0 не определён", SourceRange(0, 0))
+        if (r == 0.0) throw DomainError(EngineStrings.t("Логарифм от 0 не определён", "Logarithm of 0 is undefined"), SourceRange(0, 0))
         return ComplexDouble(ln(r), argRad())
     }
 }
@@ -275,7 +275,11 @@ object ComplexExpressionEngine {
             }
         }
     } catch (error: MathEngineError) {
-        MathResult.Failure(error.message ?: "Ошибка комплексного вычисления", error.sourceRange?.start, error.sourceRange)
+        MathResult.Failure(
+            error.message ?: EngineStrings.t("Ошибка комплексного вычисления", "Complex calculation error"),
+            error.sourceRange?.start,
+            error.sourceRange
+        )
     }
 
     private fun eval(node: ExpressionNode, angleMode: AngleMode): Value = when (node) {
@@ -284,7 +288,13 @@ object ComplexExpressionEngine {
             "i" -> Value.Exact(ComplexRational.I)
             "pi", "π" -> Value.Approx(ComplexDouble(PI, 0.0))
             "e" -> Value.Approx(ComplexDouble(kotlin.math.E, 0.0))
-            else -> throw UnsupportedOperation("Переменная «${node.name}» не поддерживается в численном режиме", node.sourceRange)
+            else -> throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Переменная «${node.name}» не поддерживается в численном режиме",
+                    "Variable \"${node.name}\" is not supported in numeric mode"
+                ),
+                node.sourceRange
+            )
         }
         is GroupExpression -> eval(node.expression, angleMode)
         is UnaryExpression -> {
@@ -331,7 +341,10 @@ object ComplexExpressionEngine {
                     if (f == 1.0) v else Value.Approx(v.asDouble() * ComplexDouble(f, 0.0))
                 }
                 PostfixOperator.FACTORIAL -> {
-                    throw DomainError("Факториал определён только для целых чисел ≥ 0", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Факториал определён только для целых чисел ≥ 0", "Factorial is defined only for integers ≥ 0"),
+                        node.sourceRange
+                    )
                 }
             }
         }
@@ -340,7 +353,10 @@ object ComplexExpressionEngine {
 
     private fun evalFunc(node: FunctionCall, angleMode: AngleMode): Value {
         val args = node.arguments.map { eval(it, angleMode) }
-        val a0 = args.firstOrNull() ?: throw DomainError("Недостаточно аргументов", node.sourceRange)
+        val a0 = args.firstOrNull() ?: throw DomainError(
+            EngineStrings.t("Недостаточно аргументов", "Not enough arguments"),
+            node.sourceRange
+        )
         return when (node.name) {
             "sqrt" -> complexSqrt(a0)
             "abs" -> {
@@ -356,11 +372,17 @@ object ComplexExpressionEngine {
                 is Value.Approx -> Value.Approx(a0.c.conjugate())
             }
             "polar" -> {
-                if (args.size != 2) throw DomainError("Оператор ∠ принимает 2 операнда", node.sourceRange)
+                if (args.size != 2) throw DomainError(
+                    EngineStrings.t("Оператор ∠ принимает 2 операнда", "Operator ∠ takes 2 operands"),
+                    node.sourceRange
+                )
                 val mag = a0.asDouble()
                 val ang = args[1].asDouble()
                 if (abs(mag.im) > 1e-11 || abs(ang.im) > 1e-11) {
-                    throw DomainError("Модуль и угол в r ∠ φ должны быть вещественными", node.sourceRange)
+                    throw DomainError(
+                        EngineStrings.t("Модуль и угол в r ∠ φ должны быть вещественными", "Modulus and angle in r ∠ φ must be real"),
+                        node.sourceRange
+                    )
                 }
                 val r = mag.re
                 val degOrRad = ang.re
@@ -397,7 +419,13 @@ object ComplexExpressionEngine {
             } else {
                 Value.Approx(a0.asDouble().lnComplex() / ComplexDouble(ln(10.0), 0.0))
             }
-            else -> throw UnsupportedOperation("Функция «${node.name}» не поддерживается для комплексных чисел", node.sourceRange)
+            else -> throw UnsupportedOperation(
+                EngineStrings.t(
+                    "Функция «${node.name}» не поддерживается для комплексных чисел",
+                    "Function \"${node.name}\" is not supported for complex numbers"
+                ),
+                node.sourceRange
+            )
         }
     }
 
@@ -496,11 +524,11 @@ object ComplexExpressionEngine {
         val unit = angleMode.unitSuffix()
         val angleStr = "${formatNum(angleVal, prec)}$unit"
         return listOf(
-            SolutionStep("Алгебраическая форма", "z = $algStr"),
-            SolutionStep("Модуль", "|z| = √($reLabel² + $imLabel²) = $modStr"),
-            SolutionStep("Аргумент", "φ = atan2($imArg; $reArg) = $angleStr"),
-            SolutionStep("Тригонометрическая форма", "z = $polarStr"),
-            SolutionStep("Сопряжённое и показательная форма", "z̄ = $conjStr;  $expStr")
+            SolutionStep(EngineStrings.t("Алгебраическая форма", "Algebraic form"), "z = $algStr"),
+            SolutionStep(EngineStrings.t("Модуль", "Modulus"), "|z| = √($reLabel² + $imLabel²) = $modStr"),
+            SolutionStep(EngineStrings.t("Аргумент", "Argument"), "φ = atan2($imArg; $reArg) = $angleStr"),
+            SolutionStep(EngineStrings.t("Тригонометрическая форма", "Polar form"), "z = $polarStr"),
+            SolutionStep(EngineStrings.t("Сопряжённое и показательная форма", "Conjugate and exponential form"), "z̄ = $conjStr;  $expStr")
         )
     }
 

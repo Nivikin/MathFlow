@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.mathflow.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -322,7 +323,7 @@ fun CalculatorDisplayCard(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { onToggleHistoryDrawer(!historyDrawerOpen) },
-                            onClickLabel = "Быстрая история"
+                            onClickLabel = stringResource(R.string.calc_quick_history)
                         )
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
@@ -373,9 +374,11 @@ fun CalculatorDisplayCard(
                             contentColor = colorScheme.onPrimaryContainer
                         ) {
                             Text(
-                                text = "Алг.",
+                                text = stringResource(R.string.calc_algebra_short),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -406,9 +409,11 @@ fun CalculatorDisplayCard(
                             contentColor = colorScheme.primary
                         ) {
                             Text(
-                                text = "Скопировано",
+                                text = stringResource(R.string.common_copied),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
@@ -443,9 +448,11 @@ fun CalculatorDisplayCard(
                         modifier = Modifier.padding(end = if (canUndo || canRedo) 6.dp else 0.dp)
                     ) {
                         Text(
-                            text = "Вставить",
+                            text = stringResource(R.string.calc_paste),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -457,13 +464,13 @@ fun CalculatorDisplayCard(
                     ) {
                         MiniHistoryActionButton(
                             iconRes = R.drawable.ic_undo,
-                            description = "Отменить",
+                            description = stringResource(R.string.calc_undo),
                             enabled = canUndo,
                             onClick = onUndo
                         )
                         MiniHistoryActionButton(
                             iconRes = R.drawable.ic_redo,
-                            description = "Повторить",
+                            description = stringResource(R.string.calc_redo),
                             enabled = canRedo,
                             onClick = onRedo
                         )
@@ -630,6 +637,7 @@ fun CalculatorDisplayCard(
                                     }
                                     else -> {
                                         val copyableAnswer = resultText.trim().removePrefix("≈").removeSuffix("…").trim()
+                                        val copyAnswerLabel = stringResource(R.string.calc_copy_answer)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -640,9 +648,9 @@ fun CalculatorDisplayCard(
                                                             .combinedClickable(
                                                                 interactionSource = remember { MutableInteractionSource() },
                                                                 indication = null,
-                                                                onClickLabel = "Скопировать ответ",
+                                                                onClickLabel = copyAnswerLabel,
                                                                 onClick = { triggerQuietCopy(copyableAnswer) },
-                                                                onLongClickLabel = "Скопировать ответ",
+                                                                onLongClickLabel = copyAnswerLabel,
                                                                 onLongClick = { triggerQuietCopy(copyableAnswer) }
                                                             )
                                                     } else Modifier
@@ -701,6 +709,7 @@ fun CalculatorDisplayCard(
                             }
 
                             if (hasChips) {
+                                val copyFormLabel = stringResource(R.string.calc_copy_form)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -742,7 +751,7 @@ fun CalculatorDisplayCard(
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .combinedClickable(
                                                     onClick = { onChipClick(chip) },
-                                                    onLongClickLabel = if (chipCopyText.isNotBlank()) "Скопировать форму" else null,
+                                                    onLongClickLabel = if (chipCopyText.isNotBlank()) copyFormLabel else null,
                                                     onLongClick = if (chipCopyText.isNotBlank()) {
                                                         { triggerQuietCopy(chipCopyText) }
                                                     } else null
@@ -753,7 +762,8 @@ fun CalculatorDisplayCard(
                                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = if (compact) 3.dp else 5.dp),
                                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                 fontWeight = if (isActionChip) FontWeight.SemiBold else FontWeight.Medium,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }

@@ -50,15 +50,15 @@ object NumericStepGenerator {
             val lastFormula = steps.lastOrNull()?.formula
             if (lastFormula != null && lastFormula != cleanFinal) {
                 steps += SolutionStep(
-                    title = "Итоговое вычисление",
+                    title = EngineStrings.t("Итоговое вычисление", "Final evaluation"),
                     formula = cleanFinal,
-                    explanation = "Приводим выражение к окончательному ответу"
+                    explanation = EngineStrings.t("Приводим выражение к окончательному ответу", "Evaluate to the final answer")
                 )
             } else if (steps.size == 1 && renderAst(tree) != cleanFinal) {
                 steps.add(
                     0,
                     SolutionStep(
-                        title = "Исходное действие",
+                        title = EngineStrings.t("Исходное действие", "Initial operation"),
                         formula = renderAst(tree),
                         explanation = steps.first().explanation
                     )
@@ -92,17 +92,23 @@ object NumericStepGenerator {
             BinaryOperator.ADD, BinaryOperator.SUBTRACT -> {
                 val isAdd = node.operator == BinaryOperator.ADD
                 val opSym = if (isAdd) "+" else "-"
-                val opVerb = if (isAdd) "Складываем" else "Вычитаем"
 
                 if (q1 == q2) {
                     val rawNum = if (isAdd) p1.add(p2) else p1.subtract(p2)
                     steps += SolutionStep(
-                        title = "Общий знаменатель",
+                        title = EngineStrings.t("Общий знаменатель", "Common denominator"),
                         formula = "($p1 $opSym $p2)/$q1",
-                        explanation = "Знаменатели дробей уже равны ($q1), поэтому записываем числители над общим знаменателем"
+                        explanation = EngineStrings.t(
+                            "Знаменатели дробей уже равны ($q1), поэтому записываем числители над общим знаменателем",
+                            "The denominators are already equal ($q1), so place the numerators over the common denominator"
+                        )
                     )
                     steps += SolutionStep(
-                        title = "$opVerb числители",
+                        title = if (isAdd) {
+                            EngineStrings.t("Складываем числители", "Add numerators")
+                        } else {
+                            EngineStrings.t("Вычитаем числители", "Subtract numerators")
+                        },
                         formula = "$rawNum/$q1",
                         explanation = "$p1 $opSym $p2 = $rawNum"
                     )
@@ -117,19 +123,29 @@ object NumericStepGenerator {
                     val rawNum = if (isAdd) n1.add(n2) else n1.subtract(n2)
 
                     steps += SolutionStep(
-                        title = "Приведение к общему знаменателю",
+                        title = EngineStrings.t("Приведение к общему знаменателю", "Find a common denominator"),
                         formula = "($p1 * $m1)/($q1 * $m1) $opSym ($p2 * $m2)/($q2 * $m2)",
-                        explanation = "Наименьший общий знаменатель НОК($q1; $q2) = $lcm. Дополнительные множители: ×$m1 и ×$m2"
+                        explanation = EngineStrings.t(
+                            "Наименьший общий знаменатель НОК($q1; $q2) = $lcm. Дополнительные множители: ×$m1 и ×$m2",
+                            "Least common denominator LCM($q1; $q2) = $lcm. Scale factors: ×$m1 and ×$m2"
+                        )
                     )
                     steps += SolutionStep(
-                        title = "Новые числители",
+                        title = EngineStrings.t("Новые числители", "Scaled numerators"),
                         formula = "$n1/$lcm $opSym $n2/$lcm",
                         explanation = "$p1 · $m1 = $n1,  $p2 · $m2 = $n2"
                     )
                     steps += SolutionStep(
-                        title = "$opVerb дроби",
+                        title = if (isAdd) {
+                            EngineStrings.t("Складываем дроби", "Add fractions")
+                        } else {
+                            EngineStrings.t("Вычитаем дроби", "Subtract fractions")
+                        },
                         formula = "($n1 $opSym $n2)/$lcm = $rawNum/$lcm",
-                        explanation = "Выполняем действие в числителе: $n1 $opSym $n2 = $rawNum"
+                        explanation = EngineStrings.t(
+                            "Выполняем действие в числителе: $n1 $opSym $n2 = $rawNum",
+                            "Compute the numerator: $n1 $opSym $n2 = $rawNum"
+                        )
                     )
                     appendReductionAndMixedSteps(steps, rawNum, lcm, precision)
                 }
@@ -140,9 +156,12 @@ object NumericStepGenerator {
                 val rawNum = p1.multiply(p2)
                 val rawDen = q1.multiply(q2)
                 steps += SolutionStep(
-                    title = "Умножение дробей",
+                    title = EngineStrings.t("Умножение дробей", "Multiply fractions"),
                     formula = "($p1 * $p2)/($q1 * $q2) = $rawNum/$rawDen",
-                    explanation = "Перемножаем отдельно числители ($p1 · $p2) и знаменатели ($q1 · $q2)"
+                    explanation = EngineStrings.t(
+                        "Перемножаем отдельно числители ($p1 · $p2) и знаменатели ($q1 · $q2)",
+                        "Multiply numerators ($p1 · $p2) and denominators ($q1 · $q2)"
+                    )
                 )
                 appendReductionAndMixedSteps(steps, rawNum, rawDen, precision)
                 return steps
@@ -155,12 +174,15 @@ object NumericStepGenerator {
                 val rawNum = p1.multiply(flipNum)
                 val rawDen = q1.multiply(flipDen)
                 steps += SolutionStep(
-                    title = "Замена деления умножением",
+                    title = EngineStrings.t("Замена деления умножением", "Rewrite division as multiplication"),
                     formula = "($p1/$q1) * ($flipNum/$flipDen)",
-                    explanation = "Чтобы разделить на дробь $p2/$q2, умножаем первую дробь на обратную (перевёрнутую) дробь $flipNum/$flipDen"
+                    explanation = EngineStrings.t(
+                        "Чтобы разделить на дробь $p2/$q2, умножаем первую дробь на обратную (перевёрнутую) дробь $flipNum/$flipDen",
+                        "To divide by $p2/$q2, multiply the first fraction by the reciprocal $flipNum/$flipDen"
+                    )
                 )
                 steps += SolutionStep(
-                    title = "Перемножаем числители и знаменатели",
+                    title = EngineStrings.t("Перемножаем числители и знаменатели", "Multiply numerators and denominators"),
                     formula = "$rawNum/$rawDen",
                     explanation = "$p1 · $flipNum = $rawNum,  $q1 · $flipDen = $rawDen"
                 )
@@ -180,9 +202,9 @@ object NumericStepGenerator {
     ) {
         if (rawNum == BigInteger.ZERO) {
             steps += SolutionStep(
-                title = "Нулевой числитель",
+                title = EngineStrings.t("Нулевой числитель", "Zero numerator"),
                 formula = "0",
-                explanation = "Ноль, делённый на любое ненулевое число, равен 0"
+                explanation = EngineStrings.t("Ноль, делённый на любое ненулевое число, равен 0", "Zero divided by any non-zero number equals 0")
             )
             return
         }
@@ -192,9 +214,12 @@ object NumericStepGenerator {
         if (g > BigInteger.ONE) {
             val reducedText = if (redDen == BigInteger.ONE) redNum.toString() else "$redNum/$redDen"
             steps += SolutionStep(
-                title = "Сокращаем дробь на НОД = $g",
+                title = EngineStrings.t("Сокращаем дробь на НОД = $g", "Reduce fraction by GCD = $g"),
                 formula = reducedText,
-                explanation = "Делим числитель и знаменатель на НОД(${rawNum.abs()}; $rawDen) = $g"
+                explanation = EngineStrings.t(
+                    "Делим числитель и знаменатель на НОД(${rawNum.abs()}; $rawDen) = $g",
+                    "Divide numerator and denominator by GCD(${rawNum.abs()}; $rawDen) = $g"
+                )
             )
         }
         if (redDen > BigInteger.ONE) {
@@ -205,15 +230,21 @@ object NumericStepGenerator {
                 val rem = redNum.abs().mod(redDen)
                 val approxPart = if (approx != null) " ≈ $approx" else ""
                 steps += SolutionStep(
-                    title = "Выделение целой части",
+                    title = EngineStrings.t("Выделение целой части", "Convert to mixed number"),
                     formula = "$whole + $rem/$redDen$approxPart",
-                    explanation = "Неправильная дробь: $redNum = $whole · $redDen + $rem"
+                    explanation = EngineStrings.t(
+                        "Неправильная дробь: $redNum = $whole · $redDen + $rem",
+                        "Improper fraction: $redNum = $whole · $redDen + $rem"
+                    )
                 )
             } else if (approx != null) {
                 steps += SolutionStep(
-                    title = "Десятичная форма",
+                    title = EngineStrings.t("Десятичная форма", "Decimal form"),
                     formula = "≈ $approx",
-                    explanation = "Делим $redNum на $redDen для перевода в десятичную дробь"
+                    explanation = EngineStrings.t(
+                        "Делим $redNum на $redDen для перевода в десятичную дробь",
+                        "Divide $redNum by $redDen to convert to a decimal"
+                    )
                 )
             }
         }
@@ -268,7 +299,11 @@ object NumericStepGenerator {
             is GroupExpression -> {
                 val inner = node.expression
                 if (isAtomicLeaf(inner)) {
-                    StepReduction(inner, "Раскрытие скобок", "Убираем скобки вокруг вычисленного числа")
+                    StepReduction(
+                        inner,
+                        EngineStrings.t("Раскрытие скобок", "Remove parentheses"),
+                        EngineStrings.t("Убираем скобки вокруг вычисленного числа", "Remove parentheses around the evaluated value")
+                    )
                 } else {
                     val sub = reduceOneStep(inner, angleMode, ansValue, precision, budget) ?: return null
                     val nextNode = if (isAtomicLeaf(sub.replacedTree)) {
@@ -288,9 +323,9 @@ object NumericStepGenerator {
                 } else {
                     val leaf = evalToLeaf(node, angleMode, ansValue, precision, budget) ?: return null
                     val (title, expl) = when (node.operator) {
-                        UnaryOperator.SQUARE_ROOT -> "Извлечение квадратного корня" to "√(${renderAst(node.operand)}) = ${renderAst(leaf)}"
-                        UnaryOperator.MINUS -> "Смена знака" to "−(${renderAst(node.operand)}) = ${renderAst(leaf)}"
-                        UnaryOperator.PLUS -> "Упрощение знака" to renderAst(leaf)
+                        UnaryOperator.SQUARE_ROOT -> EngineStrings.t("Извлечение квадратного корня", "Square root") to "√(${renderAst(node.operand)}) = ${renderAst(leaf)}"
+                        UnaryOperator.MINUS -> EngineStrings.t("Смена знака", "Negate") to "−(${renderAst(node.operand)}) = ${renderAst(leaf)}"
+                        UnaryOperator.PLUS -> EngineStrings.t("Упрощение знака", "Simplify sign") to renderAst(leaf)
                     }
                     StepReduction(leaf, title, expl)
                 }
@@ -303,12 +338,12 @@ object NumericStepGenerator {
                 } else {
                     val leaf = evalToLeaf(node, angleMode, ansValue, precision, budget) ?: return null
                     val (title, expl) = when (node.operator) {
-                        PostfixOperator.FACTORIAL -> "Вычисление факториала" to "${renderAst(node.operand)}! = ${renderAst(leaf)}"
-                        PostfixOperator.PERCENT -> "Перевод процентов в долю" to "${renderAst(node.operand)}% = ${renderAst(node.operand)} / 100 = ${renderAst(leaf)}"
+                        PostfixOperator.FACTORIAL -> EngineStrings.t("Вычисление факториала", "Factorial") to "${renderAst(node.operand)}! = ${renderAst(leaf)}"
+                        PostfixOperator.PERCENT -> EngineStrings.t("Перевод процентов в долю", "Convert percent to ratio") to "${renderAst(node.operand)}% = ${renderAst(node.operand)} / 100 = ${renderAst(leaf)}"
                         PostfixOperator.DEGREE -> if (angleMode == AngleMode.RAD) {
-                            "Перевод градусов в радианы" to "${renderAst(node.operand)}° = ${renderAst(leaf)}"
+                            EngineStrings.t("Перевод градусов в радианы", "Convert degrees to radians") to "${renderAst(node.operand)}° = ${renderAst(leaf)}"
                         } else {
-                            "Угол в градусах" to "${renderAst(node.operand)}° = ${renderAst(leaf)}°"
+                            EngineStrings.t("Угол в градусах", "Angle in degrees") to "${renderAst(node.operand)}° = ${renderAst(leaf)}°"
                         }
                     }
                     StepReduction(leaf, title, expl)
@@ -343,11 +378,11 @@ object NumericStepGenerator {
                 val rStr = renderAst(node.right)
                 val resStr = renderAst(leaf)
                 val (title, expl) = when (node.operator) {
-                    BinaryOperator.POWER -> "Возведение в степень" to "$lStr^$rStr = $resStr"
-                    BinaryOperator.MULTIPLY -> "Умножение" to "$lStr · $rStr = $resStr"
-                    BinaryOperator.DIVIDE -> "Деление" to "$lStr ÷ $rStr = $resStr"
-                    BinaryOperator.ADD -> "Сложение" to "$lStr + $rStr = $resStr"
-                    BinaryOperator.SUBTRACT -> "Вычитание" to "$lStr − $rStr = $resStr"
+                    BinaryOperator.POWER -> EngineStrings.t("Возведение в степень", "Exponentiation") to "$lStr^$rStr = $resStr"
+                    BinaryOperator.MULTIPLY -> EngineStrings.t("Умножение", "Multiplication") to "$lStr · $rStr = $resStr"
+                    BinaryOperator.DIVIDE -> EngineStrings.t("Деление", "Division") to "$lStr ÷ $rStr = $resStr"
+                    BinaryOperator.ADD -> EngineStrings.t("Сложение", "Addition") to "$lStr + $rStr = $resStr"
+                    BinaryOperator.SUBTRACT -> EngineStrings.t("Вычитание", "Subtraction") to "$lStr − $rStr = $resStr"
                 }
                 StepReduction(leaf, title, expl)
             }
@@ -360,22 +395,25 @@ object NumericStepGenerator {
         val name = call.name.lowercase()
         val resStr = renderAst(resultLeaf)
         val argsRendered = call.arguments.map(::renderAst)
-        val degMark = if (angleMode == AngleMode.DEG) "°" else " рад"
+        val degMark = if (angleMode == AngleMode.DEG) "°" else EngineStrings.t(" рад", " rad")
         return when (name) {
             "log" -> if (argsRendered.size == 2) {
-                "Вычисление логарифма" to "log_${argsRendered[0]}(${argsRendered[1]}) = ln(${argsRendered[1]}) / ln(${argsRendered[0]}) = $resStr"
+                EngineStrings.t("Вычисление логарифма", "Logarithm") to "log_${argsRendered[0]}(${argsRendered[1]}) = ln(${argsRendered[1]}) / ln(${argsRendered[0]}) = $resStr"
             } else {
-                "Десятичный логарифм" to "lg(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+                EngineStrings.t("Десятичный логарифм", "Common logarithm") to EngineStrings.t(
+                    "lg(${argsRendered.firstOrNull().orEmpty()}) = $resStr",
+                    "log₁₀(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+                )
             }
-            "ln" -> "Натуральный логарифм" to "ln(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+            "ln" -> EngineStrings.t("Натуральный логарифм", "Natural logarithm") to "ln(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
             "sin", "cos", "tan", "cot" ->
-                "Тригонометрическая функция" to "$name(${argsRendered.firstOrNull().orEmpty()}$degMark) = $resStr"
+                EngineStrings.t("Тригонометрическая функция", "Trigonometric function") to "$name(${argsRendered.firstOrNull().orEmpty()}$degMark) = $resStr"
             "asin", "acos", "atan", "acot" ->
-                "Обратная тригонометрическая функция" to "$name(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
-            "sqrt" -> "Квадратный корень" to "√(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
-            "cbrt" -> "Кубический корень" to "∛(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
-            "abs" -> "Модуль числа" to "|${argsRendered.firstOrNull().orEmpty()}| = $resStr"
-            else -> "Вычисление функции $name" to "$name(${argsRendered.joinToString("; ")}) = $resStr"
+                EngineStrings.t("Обратная тригонометрическая функция", "Inverse trigonometric function") to "$name(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+            "sqrt" -> EngineStrings.t("Квадратный корень", "Square root") to "√(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+            "cbrt" -> EngineStrings.t("Кубический корень", "Cube root") to "∛(${argsRendered.firstOrNull().orEmpty()}) = $resStr"
+            "abs" -> EngineStrings.t("Модуль числа", "Absolute value") to "|${argsRendered.firstOrNull().orEmpty()}| = $resStr"
+            else -> EngineStrings.t("Вычисление функции $name", "Evaluate function $name") to "$name(${argsRendered.joinToString("; ")}) = $resStr"
         }
     }
 

@@ -100,9 +100,16 @@ internal fun EquationSolver.solveNumericalEquation(
     val maxResidual = found.maxOf { abs(f(it)) }
     val resText = NumericExpressionEngine.formatApproximation(maxResidual, 3)
     val steps = listOf(
-        SolutionStep("Уравнение", source),
-        SolutionStep("Численный метод (Брент + Ньютон)", "Сканирование области и уточнение корней f($variable) = 0"),
-        SolutionStep("Найденные корни", summary, "Макс. невязка |f($variable)| ≈ $resText")
+        SolutionStep(EngineStrings.t("Уравнение", "Equation"), source),
+        SolutionStep(
+            EngineStrings.t("Численный метод (Брент + Ньютон)", "Numerical method (Brent + Newton)"),
+            EngineStrings.t("Сканирование области и уточнение корней f($variable) = 0", "Scanning domain and refining roots of f($variable) = 0")
+        ),
+        SolutionStep(
+            EngineStrings.t("Найденные корни", "Roots found"),
+            summary,
+            EngineStrings.t("Макс. невязка |f($variable)| ≈ $resText", "Max residual |f($variable)| ≈ $resText")
+        )
     )
     return EquationSolveResult(
         original = source,

@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -179,7 +180,7 @@ internal fun GraphValueTablePanel(
                 OutlinedTextField(
                     value = tableStartText,
                     onValueChange = { tableStartText = it.take(10) },
-                    label = { Text("Start", fontSize = 10.sp) },
+                    label = { Text(stringResource(R.string.graph_table_start), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     shape = RoundedCornerShape(12.dp),
@@ -188,7 +189,7 @@ internal fun GraphValueTablePanel(
                 OutlinedTextField(
                     value = tableEndText,
                     onValueChange = { tableEndText = it.take(10) },
-                    label = { Text("End", fontSize = 10.sp) },
+                    label = { Text(stringResource(R.string.graph_table_end), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     shape = RoundedCornerShape(12.dp),
@@ -197,7 +198,7 @@ internal fun GraphValueTablePanel(
                 OutlinedTextField(
                     value = tableStepText,
                     onValueChange = { tableStepText = it.take(10) },
-                    label = { Text("Step", fontSize = 10.sp) },
+                    label = { Text(stringResource(R.string.graph_table_step), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     shape = RoundedCornerShape(12.dp),

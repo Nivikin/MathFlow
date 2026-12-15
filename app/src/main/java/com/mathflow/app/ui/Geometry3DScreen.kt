@@ -50,6 +50,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
@@ -167,7 +168,7 @@ fun Geometry3DScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             // Unified Top Bar
             MathFlowTopBar(
-                title = "3D-геометрия",
+                title = stringResource(R.string.g3d_title),
                 onBack = onClose,
                 actions = {
                     if (copiedLabel != null) {
@@ -176,9 +177,11 @@ fun Geometry3DScreen(
                             color = colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "Скопировано",
+                                text = stringResource(R.string.g3d_copied),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -227,7 +230,7 @@ fun Geometry3DScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Дано:",
+                                    text = stringResource(R.string.g3d_given_label),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colorScheme.onSurfaceVariant
@@ -264,6 +267,7 @@ fun Geometry3DScreen(
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                                 )
                                             }
@@ -280,7 +284,7 @@ fun Geometry3DScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Основание:",
+                                        text = stringResource(R.string.g3d_base_label),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colorScheme.onSurfaceVariant
                                     )
@@ -357,13 +361,13 @@ fun Geometry3DScreen(
                                     ) {
                                         HeroGeometryKpi(
                                             metric = res.volume,
-                                            title = "Объём V",
+                                            title = stringResource(R.string.g3d_kpi_volume),
                                             modifier = Modifier.weight(1f),
                                             onLongCopy = { copyMetricValue(res.volume.exactForm ?: res.volume.decimalValue) }
                                         )
                                         HeroGeometryKpi(
                                             metric = res.surfaceArea,
-                                            title = "Площадь Sполн",
+                                            title = stringResource(R.string.g3d_kpi_surface_area),
                                             modifier = Modifier.weight(1f),
                                             onLongCopy = { copyMetricValue(res.surfaceArea.exactForm ?: res.surfaceArea.decimalValue) }
                                         )
@@ -379,7 +383,7 @@ fun Geometry3DScreen(
                                             shape = RoundedCornerShape(14.dp),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                                         ) {
-                                            Text("V в кальк.", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(stringResource(R.string.g3d_insert_volume), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         Button(
                                             onClick = { onInsertResult(res.surfaceArea.decimalValue) },
@@ -387,7 +391,7 @@ fun Geometry3DScreen(
                                             shape = RoundedCornerShape(14.dp),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                                         ) {
-                                            Text("S в кальк.", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(stringResource(R.string.g3d_insert_area), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -402,8 +406,9 @@ fun Geometry3DScreen(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                    val copyActionLabel = stringResource(R.string.g3d_action_copy)
                                     Text(
-                                        text = "Все характеристики",
+                                        text = stringResource(R.string.g3d_all_metrics),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -414,9 +419,9 @@ fun Geometry3DScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .combinedClickable(
-                                                    onClickLabel = "Скопировать",
+                                                    onClickLabel = copyActionLabel,
                                                     onClick = { copyMetricValue(m.exactForm ?: m.decimalValue) },
-                                                    onLongClickLabel = "Скопировать",
+                                                    onLongClickLabel = copyActionLabel,
                                                     onLongClick = { copyMetricValue(m.exactForm ?: m.decimalValue) }
                                                 )
                                                 .padding(horizontal = 6.dp, vertical = 8.dp),
@@ -463,15 +468,16 @@ private fun HeroGeometryKpi(
     onLongCopy: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val copyActionLabel = stringResource(R.string.g3d_action_copy)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.primaryContainer.copy(alpha = 0.42f),
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
-                onClickLabel = "Скопировать",
+                onClickLabel = copyActionLabel,
                 onClick = onLongCopy,
-                onLongClickLabel = "Скопировать",
+                onLongClickLabel = copyActionLabel,
                 onLongClick = onLongCopy
             )
     ) {

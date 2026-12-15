@@ -81,7 +81,13 @@ object VectorEngine {
         ansValue: NumericValue?
     ): VecValue {
         if (args.size !in 2..3) {
-            throw DomainError("Поддерживаются только 2D и 3D векторы", range)
+            throw DomainError(
+                EngineStrings.t(
+                    "Поддерживаются только 2D и 3D векторы",
+                    "Only 2D and 3D vectors are supported"
+                ),
+                range
+            )
         }
         var allExact = true
         val evaluated = args.map { arg ->
@@ -107,7 +113,13 @@ object VectorEngine {
             val coords = when {
                 mat.rows == 1 && mat.cols in 2..3 -> mat.cells[0]
                 mat.cols == 1 && mat.rows in 2..3 -> mat.cells.map { it[0] }
-                else -> throw DomainError("Матрица ${mat.rows}×${mat.cols} не является 2D/3D вектором", call.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t(
+                        "Матрица ${mat.rows}×${mat.cols} не является 2D/3D вектором",
+                        "Matrix ${mat.rows}×${mat.cols} is not a 2D/3D vector"
+                    ),
+                    call.sourceRange
+                )
             }
             return VecValue.ExactVec(coords)
         }
@@ -117,13 +129,19 @@ object VectorEngine {
     private fun expectVector(node: ExpressionNode, angleMode: AngleMode, ansValue: NumericValue?): VecValue {
         val v = evalValue(node, angleMode, ansValue)
         if (v !is VecValue.ExactVec && v !is VecValue.ApproxVec) {
-            throw DomainError("Ожидался вектор 2D или 3D", node.sourceRange)
+            throw DomainError(
+                EngineStrings.t("Ожидался вектор 2D или 3D", "Expected a 2D or 3D vector"),
+                node.sourceRange
+            )
         }
         return v
     }
 
     private fun evalNorm(call: FunctionCall, angleMode: AngleMode, ansValue: NumericValue?): VecValue {
-        if (call.arguments.size != 1) throw SyntaxError("norm принимает 1 аргумент", call.sourceRange)
+        if (call.arguments.size != 1) throw SyntaxError(
+            EngineStrings.t("norm принимает 1 аргумент", "norm takes 1 argument"),
+            call.sourceRange
+        )
         return when (val v = expectVector(call.arguments.single(), angleMode, ansValue)) {
             is VecValue.ExactVec -> {
                 val sumSq = v.coords.fold(Rational.ZERO) { acc, c -> acc + c * c }
@@ -143,12 +161,21 @@ object VectorEngine {
     }
 
     private fun evalDot(call: FunctionCall, angleMode: AngleMode, ansValue: NumericValue?): VecValue {
-        if (call.arguments.size != 2) throw SyntaxError("dot принимает 2 вектора", call.sourceRange)
+        if (call.arguments.size != 2) throw SyntaxError(
+            EngineStrings.t("dot принимает 2 вектора", "dot takes 2 vectors"),
+            call.sourceRange
+        )
         val u = expectVector(call.arguments[0], angleMode, ansValue)
         val v = expectVector(call.arguments[1], angleMode, ansValue)
         return if (u is VecValue.ExactVec && v is VecValue.ExactVec) {
             if (u.coords.size != v.coords.size) {
-                throw DomainError("Размерности векторов должны совпадать (${u.coords.size}D и ${v.coords.size}D)", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Размерности векторов должны совпадать (${u.coords.size}D и ${v.coords.size}D)",
+                        "Vector dimensions must match (${u.coords.size}D and ${v.coords.size}D)"
+                    ),
+                    call.sourceRange
+                )
             }
             val dot = u.coords.indices.fold(Rational.ZERO) { acc, i -> acc + u.coords[i] * v.coords[i] }
             VecValue.ExactScalar(dot)
@@ -156,19 +183,34 @@ object VectorEngine {
             val uc = u.asDoubles()
             val vc = v.asDoubles()
             if (uc.size != vc.size) {
-                throw DomainError("Размерности векторов должны совпадать (${uc.size}D и ${vc.size}D)", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Размерности векторов должны совпадать (${uc.size}D и ${vc.size}D)",
+                        "Vector dimensions must match (${uc.size}D and ${vc.size}D)"
+                    ),
+                    call.sourceRange
+                )
             }
             VecValue.ApproxScalar(uc.indices.sumOf { uc[it] * vc[it] })
         }
     }
 
     private fun evalCross(call: FunctionCall, angleMode: AngleMode, ansValue: NumericValue?): VecValue {
-        if (call.arguments.size != 2) throw SyntaxError("cross принимает 2 вектора", call.sourceRange)
+        if (call.arguments.size != 2) throw SyntaxError(
+            EngineStrings.t("cross принимает 2 вектора", "cross takes 2 vectors"),
+            call.sourceRange
+        )
         val u = expectVector(call.arguments[0], angleMode, ansValue)
         val v = expectVector(call.arguments[1], angleMode, ansValue)
         return if (u is VecValue.ExactVec && v is VecValue.ExactVec) {
             if (u.coords.size != 3 || v.coords.size != 3) {
-                throw DomainError("Векторное произведение определено только для 3D-векторов", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Векторное произведение определено только для 3D-векторов",
+                        "Cross product is only defined for 3D vectors"
+                    ),
+                    call.sourceRange
+                )
             }
             val (u1, u2, u3) = u.coords
             val (v1, v2, v3) = v.coords
@@ -177,7 +219,13 @@ object VectorEngine {
             val uc = u.asDoubles()
             val vc = v.asDoubles()
             if (uc.size != 3 || vc.size != 3) {
-                throw DomainError("Векторное произведение определено только для 3D-векторов", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Векторное произведение определено только для 3D-векторов",
+                        "Cross product is only defined for 3D vectors"
+                    ),
+                    call.sourceRange
+                )
             }
             VecValue.ApproxVec(
                 listOf(
@@ -190,18 +238,33 @@ object VectorEngine {
     }
 
     private fun evalAngle(call: FunctionCall, angleMode: AngleMode, ansValue: NumericValue?): VecValue {
-        if (call.arguments.size != 2) throw SyntaxError("angle принимает 2 вектора", call.sourceRange)
+        if (call.arguments.size != 2) throw SyntaxError(
+            EngineStrings.t("angle принимает 2 вектора", "angle takes 2 vectors"),
+            call.sourceRange
+        )
         val u = expectVector(call.arguments[0], angleMode, ansValue)
         val v = expectVector(call.arguments[1], angleMode, ansValue)
 
         if (u is VecValue.ExactVec && v is VecValue.ExactVec) {
             if (u.coords.size != v.coords.size) {
-                throw DomainError("Размерности векторов должны совпадать (${u.coords.size}D и ${v.coords.size}D)", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Размерности векторов должны совпадать (${u.coords.size}D и ${v.coords.size}D)",
+                        "Vector dimensions must match (${u.coords.size}D and ${v.coords.size}D)"
+                    ),
+                    call.sourceRange
+                )
             }
             val nu2 = u.coords.fold(Rational.ZERO) { acc, c -> acc + c * c }
             val nv2 = v.coords.fold(Rational.ZERO) { acc, c -> acc + c * c }
             if (nu2 == Rational.ZERO || nv2 == Rational.ZERO) {
-                throw DomainError("Угол не определён для нулевого вектора", call.sourceRange)
+                throw DomainError(
+                    EngineStrings.t(
+                        "Угол не определён для нулевого вектора",
+                        "Angle is undefined for the zero vector"
+                    ),
+                    call.sourceRange
+                )
             }
             val dot = u.coords.indices.fold(Rational.ZERO) { acc, i -> acc + u.coords[i] * v.coords[i] }
             if (dot == Rational.ZERO) {
@@ -229,12 +292,24 @@ object VectorEngine {
         val uc = u.asDoubles()
         val vc = v.asDoubles()
         if (uc.size != vc.size) {
-            throw DomainError("Размерности векторов должны совпадать (${uc.size}D и ${vc.size}D)", call.sourceRange)
+            throw DomainError(
+                EngineStrings.t(
+                    "Размерности векторов должны совпадать (${uc.size}D и ${vc.size}D)",
+                    "Vector dimensions must match (${uc.size}D and ${vc.size}D)"
+                ),
+                call.sourceRange
+            )
         }
         val normU = sqrt(uc.sumOf { it * it })
         val normV = sqrt(vc.sumOf { it * it })
         if (normU < 1e-14 || normV < 1e-14) {
-            throw DomainError("Угол не определён для нулевого вектора", call.sourceRange)
+            throw DomainError(
+                EngineStrings.t(
+                    "Угол не определён для нулевого вектора",
+                    "Angle is undefined for the zero vector"
+                ),
+                call.sourceRange
+            )
         }
         val dotVal = uc.indices.sumOf { uc[it] * vc[it] }
         val cosVal = (dotVal / (normU * normV)).coerceIn(-1.0, 1.0)
@@ -257,7 +332,10 @@ object VectorEngine {
                     VecValue.ApproxVec(l.indices.map { l[it] + r[it] })
                 }
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.ADD, left, right, node.sourceRange)
-                else -> throw DomainError("Нельзя сложить вектор и число", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Нельзя сложить вектор и число", "Cannot add a vector and a scalar"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.SUBTRACT -> when {
                 left is VecValue.ExactVec && right is VecValue.ExactVec -> {
@@ -270,7 +348,10 @@ object VectorEngine {
                     VecValue.ApproxVec(l.indices.map { l[it] - r[it] })
                 }
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.SUBTRACT, left, right, node.sourceRange)
-                else -> throw DomainError("Нельзя вычесть вектор и число", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Нельзя вычесть вектор и число", "Cannot subtract a vector and a scalar"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.MULTIPLY -> when {
                 left is VecValue.ExactVec && right is VecValue.ExactScalar -> VecValue.ExactVec(left.coords.map { it * right.value })
@@ -278,7 +359,13 @@ object VectorEngine {
                 left.isVector() && right.isScalar() -> VecValue.ApproxVec(left.asDoubles().map { it * right.asDouble() })
                 left.isScalar() && right.isVector() -> VecValue.ApproxVec(right.asDoubles().map { it * left.asDouble() })
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.MULTIPLY, left, right, node.sourceRange)
-                else -> throw DomainError("Для умножения векторов используйте dot(u; v) или cross(u; v)", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t(
+                        "Для умножения векторов используйте dot(u; v) или cross(u; v)",
+                        "To multiply vectors, use dot(u; v) or cross(u; v)"
+                    ),
+                    node.sourceRange
+                )
             }
             BinaryOperator.DIVIDE -> when {
                 left is VecValue.ExactVec && right is VecValue.ExactScalar -> {
@@ -291,11 +378,20 @@ object VectorEngine {
                     VecValue.ApproxVec(left.asDoubles().map { it / d })
                 }
                 left.isScalar() && right.isScalar() -> combineScalars(BinaryOperator.DIVIDE, left, right, node.sourceRange)
-                else -> throw DomainError("Деление на вектор не определено", node.sourceRange)
+                else -> throw DomainError(
+                    EngineStrings.t("Деление на вектор не определено", "Division by a vector is undefined"),
+                    node.sourceRange
+                )
             }
             BinaryOperator.POWER -> {
                 if (left.isScalar() && right.isScalar()) combineScalars(BinaryOperator.POWER, left, right, node.sourceRange)
-                else throw DomainError("Возведение вектора в степень не поддерживается", node.sourceRange)
+                else throw DomainError(
+                    EngineStrings.t(
+                        "Возведение вектора в степень не поддерживается",
+                        "Raising a vector to a power is not supported"
+                    ),
+                    node.sourceRange
+                )
             }
         }
     }
@@ -307,7 +403,13 @@ object VectorEngine {
         }
 
     private fun checkSameDim(a: Int, b: Int, range: SourceRange) {
-        if (a != b) throw DomainError("Размерности векторов должны совпадать (${a}D и ${b}D)", range)
+        if (a != b) throw DomainError(
+            EngineStrings.t(
+                "Размерности векторов должны совпадать (${a}D и ${b}D)",
+                "Vector dimensions must match (${a}D and ${b}D)"
+            ),
+            range
+        )
     }
 
     private fun VecValue.isVector() = this is VecValue.ExactVec || this is VecValue.ApproxVec
@@ -320,7 +422,9 @@ object VectorEngine {
     private fun VecValue.asDouble(): Double = when (this) {
         is VecValue.ExactScalar -> value.toDoubleChecked()
         is VecValue.ApproxScalar -> value
-        is VecValue.SymbolicScalar -> approx ?: throw NumericOverflow("Нечисловой скаляр")
+        is VecValue.SymbolicScalar -> approx ?: throw NumericOverflow(
+            EngineStrings.t("Нечисловой скаляр", "Non-numeric scalar")
+        )
         else -> error("Not a scalar")
     }
 

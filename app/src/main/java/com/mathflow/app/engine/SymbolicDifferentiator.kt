@@ -8,10 +8,21 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 internal fun CalculusEngine.solvePartialDerivativeCall(call: FunctionCall): MathResult {
     if (call.arguments.size != 2) {
-        return MathResult.Failure("pdiff принимает 2 аргумента: pdiff(выражение; переменная)", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t(
+                "pdiff принимает 2 аргумента: pdiff(выражение; переменная)",
+                "pdiff takes 2 arguments: pdiff(expression; variable)"
+            ),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val varName = extractVarName(call.arguments[1])
-        ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        ?: return MathResult.Failure(
+            EngineStrings.t("Укажите переменную дифференцирования", "Specify the differentiation variable"),
+            call.arguments[1].sourceRange.start,
+            call.arguments[1].sourceRange
+        )
     val res = partialDiff(renderClean(call.arguments[0]), varName)
     return MathResult.CalculusResult(
         operation = "pdiff",
@@ -24,7 +35,14 @@ internal fun CalculusEngine.solvePartialDerivativeCall(call: FunctionCall): Math
 
 internal fun CalculusEngine.solveGradientCall(call: FunctionCall): MathResult {
     if (call.arguments.isEmpty()) {
-        return MathResult.Failure("grad принимает выражение и (необязательно) переменные", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t(
+                "grad принимает выражение и (необязательно) переменные",
+                "grad takes an expression and (optionally) variables"
+            ),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val vars = call.arguments.drop(1).mapNotNull { extractVarName(it) }
     val res = gradient(renderClean(call.arguments[0]), vars)
@@ -39,21 +57,29 @@ internal fun CalculusEngine.solveGradientCall(call: FunctionCall): MathResult {
 
 internal fun CalculusEngine.solveDerivative(call: FunctionCall): MathResult {
     if (call.arguments.size !in 2..3) {
-        return MathResult.Failure("diff принимает 2 или 3 аргумента", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t("diff принимает 2 или 3 аргумента", "diff takes 2 or 3 arguments"),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val exprNode = call.arguments[0]
     val varName = extractVarName(call.arguments[1])
-        ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        ?: return MathResult.Failure(
+            EngineStrings.t("Укажите переменную дифференцирования", "Specify the differentiation variable"),
+            call.arguments[1].sourceRange.start,
+            call.arguments[1].sourceRange
+        )
     val exprText = renderClean(exprNode)
     val derivAst = diffAst(exprNode, varName)
     val derivText = renderClean(derivAst)
 
     fun buildDiffSteps(finalDisplay: String, pointText: String? = null): List<SolutionStep> = buildList {
-        add(SolutionStep("Исходная функция", "f($varName) = $exprText"))
+        add(SolutionStep(EngineStrings.t("Исходная функция", "Original function"), "f($varName) = $exprText"))
         add(detectDiffRuleStep(exprNode, varName, derivText))
-        add(SolutionStep("Производная", "f'($varName) = $derivText"))
+        add(SolutionStep(EngineStrings.t("Производная", "Derivative"), "f'($varName) = $derivText"))
         if (pointText != null) {
-            add(SolutionStep("Подстановка точки", "f'($pointText) = $finalDisplay"))
+            add(SolutionStep(EngineStrings.t("Подстановка точки", "Point evaluation"), "f'($pointText) = $finalDisplay"))
         }
     }
 
@@ -113,34 +139,57 @@ internal fun CalculusEngine.solveDerivative(call: FunctionCall): MathResult {
 
 internal fun CalculusEngine.solveNthDerivative(call: FunctionCall, budget: CalculationBudget): MathResult {
     if (call.arguments.size !in 3..4) {
-        return MathResult.Failure("diffn принимает 3 или 4 аргумента", call.sourceRange.start, call.sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t("diffn принимает 3 или 4 аргумента", "diffn takes 3 or 4 arguments"),
+            call.sourceRange.start,
+            call.sourceRange
+        )
     }
     val exprNode = call.arguments[0]
     val varName = extractVarName(call.arguments[1])
-        ?: return MathResult.Failure("Укажите переменную дифференцирования", call.arguments[1].sourceRange.start, call.arguments[1].sourceRange)
+        ?: return MathResult.Failure(
+            EngineStrings.t("Укажите переменную дифференцирования", "Specify the differentiation variable"),
+            call.arguments[1].sourceRange.start,
+            call.arguments[1].sourceRange
+        )
     val orderVal = NumericExpressionEngine.evaluateTreeValue(call.arguments[2], AngleMode.RAD, budget = budget)
     val orderRat = (orderVal as? NumericValue.Exact)?.value
     if (orderRat == null || !orderRat.isInteger()) {
-        return MathResult.Failure("Порядок производной должен быть целым числом от 1 до 5", call.arguments[2].sourceRange.start, call.arguments[2].sourceRange)
+        return MathResult.Failure(
+            EngineStrings.t(
+                "Порядок производной должен быть целым числом от 1 до 5",
+                "Derivative order must be an integer from 1 to 5"
+            ),
+            call.arguments[2].sourceRange.start,
+            call.arguments[2].sourceRange
+        )
     }
     val orderLong = orderRat.numerator.toExactLongOrNull() ?: -1L
     if (orderLong !in 1L..5L) {
-        return MathResult.Unsupported("Поддерживаются производные порядка от 1 до 5")
+        return MathResult.Unsupported(EngineStrings.t("Поддерживаются производные порядка от 1 до 5", "Derivatives of order 1 to 5 are supported"))
     }
     val order = orderLong.toInt()
     if (order == 1 && call.arguments.size == 3) {
         return solveDerivative(FunctionCall("diff", listOf(exprNode, call.arguments[1]), call.sourceRange))
     }
     val exprText = renderClean(exprNode)
-    val steps = mutableListOf(SolutionStep("Исходная функция", "f($varName) = $exprText"))
+    val steps = mutableListOf(SolutionStep(EngineStrings.t("Исходная функция", "Original function"), "f($varName) = $exprText"))
     var current = unwrap(exprNode)
     for (stepIdx in 1..order) {
         budget.check()
         current = diffAst(current, varName)
         if (astNodeCount(current) > 750) {
-            return MathResult.Unsupported("Выражение для ${stepIdx}-й производной слишком сложное")
+            return MathResult.Unsupported(
+                EngineStrings.t(
+                    "Выражение для ${stepIdx}-й производной слишком сложное",
+                    "Expression for derivative of order $stepIdx is too complex"
+                )
+            )
         }
-        steps += SolutionStep("${stepIdx}-я производная", "${derivativeLabel(varName, stepIdx)} = ${renderClean(current)}")
+        steps += SolutionStep(
+            EngineStrings.t("${stepIdx}-я производная", "Derivative of order $stepIdx"),
+            "${derivativeLabel(varName, stepIdx)} = ${renderClean(current)}"
+        )
     }
     val derivText = renderClean(current)
     if (call.arguments.size == 4) {
@@ -154,7 +203,10 @@ internal fun CalculusEngine.solveNthDerivative(call: FunctionCall, budget: Calcu
             else -> null
         }
         if (pointHint != null) {
-            steps += SolutionStep("Значение в точке $pointText", "${derivativeLabel(pointText, order)} = $pointHint")
+            steps += SolutionStep(
+                EngineStrings.t("Значение в точке $pointText", "Value at $pointText"),
+                "${derivativeLabel(pointText, order)} = $pointHint"
+            )
             return MathResult.CalculusResult(
                 operation = "diff",
                 display = pointHint,
@@ -218,32 +270,32 @@ internal fun CalculusEngine.detectDiffRuleStep(node: ExpressionNode, v: String, 
     val u = unwrap(node)
     val poly = runCatching { Polynomial.fromAst(u) }.getOrNull()
     if (poly != null && (poly.variables - v).isEmpty()) {
-        return SolutionStep("Правило степени", "(${v}ⁿ)' = n·${v}ⁿ⁻¹")
+        return SolutionStep(EngineStrings.t("Правило степени", "Power rule"), "(${v}ⁿ)' = n·${v}ⁿ⁻¹")
     }
     return when (u) {
         is BinaryExpression -> when (u.operator) {
             BinaryOperator.MULTIPLY -> if (containsVariable(u.left, v) && containsVariable(u.right, v)) {
-                SolutionStep("Производная произведения", "(u·w)' = u'·w + u·w'")
-            } else SolutionStep("Постоянный множитель", "(c·f)' = c·f'")
+                SolutionStep(EngineStrings.t("Производная произведения", "Product rule"), "(u·w)' = u'·w + u·w'")
+            } else SolutionStep(EngineStrings.t("Постоянный множитель", "Constant multiple rule"), "(c·f)' = c·f'")
             BinaryOperator.DIVIDE -> if (containsVariable(u.right, v)) {
-                SolutionStep("Производная частного", "(u/w)' = (u'·w − u·w') / w²")
-            } else SolutionStep("Линейность", "(u/c)' = u'/c")
-            BinaryOperator.POWER -> SolutionStep("Степенное правило", "(uⁿ)' = n·uⁿ⁻¹·u'")
-            BinaryOperator.ADD, BinaryOperator.SUBTRACT -> SolutionStep("Линейность", "(u ± w)' = u' ± w'")
+                SolutionStep(EngineStrings.t("Производная частного", "Quotient rule"), "(u/w)' = (u'·w − u·w') / w²")
+            } else SolutionStep(EngineStrings.t("Линейность", "Linearity"), "(u/c)' = u'/c")
+            BinaryOperator.POWER -> SolutionStep(EngineStrings.t("Степенное правило", "Generalized power rule"), "(uⁿ)' = n·uⁿ⁻¹·u'")
+            BinaryOperator.ADD, BinaryOperator.SUBTRACT -> SolutionStep(EngineStrings.t("Линейность", "Linearity"), "(u ± w)' = u' ± w'")
         }
         is UnaryExpression -> when (u.operator) {
-            UnaryOperator.SQUARE_ROOT -> SolutionStep("Производная корня", "(√u)' = u' / (2√u)")
-            else -> SolutionStep("Дифференцирование", "f'($v) = $derivText")
+            UnaryOperator.SQUARE_ROOT -> SolutionStep(EngineStrings.t("Производная корня", "Square root rule"), "(√u)' = u' / (2√u)")
+            else -> SolutionStep(EngineStrings.t("Дифференцирование", "Differentiation"), "f'($v) = $derivText")
         }
         is FunctionCall -> {
             val arg = u.arguments.lastOrNull()
             if (arg != null && unwrap(arg) !is Constant) {
-                SolutionStep("Цепное правило", "(f(g($v)))' = f'(g($v))·g'($v)")
+                SolutionStep(EngineStrings.t("Цепное правило", "Chain rule"), "(f(g($v)))' = f'(g($v))·g'($v)")
             } else {
-                SolutionStep("Табличная производная", "(${u.name}($v))' = $derivText")
+                SolutionStep(EngineStrings.t("Табличная производная", "Standard derivative"), "(${u.name}($v))' = $derivText")
             }
         }
-        else -> SolutionStep("Дифференцирование", "f'($v) = $derivText")
+        else -> SolutionStep(EngineStrings.t("Дифференцирование", "Differentiation"), "f'($v) = $derivText")
     }
 }
 
@@ -286,7 +338,7 @@ internal fun CalculusEngine.rawDiff(node: ExpressionNode, v: String): Expression
         }
     }
     is FunctionCall -> {
-        val arg = node.arguments.lastOrNull() ?: throw UnsupportedOperation("Пустой вызов функции")
+        val arg = node.arguments.lastOrNull() ?: throw UnsupportedOperation(EngineStrings.t("Пустой вызов функции", "Empty function call"))
         val du = rawDiff(arg, v)
         when (node.name) {
             "sin" -> mul(fn("cos", arg), du)
@@ -318,7 +370,9 @@ internal fun CalculusEngine.rawDiff(node: ExpressionNode, v: String): Expression
             "log10" -> div(du, mul(arg, fn("ln", num(Rational.of(10)))))
             "log" -> if (node.arguments.size == 2) {
                 val base = node.arguments[0]
-                if (containsVariable(base, v)) throw UnsupportedOperation("Переменное основание логарифма не поддерживается")
+                if (containsVariable(base, v)) throw UnsupportedOperation(
+                    EngineStrings.t("Переменное основание логарифма не поддерживается", "Variable logarithm base is not supported")
+                )
                 div(du, mul(arg, fn("ln", base)))
             } else {
                 div(du, mul(arg, fn("ln", num(Rational.of(10)))))
@@ -327,11 +381,15 @@ internal fun CalculusEngine.rawDiff(node: ExpressionNode, v: String): Expression
             "abs" -> mul(div(arg, fn("abs", arg)), du)
             "pow" -> if (node.arguments.size == 2) {
                 rawDiff(pow(node.arguments[0], node.arguments[1]), v)
-            } else throw UnsupportedOperation("pow требует 2 аргумента")
-            else -> throw UnsupportedOperation("Производная для «${node.name}» не поддерживается")
+            } else throw UnsupportedOperation(EngineStrings.t("pow требует 2 аргумента", "pow requires 2 arguments"))
+            else -> throw UnsupportedOperation(
+                EngineStrings.t("Производная для «${node.name}» не поддерживается", "Derivative for \"${node.name}\" is not supported")
+            )
         }
     }
-    is PostfixExpression -> throw UnsupportedOperation("Производная для постфиксного оператора не поддерживается")
+    is PostfixExpression -> throw UnsupportedOperation(
+        EngineStrings.t("Производная для постфиксного оператора не поддерживается", "Derivative for postfix operator is not supported")
+    )
 }
 
 // --- Symbolic elementary antiderivatives ---
