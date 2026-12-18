@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.mathflow.app.R
 import com.mathflow.app.ui.theme.currentLiquidPalette
 
@@ -64,7 +65,7 @@ fun MathFlowTopBar(
         IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = "Назад"
+                contentDescription = stringResource(R.string.common_back)
             )
         }
         Column(modifier = Modifier.weight(1f)) {

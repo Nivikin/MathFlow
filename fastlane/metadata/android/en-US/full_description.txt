@@ -1,0 +1,24 @@
+MathFlow is a 100% offline scientific & engineering calculator, symbolic solver, graphing studio, and local formula scanner for Android. It declares zero network permissions, collects zero telemetry, and runs every calculation on your device.
+
+KEY CAPABILITIES
+
+• Engineering Calculator (2D Natural Input)
+  - Visual fractions, roots, powers, logarithms, integrals, limits, matrices (up to 6×6), and systems of equations.
+  - Exact rational/radical arithmetic plus NORM, FIX, SCI, and ENG modes with 2 to 15 digits of precision.
+  - DEG / RAD / GRAD angle modes, DMS ↔ DD conversion, complex numbers (a+bi, r∠θ, r·e^(iθ)), 45 CODATA constants, persistent memory (M+/M−/MR/MC), Ans, and custom variables.
+  - Adaptive Portrait, Landscape, and Tablet layouts with physical keyboard support.
+
+• Symbolic & Numerical Solver
+  - Linear, quadratic, cubic, polynomial, trigonometric, and general f(x)=0 equations, inequalities with number lines, and linear systems.
+  - Symbolic derivatives, partial derivatives, gradients, Taylor series, indefinite/definite integrals, limits, finite series, and first-order ODEs (RK4 & Euler).
+  - Step-by-step walkthrough with 1-tap LaTeX copy, PNG cards, and offline vector PDF export.
+
+• Interactive Math Studios
+  - 2D Graphs: multi-curve, implicit, polar, parametric, roots/extrema, live tangent, definite integral area, parameter sliders, and value tables.
+  - 3D Surfaces z(x, y): interactive rotation, wireframe/fill, and z₀ contour slices.
+  - Live Sheet 2.0: multi-page reactive notebook with custom templates, number scrubbing, and inline mini-plots.
+  - Offline Formula Scanner: camera, gallery, and finger handwriting powered by bundled CoMER ONNX OCR.
+  - 3D Geometry (10 solids + animated nets), 2D Geometry & 2×2 transforms, Unit Circle, Statistics & Hypothesis Tests, 64-bit Bitwise BASE-N, 25-category Unit Converter, and Offline Finance.
+
+PRIVACY BY DESIGN
+Zero INTERNET permission, zero ads, zero analytics, and Apache-2.0 open source.

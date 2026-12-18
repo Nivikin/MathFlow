@@ -1,0 +1,4 @@
+• Choose English, Russian or the system language in Settings.
+• Set rounding precision up to 15 digits. For new calculations Ans retains exact fractions independently of display rounding.
+• Keys highlight where you touch them. Backspace now supports accessibility clicks.
+• The calculator loads recent history in batches and reuses the current preview when you press equals.

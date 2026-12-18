@@ -515,7 +515,7 @@ object UnitConverter {
         if (!value.isFinite()) return "—"
         if (abs(value) < 1e-300) return "0"
         val formatted = if (abs(value) >= 1e12 || abs(value) < 1e-6) {
-            "%.${precision.coerceIn(2, 10)}g".format(Locale.ROOT, value)
+            "%.${precision.coerceIn(2, 15)}g".format(Locale.ROOT, value)
         } else {
             NumericExpressionEngine.formatApproximation(value, precision)
         }

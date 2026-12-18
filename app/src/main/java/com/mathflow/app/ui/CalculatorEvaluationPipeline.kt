@@ -10,6 +10,9 @@ import androidx.compose.runtime.snapshotFlow
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.AppLanguage
+import com.mathflow.app.engine.EngineLocale
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.AsyncCalculationExecutor
 import com.mathflow.app.engine.BinaryExpression
 import com.mathflow.app.engine.BinaryOperator
@@ -59,7 +62,7 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class CalculationInputSnapshot(
     val expression: String,
-    val encodedDocument: String,
+    val expressionVersion: Long,
     val hasPlaceholders: Boolean,
     val angleMode: String,
     val numberFormatMode: String = "NORM",
@@ -71,7 +74,8 @@ data class CalculationInputSnapshot(
     val targetVariable: String? = null,
     val userVariables: Map<String, UserVariable> = emptyMap(),
     val isScrubbing: Boolean = false,
-    val suppressHistorySave: Boolean = false
+    val suppressHistorySave: Boolean = false,
+    val appLanguage: AppLanguage = EngineLocale.current
 )
 
 internal object CalculatorEvaluationPipeline {
@@ -117,7 +121,10 @@ internal object CalculatorEvaluationPipeline {
                 val isDomain = listOf(
                     "ноль", "не определ", "не существует", "определён только для чисел больше",
                     "нет вещественного корня", "вещественного корня", "корень из отриц",
-                    "должен быть", "нет предыдущего результата", "не сходится"
+                    "должен быть", "нет предыдущего результата", "не сходится",
+                    "zero", "undefined", "does not exist", "only defined for",
+                    "no real root", "real root", "negative",
+                    "must be", "no previous result", "does not converge"
                 ).any { result.message.contains(it, ignoreCase = true) }
                 plan.validation.copy(
                     status = if (isDomain) ExpressionStatus.DOMAIN_ERROR else ExpressionStatus.INVALID_SYNTAX,
@@ -311,7 +318,8 @@ internal fun MathResult.toCalculationRecord(
                 if (value.length <= 42) value else null,
                 angleMode,
                 calculationType,
-                encodedDocument
+                encodedDocument,
+                scalarAnswer = value
             )
         } else {
             CalculationRecord(
@@ -320,12 +328,14 @@ internal fun MathResult.toCalculationRecord(
                 RationalDisplay.cleanDecimalFor(value, decimalSeparator, precision),
                 angleMode,
                 calculationType,
-                encodedDocument
+                encodedDocument,
+                scalarAnswer = value
             )
         }
     }
     is MathResult.ApproximateScalar -> {
         val exact = exactDisplay
+        val answer = exactAnswer ?: value.takeIf { it.isFinite() }?.let { "≈$it" }
         if (exact != null) {
             val decText = MathDisplayFormatter.format(
                 if (isExactDecimal) formatted else "≈ $formatted",
@@ -338,7 +348,8 @@ internal fun MathResult.toCalculationRecord(
                 if (decText == normExact) null else decText,
                 angleMode,
                 calculationType,
-                encodedDocument
+                encodedDocument,
+                scalarAnswer = answer
             )
         } else {
             CalculationRecord(
@@ -347,16 +358,17 @@ internal fun MathResult.toCalculationRecord(
                 null,
                 angleMode,
                 calculationType,
-                encodedDocument
+                encodedDocument,
+                scalarAnswer = answer
             )
         }
     }
     is MathResult.Expression -> CalculationRecord(expression, display, null, angleMode, calculationType, encodedDocument)
     is MathResult.Equation -> {
         val details = listOfNotNull(
-            normalizedEquation?.let { "Нормальная форма: $it" },
+            normalizedEquation?.let { EngineStrings.t("Нормальная форма: $it", "Normal form: $it") },
             discriminant?.let { "D = $it" },
-            factorizedForm?.let { "Факторизация: $it" }
+            factorizedForm?.let { EngineStrings.t("Факторизация: $it", "Factorization: $it") }
         ).plus(domainRestrictions).joinToString(" · ").ifBlank { null }
         CalculationRecord(expression, summary, details, angleMode, calculationType, encodedDocument)
     }
@@ -371,7 +383,7 @@ internal fun MathResult.toCalculationRecord(
     is MathResult.LinearSystem -> CalculationRecord(
         expression,
         summary,
-        parametricHint ?: "Система ${equationCount} ур.",
+        parametricHint ?: EngineStrings.t("Система ${equationCount} ур.", "System of $equationCount eq."),
         angleMode,
         "ALGEBRA",
         encodedDocument
@@ -443,9 +455,9 @@ internal fun MathResult.secondaryDisplay(decimalSeparator: Char, precision: Int)
         }
     }
     is MathResult.Equation -> listOfNotNull(
-        normalizedEquation?.let { "Нормальная форма: $it" },
+        normalizedEquation?.let { EngineStrings.t("Нормальная форма: $it", "Normal form: $it") },
         discriminant?.let { "D = $it" },
-        factorizedForm?.let { "Факторизация: $it" }
+        factorizedForm?.let { EngineStrings.t("Факторизация: $it", "Factorization: $it") }
     ).plus(domainRestrictions).joinToString(" · ").ifBlank { null }
     is MathResult.Inequality -> listOf(inequalityForm).plus(domainRestrictions).joinToString(" · ")
     is MathResult.LinearSystem -> parametricHint
@@ -470,5 +482,5 @@ internal fun MathResult.userMessage(): String = when (this) {
     is MathResult.Failure -> message
     is MathResult.Undefined -> reason
     is MathResult.Unsupported -> reason
-    else -> "Не удалось вычислить выражение"
+    else -> EngineStrings.t("Не удалось вычислить выражение", "Could not evaluate expression")
 }

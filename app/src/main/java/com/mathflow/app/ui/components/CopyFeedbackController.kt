@@ -25,6 +25,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.mathflow.app.engine.EngineStrings
 import kotlinx.coroutines.delay
 
 /**
@@ -37,12 +38,12 @@ class CopyFeedbackController(
     private val haptic: HapticFeedback,
     private val clipLabel: String
 ) {
-    var message by mutableStateOf("Скопировано")
+    var message by mutableStateOf(EngineStrings.t("Скопировано", "Copied"))
         private set
     var bannerNonce by mutableIntStateOf(0)
         private set
 
-    fun copy(text: String, toastMessage: String = "Скопировано") {
+    fun copy(text: String, toastMessage: String = EngineStrings.t("Скопировано", "Copied")) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

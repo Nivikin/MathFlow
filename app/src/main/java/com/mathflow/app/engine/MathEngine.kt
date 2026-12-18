@@ -130,7 +130,9 @@ sealed interface MathResult {
         val precision: Int,
         val exactDisplay: String? = null,
         val isExactDecimal: Boolean = false,
-        val steps: List<SolutionStep> = emptyList()
+        val steps: List<SolutionStep> = emptyList(),
+        // Independent of the selected display mode and its rounding precision.
+        val exactAnswer: String? = exactDisplay
     ) : MathResult
     data class Expression(
         val canonical: String,

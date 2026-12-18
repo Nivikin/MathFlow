@@ -1,10 +1,13 @@
 package com.mathflow.app.ui.theme
 
+import android.app.Activity
 import android.app.LocaleManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import android.view.ContextThemeWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -12,7 +15,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.mathflow.app.engine.AppLanguage
+import com.mathflow.app.MainActivity
 import com.mathflow.app.engine.EngineLocale
 import java.util.Locale
 
@@ -24,7 +29,7 @@ object AppLocaleManager {
             "RU" -> Locale.forLanguageTag("ru")
             "EN" -> Locale.ENGLISH
             else -> {
-                val sysLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !baseConfig.locales.isEmpty) {
+                val sysLocale = if (!baseConfig.locales.isEmpty) {
                     baseConfig.locales[0]
                 } else {
                     Locale.getDefault()
@@ -38,10 +43,22 @@ object AppLocaleManager {
         }
     }
 
+    private fun findHostActivity(context: Context): Activity? {
+        var current: Context? = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
+    }
+
     fun syncSystemApplicationLocales(context: Context, appLanguageSetting: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Only sync platform LocaleManager when running inside MainActivity (which handles
+            // configChanges="locale|layoutDirection" without destroying the activity).
+            val activity = findHostActivity(context) as? MainActivity ?: return
             runCatching {
-                val lm = context.getSystemService(LocaleManager::class.java) ?: return@runCatching
+                val lm = activity.getSystemService(LocaleManager::class.java) ?: return@runCatching
                 val targetList = when (appLanguageSetting.uppercase(Locale.ROOT)) {
                     "RU" -> LocaleList.forLanguageTags("ru")
                     "EN" -> LocaleList.forLanguageTags("en")
@@ -81,7 +98,10 @@ fun LocalizedAppContainer(
         }
     }
     val localizedContext = remember(baseContext, localizedConfig) {
-        baseContext.createConfigurationContext(localizedConfig)
+        // Keep the Activity in the wrapper chain for sharing and platform locale changes.
+        ContextThemeWrapper(baseContext, 0).apply {
+            applyOverrideConfiguration(localizedConfig)
+        }
     }
 
     SideEffect {
@@ -92,6 +112,7 @@ fun LocalizedAppContainer(
         LocalAppLanguage provides resolvedLang,
         LocalConfiguration provides localizedConfig,
         LocalContext provides localizedContext,
+        LocalResources provides localizedContext.resources,
         content = content
     )
 }

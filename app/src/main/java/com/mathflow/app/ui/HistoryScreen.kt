@@ -30,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
@@ -65,18 +67,21 @@ fun HistoryScreen(
     val filteredItems = remember(items, searchQuery, favoritesOnly) {
         HistoryFilter.filter(items, searchQuery, favoritesOnly)
     }
+    val favoriteCount = remember(items) { items.count { it.isFavorite } }
 
     Column(modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "История",
+                text = stringResource(R.string.history_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onOpenSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки") }
+            IconButton(onClick = onOpenSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title)) }
             IconButton(onClick = { showClearDialog = true }, enabled = items.isNotEmpty()) {
-                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Очистить историю")
+                Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.history_clear_cd))
             }
         }
         if (items.isNotEmpty()) {
@@ -84,25 +89,24 @@ fun HistoryScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                placeholder = { Text("Поиск по выражению или ответу") },
+                placeholder = { Text(stringResource(R.string.history_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Очистить поиск")
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.history_clear_search_cd))
                         }
                     }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp)
             )
+            val favLabel = stringResource(R.string.history_filter_favorites, favoriteCount)
+            val allLabel = stringResource(R.string.history_filter_all, items.size)
             LiquidSegmentedSlider(
                 options = listOf(false, true),
                 selected = favoritesOnly,
-                label = { fav ->
-                    if (fav) "Избранное (${items.count { it.isFavorite }})"
-                    else "Все (${items.size})"
-                },
+                label = { fav -> if (fav) favLabel else allLabel },
                 onSelect = { favoritesOnly = it },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 height = MathFlowChromeTokens.SegmentedHeight,
@@ -116,14 +120,14 @@ fun HistoryScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Пока пусто", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Решённые примеры будут появляться здесь",
+                    stringResource(R.string.history_empty_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                TextButton(onClick = { keyboardController?.hide(); onOpenCalculator() }) { Text("Открыть калькулятор") }
+                TextButton(onClick = { keyboardController?.hide(); onOpenCalculator() }) { Text(stringResource(R.string.history_open_calc)) }
             }
         } else if (filteredItems.isEmpty()) {
             Column(
@@ -131,9 +135,9 @@ fun HistoryScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Ничего не найдено", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.history_not_found_title), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (favoritesOnly) "В избранном пока нет подходящих записей" else "Попробуйте изменить поисковый запрос",
+                    if (favoritesOnly) stringResource(R.string.history_not_found_fav) else stringResource(R.string.history_not_found_query),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -158,12 +162,12 @@ fun HistoryScreen(
                                 IconButton(onClick = { onToggleFavorite(item.id, !item.isFavorite) }) {
                                     Icon(
                                         painterResource(if (item.isFavorite) R.drawable.ic_star else R.drawable.ic_star_border),
-                                        contentDescription = "Избранное",
+                                        contentDescription = stringResource(R.string.history_favorite_cd),
                                         tint = if (item.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 IconButton(onClick = { onDelete(item.id) }) {
-                                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Удалить")
+                                    Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.common_delete))
                                 }
                             }
                             Text(MathDisplayFormatter.format(item.result, decimalSeparator), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -185,13 +189,13 @@ fun HistoryScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Очистить историю?") },
-            text = { Text("Все сохранённые вычисления будут удалены.") },
+            title = { Text(stringResource(R.string.history_clear_dialog_title)) },
+            text = { Text(stringResource(R.string.history_clear_dialog_body)) },
             confirmButton = {
-                TextButton(onClick = { onClear(); showClearDialog = false }) { Text("Очистить") }
+                TextButton(onClick = { onClear(); showClearDialog = false }) { Text(stringResource(R.string.common_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Отмена") }
+                TextButton(onClick = { showClearDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

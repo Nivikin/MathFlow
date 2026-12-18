@@ -77,7 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.LiveSheetRepository
 import com.mathflow.app.data.CalculationDatabase
-import com.mathflow.app.data.CalculationEntity
+import com.mathflow.app.data.CalculatorHistory
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.data.CalculationRepository
 import com.mathflow.app.data.CrashReportManager
@@ -92,8 +92,12 @@ import com.mathflow.app.ui.theme.rememberLiquidVisualPalette
 import com.mathflow.app.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private enum class MainTabPage { CALCULATOR, TOOLS, HISTORY }
@@ -141,7 +145,6 @@ fun MathFlowApp(
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
-    var allowPagerPreload by remember { mutableStateOf(false) }
 
     var calculatorScrubbing by remember { mutableStateOf(false) }
     var calculatorHistoryLock by remember { mutableStateOf(false) }
@@ -190,29 +193,29 @@ fun MathFlowApp(
         )
     }
 
-    // Defer Room database creation & multi-page preload off Frame 1 so startup stays fast
-    var repository by remember { mutableStateOf<CalculationRepository?>(null) }
+    // Both collectors share the same repository, initialized on IO at first collection.
+    val historyRepository = remember(appContext) {
+        lazy { CalculationRepository(CalculationDatabase.getInstance(appContext).calculationDao()) }
+    }
+    val historyWrites = remember { Mutex() }
     var pendingCrashReport by remember { mutableStateOf<String?>(null) }
     var crashPromptDismissed by remember { mutableStateOf(false) }
     val uiContext = LocalContext.current
 
     LaunchedEffect(Unit) {
-        val repo = withContext(Dispatchers.IO) {
-            CalculationRepository(CalculationDatabase.getInstance(appContext).calculationDao())
-        }
-        repository = repo
         val crash = withContext(Dispatchers.IO) {
             CrashReportManager.readPendingReport(appContext)
         }
         pendingCrashReport = crash
-        delay(500L)
-        allowPagerPreload = true
     }
 
-    val historyFlow = remember(repository) {
-        repository?.observeHistory() ?: flowOf(emptyList<CalculationEntity>())
+    val recentFlow = remember(historyRepository) {
+        flow { emitAll(historyRepository.value.observeCalculatorHistory()) }.flowOn(Dispatchers.IO)
     }
-    val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val calculatorHistory by recentFlow.collectAsStateWithLifecycle(initialValue = CalculatorHistory())
+    val historyFlow = remember(historyRepository) {
+        flow { emitAll(historyRepository.value.observeHistory()) }.flowOn(Dispatchers.IO)
+    }
 
     var restoreCounter by remember { mutableLongStateOf(0L) }
     var pendingRestore by remember { mutableStateOf<RestoredCalculation?>(null) }
@@ -285,18 +288,11 @@ fun MathFlowApp(
     }
     val onSaveCalculation: (CalculationRecord) -> Unit = remember(appContext, scope) {
         { record ->
-            scope.launch(Dispatchers.IO) {
-                val repo = repository ?: CalculationRepository(
-                    CalculationDatabase.getInstance(appContext).calculationDao()
-                ).also { repository = it }
-                repo.save(
-                    record.expression,
-                    record.result,
-                    record.angleMode,
-                    record.decimalResult,
-                    record.calculationType,
-                    record.encodedDocument
-                )
+            scope.launch {
+                // Queue on Main before dispatching IO so rapid confirmations retain their order.
+                historyWrites.withLock {
+                    withContext(Dispatchers.IO) { historyRepository.value.save(record) }
+                }
             }
         }
     }
@@ -454,7 +450,8 @@ fun MathFlowApp(
                         }
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = if (allowPagerPreload) 2 else 0,
+                            // Keep page zero (the editor) alive without mounting Tools and History at startup.
+                            beyondViewportPageCount = pagerState.currentPage,
                             userScrollEnabled = activeOverlay == null && !calculatorScrubbing && !calculatorHistoryLock,
                             modifier = Modifier
                                 .weight(1f)
@@ -463,9 +460,8 @@ fun MathFlowApp(
                         ) { pageIndex ->
                     when (pageIndex) {
                         MainTabPage.CALCULATOR.ordinal -> CalculatorScreen(
-                            historyCount = history.size,
-                            recentHistory = history.take(6),
-                            lastHistoryAnswer = history.firstOrNull { it.calculationType != "ALGEBRA" }?.result,
+                            recentHistory = calculatorHistory.recent,
+                            lastHistoryAnswer = calculatorHistory.lastAnswer,
                             settings = settings,
                             restoredCalculation = pendingRestore,
                             onConsumeRestore = onConsumeRestore,
@@ -527,7 +523,7 @@ fun MathFlowApp(
                             onOpenSettings = openSettingsOverlay
                         )
                         else -> HistoryScreen(
-                            items = history,
+                            items = historyFlow.collectAsStateWithLifecycle(initialValue = emptyList()).value,
                             decimalSeparator = settings.decimalSeparatorChar,
                             onOpenCalculator = { animateToTab(0) },
                             onSelectEntry = { entry ->
@@ -545,9 +541,9 @@ fun MathFlowApp(
                                 animateToTab(0)
                             },
                             onOpenSettings = openSettingsOverlay,
-                            onClear = { scope.launch { repository?.clear() } },
-                            onDelete = { id -> scope.launch { repository?.delete(id) } },
-                            onToggleFavorite = { id, favorite -> scope.launch { repository?.setFavorite(id, favorite) } }
+                            onClear = { scope.launch(Dispatchers.IO) { historyRepository.value.clear() } },
+                            onDelete = { id -> scope.launch(Dispatchers.IO) { historyRepository.value.delete(id) } },
+                            onToggleFavorite = { id, favorite -> scope.launch(Dispatchers.IO) { historyRepository.value.setFavorite(id, favorite) } }
                         )
                         }
                         }
@@ -581,7 +577,7 @@ fun MathFlowApp(
                             userVariableRepository = userVariableRepository,
                             settings = settings,
                             userVariables = userVariables,
-                            history = history,
+                            lastHistoryAnswer = calculatorHistory.lastAnswer,
                             onCloseTopOverlay = closeTopOverlay,
                             onPushOverlay = ::pushOverlay,
                             onInsertToCalculator = ::insertToCalculatorAndClose,

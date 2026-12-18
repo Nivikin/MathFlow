@@ -1,0 +1,1 @@
+100% offline engineering calculator, CAS solver, 2D/3D graphs & local OCR.

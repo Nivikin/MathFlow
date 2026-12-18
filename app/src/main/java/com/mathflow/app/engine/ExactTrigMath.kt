@@ -366,7 +366,7 @@ object ExactTrigMath {
         budget: CalculationBudget = CalculationBudgetScope.current()
     ): ExactTrigEvaluation? {
         if (!containsTrigCall(tree)) return null
-        val parsedAns = lastAnswer?.let { parseDisplayValueOrNull(it) }
+        val parsedAns = lastAnswer?.takeUnless { it.trimStart().startsWith("≈") }?.let { parseDisplayValueOrNull(it) }
         val result = evalExactOrNull(tree, angleMode, parsedAns, budget) ?: return null
         val approx = runCatching { result.toDoubleChecked() }.getOrNull() ?: return null
         if (!approx.isFinite()) return null

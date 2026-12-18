@@ -39,8 +39,8 @@ object RationalDisplay {
     ): String? {
         val rational = parse(exact) ?: return null
         if (rational.numerator == BigInteger.ZERO) return null
-        val capPrecision = precision.coerceIn(1, 10)
-        val sigFigs = (capPrecision + 1).coerceIn(2, 11)
+        val capPrecision = precision.coerceIn(1, 15)
+        val sigFigs = capPrecision + 1
         val approxBd = BigDecimal(rational.numerator).divide(
             BigDecimal(rational.denominator),
             MathContext(sigFigs, RoundingMode.HALF_UP)
@@ -72,7 +72,7 @@ object RationalDisplay {
         while (rest.mod(two) == BigInteger.ZERO) { rest = rest.divide(two); twos++ }
         while (rest.mod(five) == BigInteger.ZERO) { rest = rest.divide(five); fives++ }
 
-        val capPrecision = precision.coerceIn(1, 10)
+        val capPrecision = precision.coerceIn(1, 15)
         val preperiodLen = maxOf(twos, fives)
         if (rest == BigInteger.ONE && preperiodLen <= capPrecision) {
             val bdVal = BigDecimal(rational.numerator)
@@ -106,7 +106,7 @@ object RationalDisplay {
                 null
             }
         }
-        val capPrecision = precision.coerceIn(1, 10)
+        val capPrecision = precision.coerceIn(1, 15)
         val scaled = BigDecimal(rational.numerator)
             .divide(BigDecimal(rational.denominator), capPrecision, RoundingMode.HALF_UP)
             .stripTrailingZeros()

@@ -4,12 +4,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.AppLanguage
+import com.mathflow.app.engine.EngineLocale
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.AsyncCalculationExecutor
 import com.mathflow.app.engine.BinaryExpression
 import com.mathflow.app.engine.BinaryOperator
@@ -53,13 +57,18 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class CalculatorKeyboardMode(val label: String) {
-    BASIC("Основные"),
-    ALGEBRA("Алгебра"),
-    TRIGONOMETRY("Триг."),
-    ANALYSIS("Анализ")
+enum class CalculatorKeyboardMode(private val labelRu: String, private val labelEn: String) {
+    BASIC("Основные", "Basic"),
+    ALGEBRA("Алгебра", "Algebra"),
+    TRIGONOMETRY("Триг.", "Trig"),
+    ANALYSIS("Анализ", "Analysis");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
 
@@ -75,7 +84,8 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         private set
     var serializedExpression by mutableStateOf(MathFieldSerializer.serialize(fieldController.document))
         private set
-    var encodedDocument by mutableStateOf(MathFieldDocumentCodec.encode(fieldController.document))
+    private var encodedSource = fieldController.document
+    var encodedDocument = MathFieldDocumentCodec.encode(encodedSource)
         private set
     var hasPlaceholders by mutableStateOf(fieldController.document.hasPlaceholders())
         private set
@@ -134,7 +144,16 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     private var pendingRecord: CalculationRecord? = null
     private var lastSavedRecord: CalculationRecord? = null
     private var lastBinaryRepeatTail: Pair<String, String>? = null
+    private val confirmations = Mutex()
+    private var inputRevision = 0L
+    private var expressionVersion by mutableLongStateOf(0L)
+    // Keep the operand used by an already confirmed "Ans+..." when reformatting it.
+    private var confirmedOperand by mutableStateOf<String?>(null)
+    private val previewOperand: String?
+        get() = if (justCalculated) confirmedOperand else effectiveLastAnswer
     var repeatEqualsEnabled by mutableStateOf(true)
+        private set
+    var appLanguage by mutableStateOf(EngineLocale.current)
         private set
 
     val effectiveLastAnswer: String?
@@ -143,8 +162,20 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     fun updateEnvironment(
         settings: AppSettings,
         lastHistoryAnswer: String?,
-        userVariables: Map<String, UserVariable> = emptyMap()
+        userVariables: Map<String, UserVariable> = emptyMap(),
+        appLanguage: AppLanguage = EngineLocale.current
     ) {
+        if (angleMode != settings.angleMode || numberFormatMode != settings.numberFormatMode ||
+            precision != settings.precision || decimalSeparator != settings.decimalSeparatorChar ||
+            implicitMultHigherPrecedence != settings.implicitMultHigherPrecedence ||
+            this.userVariables != userVariables || this.appLanguage != appLanguage
+        ) {
+            inputRevision++
+            confirmedResult = ""
+            confirmedSecondary = ""
+            errorMessage = ""
+            evaluated = emptyPreview()
+        }
         this.angleMode = settings.angleMode
         this.numberFormatMode = settings.numberFormatMode
         this.implicitMultHigherPrecedence = settings.implicitMultHigherPrecedence
@@ -154,6 +185,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         this.repeatEqualsEnabled = settings.repeatEqualsEnabled
         this.lastHistoryAnswer = lastHistoryAnswer
         this.userVariables = userVariables
+        this.appLanguage = appLanguage
     }
 
     /** Current scalar Double value from the display result (for M+ / M-). */
@@ -315,6 +347,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     }
 
     fun selectMode(mode: CalculatorKeyboardMode) {
+        inputRevision++
         keyboardMode = mode
         confirmedResult = ""
         confirmedSecondary = ""
@@ -344,11 +377,11 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             userVariables = userVariables,
             lastAnswer = effectiveLastAnswer
         ) ?: return
-        val encodedNow = MathFieldDocumentCodec.encode(document)
-        encodedDocument = encodedNow
+        val encodedNow = snapshotDocument()
         val record = res.toCalculationRecord(source, angleMode, precision, decimalSeparator, keyboardMode.name, encodedNow)
         val primary = record?.result ?: res.primaryDisplay().orEmpty()
         val secondary = record?.decimalResult ?: res.secondaryDisplay(decimalSeparator, precision).orEmpty()
+        evaluatedInput = null
         evaluated = EvaluatedPreview(
             validation = ExpressionValidation(ExpressionStatus.VALID_EXPRESSION),
             result = res,
@@ -356,6 +389,8 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             secondary = secondary,
             record = record
         )
+        inputRevision++
+        confirmedOperand = effectiveLastAnswer
         confirmedResult = primary
         confirmedSecondary = secondary
         errorMessage = ""
@@ -364,6 +399,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     }
 
     fun selectTargetVariable(variable: String) {
+        inputRevision++
         targetEquationVariable = variable
         confirmedResult = ""
         confirmedSecondary = ""
@@ -395,7 +431,8 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         val userVariables: Map<String, UserVariable>,
         val angleMode: String,
         val precision: Int,
-        val lastAnswer: String?
+        val lastAnswer: String?,
+        val appLanguage: AppLanguage
     )
 
     suspend fun observeAndAutoSave(
@@ -404,11 +441,13 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         // Debounce expensive MathFieldDocumentCodec serialization off cursor moves & rapid typing
         launch {
             snapshotFlow { document }.collectLatest { doc ->
+                if (encodedSource === doc) return@collectLatest
                 delay(250L)
+                if (encodedSource === doc) return@collectLatest
                 val encoded = withContext(Dispatchers.Default) {
                     MathFieldDocumentCodec.encode(doc)
                 }
-                encodedDocument = encoded
+                if (doc === document) cacheDocument(doc, encoded)
             }
         }
 
@@ -427,12 +466,18 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                     userVariables = userVariables,
                     angleMode = angleMode,
                     precision = precision,
-                    lastAnswer = effectiveLastAnswer
+                    lastAnswer = previewOperand,
+                    appLanguage = appLanguage
                 )
             }.collectLatest { snap ->
                 val rawPrimary = snap.confirmedResult.ifBlank { snap.evaluated.primary }
                 val rawSecondary = snap.confirmedSecondary.ifBlank { snap.evaluated.secondary }
                 val hasResult = rawPrimary.isNotBlank() && snap.errorMessage.isBlank()
+                if (!hasResult && snap.evaluated.validation.status != ExpressionStatus.DOMAIN_ERROR) {
+                    engDisplayRaw = null
+                    alternativeChips = emptyList()
+                    return@collectLatest
+                }
                 val (eng, computedChips) = withContext(Dispatchers.Default) {
                     val engText = if (!hasResult) null else formatEngineeringForResult(snap.evaluated.result, snap.decimalSeparator)
                     val activeDisplayRaw = when {
@@ -467,29 +512,16 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                     }
                     engText to list
                 }
+                if (snap.serializedExpression != serializedExpression || snap.evaluated != evaluated) {
+                    return@collectLatest
+                }
                 engDisplayRaw = eng
                 alternativeChips = computedChips
             }
         }
 
-        snapshotFlow {
-            CalculationInputSnapshot(
-                expression = serializedExpression,
-                encodedDocument = "",
-                hasPlaceholders = hasPlaceholders,
-                angleMode = angleMode,
-                numberFormatMode = numberFormatMode,
-                implicitMultHigherPrecedence = implicitMultHigherPrecedence,
-                precision = precision,
-                decimalSeparator = decimalSeparator,
-                keyboardMode = keyboardMode,
-                lastAnswer = effectiveLastAnswer,
-                targetVariable = targetEquationVariable,
-                userVariables = userVariables,
-                isScrubbing = isScrubbing,
-                suppressHistorySave = suppressHistorySave
-            )
-        }.collectLatest { snap ->
+        snapshotFlow { calculationInput() }.collectLatest { snap ->
+            if (snap == evaluatedInput && evaluated.record != null) return@collectLatest
             if (snap.expression.isBlank()) {
                 evaluated = emptyPreview()
                 pendingRecord = null
@@ -497,7 +529,7 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
             }
             if (snap.hasPlaceholders) {
                 evaluated = EvaluatedPreview(
-                    validation = ExpressionValidation(ExpressionStatus.INCOMPLETE, "Продолжите ввод"),
+                    validation = ExpressionValidation(ExpressionStatus.INCOMPLETE, EngineStrings.t("Продолжите ввод", "Continue typing")),
                     result = null,
                     primary = "",
                     secondary = "",
@@ -506,39 +538,72 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 pendingRecord = null
                 return@collectLatest
             }
-            val valMode = if (snap.keyboardMode == CalculatorKeyboardMode.ALGEBRA) {
-                ValidationMode.ALGEBRA
-            } else {
-                ValidationMode.NUMERIC
-            }
-            if (!LocalMathEngine.isWarmedUp) {
-                withContext(Dispatchers.Default) {
-                    LocalMathEngine.ensureWarmedUp()
-                }
-            }
-            val outcome = AsyncCalculationExecutor.run {
-                validateAndEvaluate(
-                    expression = snap.expression,
-                    angleMode = snap.angleMode,
-                    precision = snap.precision,
-                    decimalSeparator = snap.decimalSeparator,
-                    mode = snap.keyboardMode,
-                    validationMode = valMode,
-                    lastAnswer = snap.lastAnswer,
-                    encodedDocument = null,
-                    targetVariable = snap.targetVariable,
-                    userVariables = snap.userVariables,
-                    numberFormatMode = snap.numberFormatMode,
-                    implicitMultHigherPrecedence = snap.implicitMultHigherPrecedence
-                )
-            }
+            val outcome = evaluateInput(snap)
+            if (snap != calculationInput() || confirmedResult.isNotBlank()) return@collectLatest
+            evaluatedInput = snap
             evaluated = outcome
             // Never auto-save intermediate typing/scrubbing/mode toggles into Room; only '=' commits history.
             pendingRecord = null
         }
     }
 
+    private var evaluatedInput: CalculationInputSnapshot? = null
+
+    private fun calculationInput() = CalculationInputSnapshot(
+        expression = serializedExpression,
+        expressionVersion = expressionVersion,
+        hasPlaceholders = hasPlaceholders,
+        angleMode = angleMode,
+        numberFormatMode = numberFormatMode,
+        implicitMultHigherPrecedence = implicitMultHigherPrecedence,
+        precision = precision,
+        decimalSeparator = decimalSeparator,
+        keyboardMode = keyboardMode,
+        lastAnswer = previewOperand,
+        targetVariable = targetEquationVariable,
+        userVariables = userVariables,
+        isScrubbing = isScrubbing,
+        suppressHistorySave = suppressHistorySave,
+        appLanguage = appLanguage
+    )
+
+    private suspend fun evaluateInput(snap: CalculationInputSnapshot): EvaluatedPreview {
+        val valMode = if (snap.keyboardMode == CalculatorKeyboardMode.ALGEBRA) {
+            ValidationMode.ALGEBRA
+        } else {
+            ValidationMode.NUMERIC
+        }
+        if (!LocalMathEngine.isWarmedUp) {
+            withContext(Dispatchers.Default) {
+                LocalMathEngine.ensureWarmedUp()
+            }
+        }
+        return AsyncCalculationExecutor.run {
+            validateAndEvaluate(
+                expression = snap.expression,
+                angleMode = snap.angleMode,
+                precision = snap.precision,
+                decimalSeparator = snap.decimalSeparator,
+                mode = snap.keyboardMode,
+                validationMode = valMode,
+                lastAnswer = snap.lastAnswer,
+                encodedDocument = null,
+                targetVariable = snap.targetVariable,
+                userVariables = snap.userVariables,
+                numberFormatMode = snap.numberFormatMode,
+                implicitMultHigherPrecedence = snap.implicitMultHigherPrecedence
+            )
+        }
+    }
+
     suspend fun performCalculate(onSaveCalculation: (CalculationRecord) -> Unit) {
+        val requestedRevision = inputRevision
+        confirmations.withLock {
+            if (requestedRevision == inputRevision) confirmCurrentInput(onSaveCalculation)
+        }
+    }
+
+    private suspend fun confirmCurrentInput(onSaveCalculation: (CalculationRecord) -> Unit) {
         if (justCalculated && repeatEqualsEnabled && keyboardMode != CalculatorKeyboardMode.ALGEBRA) {
             val tail = lastBinaryRepeatTail
             if (tail != null && effectiveLastAnswer != null) {
@@ -546,76 +611,56 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
                 val chained = fieldController.mutate {
                     MathFieldDocument().insertText("Ans").insertText(opSym).insertText(rhsText)
                 }
-                syncAfterMutation(chained)
+                syncAfterMutation(chained, externalEdit = false)
                 lastBinaryRepeatTail = tail
             }
         }
         var source = serializedExpression
         if (source.isBlank()) return
         if (hasPlaceholders) {
-            errorMessage = "Заполните все поля выражения"
+            errorMessage = EngineStrings.t("Заполните все поля выражения", "Fill in all expression fields")
             return
         }
         val openBalance = ExpressionValidator.parenthesisBalance(source)
         if (openBalance > 0) {
             val closedDoc = fieldController.mutate { it.closeUnclosedParentheses() }
             if (closedDoc != document) {
-                syncAfterMutation(closedDoc)
+                syncAfterMutation(closedDoc, externalEdit = false)
                 source = serializedExpression
             } else {
                 val fixedText = ExpressionValidator.autoCloseParentheses(source)
                 if (fixedText != source) {
-                    syncAfterMutation(fieldController.loadFromText(fixedText))
+                    syncAfterMutation(fieldController.loadFromText(fixedText), externalEdit = false)
                     source = serializedExpression
                 }
             }
         }
-        val mode = keyboardMode
-        val valMode = if (mode == CalculatorKeyboardMode.ALGEBRA) ValidationMode.ALGEBRA else ValidationMode.NUMERIC
-        val currentAngle = angleMode
-        val currentFormatMode = numberFormatMode
-        val currentImplicitPrec = implicitMultHigherPrecedence
-        val currentPrecision = precision
-        val currentSep = decimalSeparator
-        val ans = effectiveLastAnswer
-        val encoded = withContext(Dispatchers.Default) { MathFieldDocumentCodec.encode(document) }
-        encodedDocument = encoded
-        val targetVar = targetEquationVariable
-        val varsSnapshot = userVariables
-
-        if (!LocalMathEngine.isWarmedUp) {
-            withContext(Dispatchers.Default) {
-                LocalMathEngine.ensureWarmedUp()
-            }
+        val revision = inputRevision
+        val sourceDocument = document
+        val input = calculationInput()
+        val encoded = if (encodedSource === sourceDocument) encodedDocument else {
+            withContext(Dispatchers.Default) { MathFieldDocumentCodec.encode(sourceDocument) }
         }
-        val outcome = AsyncCalculationExecutor.run {
-            validateAndEvaluate(
-                expression = source,
-                angleMode = currentAngle,
-                precision = currentPrecision,
-                decimalSeparator = currentSep,
-                mode = mode,
-                validationMode = valMode,
-                lastAnswer = ans,
-                encodedDocument = encoded,
-                targetVariable = targetVar,
-                userVariables = varsSnapshot,
-                numberFormatMode = currentFormatMode,
-                implicitMultHigherPrecedence = currentImplicitPrec
-            )
-        }
+        if (revision != inputRevision || input != calculationInput()) return
+        // The preview has no document payload. Attach the current cursor and structure
+        // only on confirmation, even when the numeric result can be reused.
+        val preview = if (input == evaluatedInput && evaluated.record != null) evaluated else evaluateInput(input)
+        if (revision != inputRevision || input != calculationInput()) return
+        val outcome = preview.copy(record = preview.record?.copy(encodedDocument = encoded))
+        evaluatedInput = input
+        if (sourceDocument === document) cacheDocument(sourceDocument, encoded)
         evaluated = outcome
         if (!outcome.validation.canEvaluate) {
             errorMessage = outcome.validation.message ?: when (outcome.validation.status) {
-                ExpressionStatus.INCOMPLETE -> "Продолжите ввод"
-                else -> "Проверьте выражение"
+                ExpressionStatus.INCOMPLETE -> EngineStrings.t("Продолжите ввод", "Continue typing")
+                else -> EngineStrings.t("Проверьте выражение", "Check the expression")
             }
             return
         }
         val record = outcome.record
         if (record == null) {
             if (!outcome.validation.canEvaluate) {
-                errorMessage = outcome.result?.userMessage() ?: "Проверьте выражение"
+                errorMessage = outcome.result?.userMessage() ?: EngineStrings.t("Проверьте выражение", "Check the expression")
             }
             return
         }
@@ -623,12 +668,10 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
         confirmedSecondary = record.decimalResult.orEmpty()
         errorMessage = ""
         pendingRecord = null
+        confirmedOperand = input.lastAnswer
         justCalculated = true
-        if (outcome.result is MathResult.ExactScalar) {
-            lastNumericAnswer = outcome.result.value
-            lastBinaryRepeatTail = extractTrailingBinaryOperation(source)
-        } else if (outcome.result is MathResult.ApproximateScalar) {
-            lastNumericAnswer = record.result
+        if (record.scalarAnswer != null) {
+            lastNumericAnswer = record.scalarAnswer
             lastBinaryRepeatTail = extractTrailingBinaryOperation(source)
         } else {
             lastBinaryRepeatTail = null
@@ -644,16 +687,35 @@ class CalculatorViewModel(initialEncodedDocument: String = "") {
     }
 
     fun flushEncodedDocumentNow() {
-        encodedDocument = MathFieldDocumentCodec.encode(document)
+        snapshotDocument()
+    }
+
+    private fun cacheDocument(source: MathFieldDocument, encoded: String) {
+        encodedSource = source
+        encodedDocument = encoded
+    }
+
+    internal fun snapshotDocument(): String {
+        val current = document
+        if (current !== encodedSource) cacheDocument(current, MathFieldDocumentCodec.encode(current))
+        return encodedDocument
     }
 
     private fun syncCursorOnly(nextDoc: MathFieldDocument) {
         document = nextDoc
     }
 
-    private fun syncAfterMutation(nextDoc: MathFieldDocument) {
+    private fun syncAfterMutation(nextDoc: MathFieldDocument, externalEdit: Boolean = true) {
+        if (externalEdit) inputRevision++
         document = nextDoc
         val serialized = MathFieldSerializer.serialize(nextDoc)
+        if (serialized != serializedExpression) {
+            expressionVersion++
+            evaluatedInput = null
+            evaluated = emptyPreview()
+            alternativeChips = emptyList()
+            engDisplayRaw = null
+        }
         serializedExpression = serialized
         hasPlaceholders = nextDoc.hasPlaceholders()
         canUndo = fieldController.canUndo

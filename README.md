@@ -1,115 +1,70 @@
 # MathFlow
 
-MathFlow — офлайн-калькулятор и математический решатель для Android в визуальном направлении Samsung One UI с «liquid glass»-эффектами. Вся математика работает на устройстве: в манифесте не объявлено разрешение `INTERNET`, системное резервное копирование отключено, внешних математических библиотек нет — движок написан на чистом Kotlin.
+**MathFlow** is a 100% offline scientific & engineering calculator, symbolic solver, graphing studio, and local OCR formula scanner for Android (Jetpack Compose, Material 3, pure-Kotlin math engine).
 
-## Возможности
+- **100% Offline:** `0` network permissions (`INTERNET` is never declared), `android:allowBackup="false"`, zero trackers or telemetry — see [Privacy Policy](docs/PRIVACY_POLICY.md).
+- **Bilingual (English + Russian):** Full UI and math-engine localization with instant in-app switching (**System / Русский / English**) on Android 8.0+.
+- **Compact & 16 KB Aligned:** Single-ABI `arm64-v8a` release APK `< 18 MB` (including the bundled offline CoMER INT8 ONNX OCR model), `0` `Aligned16KB` warnings, reproducible builds (`dependenciesInfo` excluded).
+- **License:** [Apache-2.0](LICENSE).
 
-### Калькулятор
-- Арифметика, приоритет операций, степени, факториал, проценты, корни, скобки с автодополнением пар.
-- Более 110 функций в реестре: тригонометрия и обратные (`sin`/`ctg`/`cosec`), гиперболические, логарифмы (`ln`, `log`, `log2`), комбинаторика и теория чисел (`nCr`, `nPr`, `gcd`/`НОД`, `lcm`/`НОК`, `mod`, `fact`), побитовые (`bitand`, `bitor`, `bitxor`, `bitnot`, `shl`, `shr`), `hypot`, `clamp`, `lerp`, `deg`, `rad`, `sign` и другие.
-- Точные рациональные вычисления, где возможно (`Rational`, `RadicalMath`), точные значения ключевых тригонометрических углов (`ExactTrigMath`).
-- Комплексные числа, векторы (`dot`, `cross`, `angle`), матричные операции (`det` и другие).
-- Режимы градусов и радиан, переключаются в один тап.
-- Пользовательские переменные и память `Ans`; отдельный раздел «Переменные».
-- Пошаговые решения — отдельный экран с разбором вычисления.
-- Физические константы, редактирование курсором, умные скобки, тактильный отклик.
+---
 
-### Решатель
-- Линейные, квадратные и полиномиальные уравнения (`AlgebraSolver`, `Polynomial`).
-- Системы линейных уравнений (`LinearSystemSolver`).
-- Неравенства (`InequalitySolver`).
-- Тригонометрические уравнения с точными корнями (`ExactTrigMath`).
-- Производные (`diff`), производные высших порядков (`diffn`), частные производные (`pdiff`), градиент (`grad`), ряды Тейлора, неопределённые и определённые интегралы (`int`, `defint`), пределы (`limit`) и конечные суммы/произведения (`sum`, `prod`) — `CalculusEngine`.
-- Численное решение ОДУ первого порядка (задача Коши) методами Рунге–Кутты 4-го порядка (RK4) и Эйлера — `OdeSolver`.
+## Features (v3.5.0)
 
-### Графики
-- Явные функции `f(x)`, неявные уравнения вида `x = y^2`.
-- Мультиграфики: несколько функций одной строкой через «;» — до 6 кривых, каждая своим цветом.
-- Полярные графики: `r = 1 + cos(θ)` или просто выражение с θ, например `θ` (спираль Архимеда), `sin(θ)` (роза).
-- Параметрические кривые: `x = cos(t); y = sin(t)`.
-- Ключевые точки на кривой: корни, экстремумы, пересечения с осями; магнитная привязка, **живая касательная** с наклоном `f'(x₀)`, **перетаскиваемый определённый интеграл `∫ₐᵇ`** с закраской площади, Desmos-слайдеры параметров и выбор оборотов `2π/4π/8π`.
-- **3D-поверхности `z = f(x, y)`** — интерактивное вращение пальцем с инерцией и цветовой картой высот.
-- Таблица значений, зум жестами, панорамирование, режим DEG/RAD для углов.
+### Engineering Calculator
+- Natural 2D math input (`MathFieldView`) with cursor editing, fractions, powers, roots, integrals, limits, matrices, systems, error-range highlights, and matching-bracket highlights.
+- **110+ functions:** trig & inverse (`sin`/`cos`/`tan`/`cot`/`sec`/`csc`), hyperbolic, logarithms (`ln`, `log`, `log2`), combinatorics & number theory (`nCr`, `nPr`, `gcd`, `lcm`, `mod`, `gamma`, fractional `x!`), probability distributions (`normPdf`, `normCdf`, `invNorm`, `binomPdf`, `poissonPdf`), bitwise ops, `hypot`, `clamp`, `lerp`.
+- Exact arithmetic (`Rational`, `RadicalMath`, `ExactTrigMath`) alongside configurable floating-point display: **`NORM / FIX / SCI / ENG`**, rounding precision **`2..15` digits**, digit grouping, **`DEG / RAD / GRAD`**, **`DMS ↔ DD`**, and configurable implicit multiplication precedence (`6÷2(1+2)`).
+- Complex numbers (`a+bi`, polar `r∠θ`, exponential `r·e^(iθ)`), vectors (`dot`, `cross`, `angle`), matrices up to `6×6` (`det`, `inv`, `rref`, `rank`, `trace`), **45 CODATA physical constants**, quick memory (`M+ / M− / MR / MC`), `Ans`, and custom Variables notebook.
+- Adaptive **Portrait / Landscape (`NavigationRail`) / Tablet** layouts + full physical keyboard shortcuts.
 
-### Инструменты
-- **Живой лист** — многострочный реактивный расчётный лист со связанными переменными и инлайн-скраббингом чисел.
-- **Тригонометрическая окружность** — живой круг с магнитной привязкой к табличным углам, проекциями `sin`/`cos` и отбором корней.
-- **Планиметрия 2D и Матрицы 2×2** — живой чертёж треугольника (`SSS`/`SAS`/`ASA` + окружности `r`/`R`) и анимированный морфинг линейных преобразований 2×2.
-- **Битовый калькулятор** — кликабельная 8/16/32-битная сетка, `DEC`/`HEX`/`OCT`/`BIN`, `INT`/`UINT`, сдвиги и `AND`/`OR`/`XOR`/`NOT`.
-- **Конвертер единиц** — 25 категорий: длина, масса, температура, кулинария, размеры обуви, темп бега, топливная экономичность, расход жидкости, типографика и другие.
-- **Финансы и кредиты** — ипотека, кредит, вклад, скидка и НДС, полностью офлайн.
-- **3D-геометрия** — 10 фигур: объёмы, площади и интерактивная 3D-модель.
-- **Статистика и регрессия** — выборка, R², линейная, квадратичная и экспоненциальная модели, статистические тесты (t-критерий, доверительные интервалы, хи-квадрат).
-- **Высший анализ** — частные производные, градиент, разложение в ряд Тейлора с визуальным сравнением на графике и решатель ОДУ (RK4 / Эйлер) с кривой решения.
+### Symbolic & Numerical Solver
+- Linear, quadratic, cubic (Cardano), polynomial, and transcendental equations (Brent + Newton multistart solver).
+- Systems of linear equations (`LinearSystemSolver`), inequalities with number-line visualization, and exact trigonometric equations.
+- Symbolic derivatives (`diff`, `diffn`), partial derivatives (`pdiff`), gradients (`grad`), Taylor series, indefinite & definite integrals (`int`, `defint`), limits (`limit`), finite series (`sum`, `prod`), and first-order ODEs (RK4 & Euler).
+- Step-by-step walkthrough with **1-tap LaTeX copy**, **PNG cards**, and **offline vector PDF export**.
 
-### Приложение
-- Сканер и рукописный ввод: съёмка камерой (Tap-to-Focus, Pinch-to-Zoom, ручной кроп после фото) или рисование формулы пальцем прямо на холсте, полностью офлайн нейросеть CoMER INT8 ONNX (Apache-2.0) с парсером LaTeX → MathFlow.
-- История вычислений на Room: поиск, фильтры, избранное, удаление.
-- Настройки: светлая, тёмная и AMOLED-темы плюс пять акцентных палитр (Samsung Blue, Violet, Emerald, Rose, Graphite).
-- Режим «уменьшить движение» уважает системную настройку доступности.
-- Экран онбординга, быстрые ярлыки (ShortcutRouting).
+### Interactive Studios
+- **2D Graphs:** explicit, implicit (`x = y^2`), multi-curve (`;`), polar (`r = 1 + cos(θ)`), parametric (`x = cos(t); y = sin(t)`), roots/extrema/intersections, live tangent, draggable definite integral, Desmos-style parameter sliders, and value table (`Start / End / Step`).
+- **3D Surfaces (`z = f(x, y)`):** interactive inertia rotation, wireframe/fill modes, and `z₀` contour slice (Marching Squares).
+- **Live Sheet 2.0:** Room-backed multi-sheet reactive notebook, custom templates, drag-to-scrub numbers, contextual `I` vs `i`, inline mini-plots, and PDF/PNG/text export.
+- **Offline Formula Scanner:** camera (Tap-to-Focus, Pinch-to-Zoom, manual crop), gallery, and finger handwriting powered by bundled CoMER INT8 ONNX (Apache-2.0).
+- **More Studios:** 3D Geometry (10 solids + animated unfolded nets), 2D Geometry & 2×2 matrix morphing, Interactive Unit Circle, Statistics & Hypothesis Tests (t-test, Welch, paired, chi-square, CI), 64-bit Bitwise BASE-N with built-in hex keypad, 25-category Unit Converter (160+ units), and Offline Finance (loans, mortgage, deposits, discounts, VAT).
 
-## Синтаксис графиков — шпаргалка
+---
 
-| Ввод | Результат |
-|---|---|
-| `sin(x) + cos(2x)` | обычный график |
-| `x = y^2` | неявная кривая |
-| `sin(x); x^2` | две кривые на одном полотне |
-| `r = 1 + cos(θ)` | полярный график (кардиоида) |
-| `x = cos(t); y = sin(t)` | параметрическая окружность |
-| `diff(x^3 + sin(x); x)` | график производной |
+## Architecture
 
-Разделитель «;» вне скобок работает как разделитель графиков; внутри `diff(...)` и `int(...)` он остаётся разделителем аргументов.
-
-## Архитектура
-
-```
+```text
 app/src/main/java/com/mathflow/app/
-├── engine/    — вся математика: чистый Kotlin, без Android-зависимостей
-├── input/     — модель документа ввода и контроллер клавиатуры
-├── ui/        — Jetpack Compose экраны, клавиатура, графики, 3D-просмотр
-└── data/      — Room (история), DataStore (настройки), переменные
+├── engine/    — Pure-Kotlin math, CAS, calculus, ODE, 3D, OCR, & EngineLocale (zero Android deps)
+├── input/     — 2D MathFieldDocument AST & keypad controller (pure Kotlin)
+├── ui/        — Jetpack Compose Material 3 screens, adaptive layouts, Canvas studios, PDF/PNG export
+└── data/      — Room (History & Live Sheets), Preferences DataStore (Settings & Variables)
 ```
 
-Движок намеренно отделён от UI: `engine/` и `input/` компилируются и тестируются как чистый Kotlin/JVM. Подробности — в `docs/ARCHITECTURE.md` и `docs/TECHNICAL_SPEC.md`.
+---
 
-## Сборка
+## Building & Testing
 
-1. Установить актуальную стабильную Android Studio и JDK 17.
-2. Открыть папку `MathFlow` как Gradle-проект.
-3. Установить Android SDK Platform 36 и Build Tools из SDK Manager.
-4. Дождаться синхронизации Gradle.
-5. Запустить конфигурацию `app` на эмуляторе или Android-устройстве.
-
-В репозитории есть Gradle Wrapper 8.13: используйте `./gradlew` (`.\gradlew.bat` в Windows).
-
-Release-сборка задаёт версию тегом и параметром: `./gradlew assembleRelease -PversionName=v3.0.1`; `versionCode` выводится из semver автоматически (`30001`).
-
-## Тесты
+Requirements: **JDK 17**, **Android SDK Platform 36**, **Gradle Wrapper 8.13**.
 
 ```bash
-./gradlew test
+# Run JVM unit tests
+./gradlew :app:testDebugUnitTest
+
+# Run Android Lint (0 errors, 0 MissingTranslation, 0 Aligned16KB)
+./gradlew :app:lintDebug
+
+# Run Compose & Room instrumented tests on an emulator/device
+./gradlew :app:connectedDebugAndroidTest
+
+# Run the two release builds separately. ABI filters apply to the entire invocation.
+# Direct APK for arm64-v8a, with a strict limit of 18,000,000 bytes
+./gradlew :app:assembleRelease -PreleaseAbis=arm64-v8a -PversionName=v3.5.0
+
+# Build multi-ABI release App Bundle (arm64-v8a + armeabi-v7a, language split disabled)
+./gradlew :app:bundleRelease -PreleaseAbis=arm64-v8a,armeabi-v7a -PversionName=v3.5.0
 ```
 
-В Windows: `.\gradlew.bat test`. Актуальное состояние: 316 unit-тестов в 59 тестовых файлах (см. `docs/PROJECT_STATUS.md`).
-
-## CI
-
-- `.github/workflows/ci.yml` — на каждый push и PR в `main`: lint и unit-тесты.
-- `.github/workflows/release.yml` — на теги `v*`: проверка соответствия тега и `versionName`, сборка и публикация Release.
-
-## Техническая база
-
-- `minSdk = 26` (Android 8.0), `compileSdk = 36`, `targetSdk = 36`.
-- Kotlin 2.2.21, Android Gradle Plugin 8.13.2, Gradle 8.13.
-- Compose BOM 2026.06.00, Material 3.
-- Room 2.8.5, Preferences DataStore 1.3.0.
-
-Версии закреплены в `gradle/libs.versions.toml`.
-
-## Точность и ограничения
-
-- Численный слой использует `Double`; для этого существует слой точной арифметики (`Rational`, `Polynomial`, `RadicalMath`), но не каждый сценарий сводится к точным вычислениям — там, где точность недостижима, движок честно возвращает число с плавающей точкой.
-- Определённые интегралы и производные считаются численно/аналитически в пределах реализованных правил; экзотические случаи могут возвращать ошибку вместо ответа — это поведение по умолчанию, а не падение.
-- Для многопеременных функций поддерживаются символьные частные производные (`pdiff`) и градиент (`grad`), а для обыкновенных дифференциальных уравнений первого порядка — численные методы Эйлера и RK4 (`OdeSolver`).
+See [CHANGELOG.md](CHANGELOG.md) for full release history and [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md) for offline privacy guarantees.

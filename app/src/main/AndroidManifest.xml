@@ -23,6 +23,7 @@
         android:theme="@style/Theme.MathFlow.Splash">
         <activity
             android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MathFlow.Splash"

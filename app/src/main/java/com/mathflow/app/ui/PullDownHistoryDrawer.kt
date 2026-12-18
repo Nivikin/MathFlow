@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -154,7 +155,7 @@ internal fun PullDownHistoryDrawer(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Последние расчёты",
+                    text = stringResource(R.string.calc_recent_title),
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
                     color = colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold
@@ -166,7 +167,7 @@ internal fun PullDownHistoryDrawer(
                     contentColor = colorScheme.onSurfaceVariant
                 ) {
                     Text(
-                        text = "Скрыть",
+                        text = stringResource(R.string.common_hide),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
@@ -175,14 +176,14 @@ internal fun PullDownHistoryDrawer(
             if (entries.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Пока нет вычислений",
+                        text = stringResource(R.string.calc_recent_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 Text(
-                    text = "Нажатие — вставить результат · Удержание — открыть выражение",
+                    text = stringResource(R.string.calc_recent_hint),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                     modifier = Modifier.padding(bottom = 6.dp)

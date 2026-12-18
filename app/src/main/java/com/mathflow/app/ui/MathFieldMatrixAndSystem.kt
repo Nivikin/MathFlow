@@ -56,6 +56,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import com.mathflow.app.R
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.semantics.contentDescription
@@ -183,7 +185,7 @@ internal fun MathSystemNodeView(
             }
             if (!readOnly && node.rows.size < 6) {
                 AtomText(
-                    text = "+ строка",
+                    text = stringResource(R.string.mf_add_row),
                     fontSize = 11.sp,
                     color = primary,
                     modifier = Modifier
@@ -305,22 +307,22 @@ internal fun MathMatrixNodeView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (node.rows < 6) {
-                    MatrixActionBadge("+стр", primary) {
+                    MatrixActionBadge(stringResource(R.string.mf_mat_add_row), primary) {
                         onSystemAction(SystemRowAction.MatrixAddRow(path, nodeIndex))
                     }
                 }
                 if (node.rows > 1) {
-                    MatrixActionBadge("−стр", baseColor.copy(alpha = 0.75f)) {
+                    MatrixActionBadge(stringResource(R.string.mf_mat_rem_row), baseColor.copy(alpha = 0.75f)) {
                         onSystemAction(SystemRowAction.MatrixRemoveRow(path, nodeIndex))
                     }
                 }
                 if (node.cols < 6) {
-                    MatrixActionBadge("+стлб", primary) {
+                    MatrixActionBadge(stringResource(R.string.mf_mat_add_col), primary) {
                         onSystemAction(SystemRowAction.MatrixAddCol(path, nodeIndex))
                     }
                 }
                 if (node.cols > 1) {
-                    MatrixActionBadge("−стлб", baseColor.copy(alpha = 0.75f)) {
+                    MatrixActionBadge(stringResource(R.string.mf_mat_rem_col), baseColor.copy(alpha = 0.75f)) {
                         onSystemAction(SystemRowAction.MatrixRemoveCol(path, nodeIndex))
                     }
                 }

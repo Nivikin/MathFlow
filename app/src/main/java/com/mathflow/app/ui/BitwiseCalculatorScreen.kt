@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.ui.components.CopyFeedbackBanner
 import com.mathflow.app.ui.components.LiquidPanelCard
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
@@ -45,16 +48,22 @@ import com.mathflow.app.ui.components.MathFlowChromeTokens
 import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.components.rememberCopyController
 
-enum class BitWidthMode(val label: String, val bits: Int) {
-    B8("8", 8),
-    B16("16", 16),
-    B32("32", 32),
-    B64("64 бит", 64)
+enum class BitWidthMode(private val labelRu: String, private val labelEn: String, val bits: Int) {
+    B8("8", "8", 8),
+    B16("16", "16", 16),
+    B32("32", "32", 32),
+    B64("64 бит", "64-bit", 64);
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
-private enum class HexKeypadTarget(val label: String) {
-    REG_A("Ввод в A"),
-    REG_B("Ввод в B")
+private enum class HexKeypadTarget(private val labelRu: String, private val labelEn: String) {
+    REG_A("Ввод в A", "Input A"),
+    REG_B("Ввод в B", "Input B");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
 /** Pure-Kotlin 8/16/32/64-bit unsigned/signed bitwise formatting & math helpers (safe for 64-bit). */
@@ -157,7 +166,7 @@ fun BitwiseCalculatorScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
-                    title = "Битовый BASE-N",
+                    title = stringResource(R.string.bit_title),
                     onBack = onClose,
                     actions = {
                         LiquidTogglePill(
@@ -333,7 +342,7 @@ fun BitwiseCalculatorScreen(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f).height(44.dp)
                                     ) {
-                                        Text("⌫ Стереть", fontSize = 12.sp)
+                                        Text(stringResource(R.string.bit_erase), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -343,7 +352,12 @@ fun BitwiseCalculatorScreen(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f).height(44.dp)
                                     ) {
-                                        Text("Очистить ${if (activeTarget == HexKeypadTarget.REG_A) "A" else "B"}", fontSize = 12.sp)
+                                        Text(
+                                    stringResource(R.string.bit_clear_reg, if (activeTarget == HexKeypadTarget.REG_A) "A" else "B"),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                     }
                                 }
                             }
@@ -396,6 +410,7 @@ fun BitwiseCalculatorScreen(
                                     ) {
                                         for (bit in hiBit downTo loBit) {
                                             val isSet = ((masked ushr bit) and 1L) != 0L
+                                            val bitDesc = stringResource(R.string.bit_cell_desc, bit, if (isSet) "1" else "0")
                                             Surface(
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -406,7 +421,7 @@ fun BitwiseCalculatorScreen(
                                                 contentColor = if (isSet) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .semantics { contentDescription = "Бит $bit: ${if (isSet) "1" else "0"}" }
+                                                    .semantics { contentDescription = bitDesc }
                                             ) {
                                                 Text(
                                                     text = if (isSet) "1" else "0",
@@ -433,7 +448,7 @@ fun BitwiseCalculatorScreen(
                             .padding(bottom = 12.dp)
                             .height(48.dp)
                     ) {
-                        Text("Вставить $displayDec в калькулятор", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bit_insert_calc, displayDec), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

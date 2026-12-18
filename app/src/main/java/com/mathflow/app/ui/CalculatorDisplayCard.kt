@@ -208,7 +208,15 @@ fun CalculatorDisplayCard(
         }
     }
 
-    val sheenPrimary = colorScheme.primary
+    val sheenBrush = remember(colorScheme.primary) {
+        Brush.horizontalGradient(
+            0f to Color.Transparent,
+            0.25f to colorScheme.primary.copy(alpha = 0.65f),
+            0.5f to Color.White.copy(alpha = 0.80f),
+            0.75f to colorScheme.primary.copy(alpha = 0.65f),
+            1f to Color.Transparent
+        )
+    }
     val exprVerticalScroll = rememberScrollState()
     val chipsScroll = rememberScrollState()
     val density = LocalDensity.current
@@ -285,13 +293,8 @@ fun CalculatorDisplayCard(
                 if (sheenAlpha > 0.01f) {
                     val w = size.width
                     drawLine(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            0.25f to sheenPrimary.copy(alpha = 0.65f * sheenAlpha),
-                            0.5f to Color.White.copy(alpha = 0.80f * sheenAlpha),
-                            0.75f to sheenPrimary.copy(alpha = 0.65f * sheenAlpha),
-                            1f to Color.Transparent
-                        ),
+                        brush = sheenBrush,
+                        alpha = sheenAlpha,
                         start = Offset(24.dp.toPx(), 1.5.dp.toPx()),
                         end = Offset(w - 24.dp.toPx(), 1.5.dp.toPx()),
                         strokeWidth = 2.4.dp.toPx()

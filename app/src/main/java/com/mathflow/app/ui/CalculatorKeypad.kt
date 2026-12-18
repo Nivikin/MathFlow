@@ -5,8 +5,7 @@ import com.mathflow.app.ui.theme.currentLiquidPalette
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,7 +17,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,8 +48,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -62,6 +61,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick as accessibilityClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -81,13 +83,13 @@ import com.mathflow.app.engine.PhysicalConstantCategory
 import com.mathflow.app.engine.PhysicalConstantSpec
 import com.mathflow.app.engine.PhysicalConstants
 import com.mathflow.app.ui.components.DirectionalSlideSwitch
-import com.mathflow.app.ui.components.FullMotionDurationScale
 import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.LocalReduceMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 
 @Composable
@@ -365,35 +367,23 @@ fun CalculatorKey(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    val pressedState = interactionSource.collectIsPressedAsState()
     val reduceMotion = LocalReduceMotion.current
     val pressAnim = remember { Animatable(0f) }
-    var wasPressedOnce by remember { mutableStateOf(false) }
+    var touchPoint by remember { mutableStateOf(Offset.Unspecified) }
 
-    LaunchedEffect(pressedState.value, enabled, reduceMotion) {
-        if (reduceMotion || !enabled) {
-            pressAnim.snapTo(0f)
-        } else if (pressedState.value) {
-            wasPressedOnce = true
-            withContext(FullMotionDurationScale) {
-                pressAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 1500f)
-                )
-            }
-        } else if (wasPressedOnce) {
-            withContext(FullMotionDurationScale) {
-                // Guarantee visible tactile cushion even on ultra-fast 15ms taps
-                if (pressAnim.value < 0.72f) {
-                    pressAnim.animateTo(
-                        targetValue = 0.85f,
-                        animationSpec = tween(durationMillis = 36, easing = FastOutSlowInEasing)
-                    )
+    // Collect press/release pairs directly so a fast tap cannot be conflated into
+    // a single Boolean and does not recompose the key or its text.
+    LaunchedEffect(interactionSource, enabled, reduceMotion) {
+        pressAnim.snapTo(0f)
+        if (!enabled) return@LaunchedEffect
+        interactionSource.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+            when {
+                event is PressInteraction.Press -> {
+                    touchPoint = event.pressPosition
+                    pressAnim.snapTo(1f)
                 }
-                pressAnim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f)
-                )
+                reduceMotion || event is PressInteraction.Cancel -> pressAnim.snapTo(0f)
+                else -> pressAnim.animateTo(0f, tween(88, easing = LinearOutSlowInEasing))
             }
         }
     }
@@ -402,7 +392,14 @@ fun CalculatorKey(
 
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val interactiveModifier = if (onRepeatPress != null) {
-        Modifier.pointerInput(enabled) {
+        Modifier.semantics {
+            this.role = Role.Button
+            if (!enabled) disabled()
+            accessibilityClick {
+                if (enabled) latestOnClick()
+                enabled
+            }
+        }.pointerInput(enabled) {
             if (!enabled) return@pointerInput
             coroutineScope {
                 awaitEachGesture {
@@ -465,14 +462,12 @@ fun CalculatorKey(
     Surface(
         modifier = modifier
             .height(height)
-            .graphicsLayer {
-                if (!reduceMotion) {
-                    val s = 1f - 0.068f * pressAnim.value
-                    scaleX = s
-                    scaleY = s
-                }
-            }
             .then(interactiveModifier)
+            .graphicsLayer {
+                val s = if (reduceMotion) 1f else 1f - 0.026f * pressAnim.value
+                scaleX = s
+                scaleY = s
+            }
             .semantics {
                 contentDescription = buildAccessibleKeyDescription(label, secondaryLabel)
             },
@@ -491,25 +486,35 @@ fun CalculatorKey(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithContent {
-                    if (primaryGlassBrush != null && enabled) {
-                        drawRect(brush = primaryGlassBrush)
-                    }
-                    drawContent()
-                    if (topGlintBrush != null) {
-                        drawLine(
-                            brush = topGlintBrush,
-                            start = Offset(12f, 1.5f),
-                            end = Offset(size.width - 12f, 1.5f),
-                            strokeWidth = 1.4f
+                .drawWithCache {
+                    // Rebuild the lens for a new contact, never for a frame of the fade.
+                    val point = touchPoint
+                    val tint = if (primaryGlassBrush != null) Color.White else colorScheme.primary
+                    val lens = if (point.isSpecified && size.minDimension > 0f) {
+                        Brush.radialGradient(
+                            colors = listOf(
+                                tint.copy(alpha = if (isDark) 0.28f else 0.21f),
+                                tint.copy(alpha = 0.045f)
+                            ),
+                            center = Offset(point.x.coerceIn(0f, size.width), point.y.coerceIn(0f, size.height)),
+                            radius = size.maxDimension * 0.85f
                         )
-                    }
-                    val glow = pressAnim.value
-                    if (glow > 0.01f) {
-                        drawRect(
-                            color = (if (resolvedRole == KeypadKeyRole.PRIMARY_GLASS) Color.White else colorScheme.primary)
-                                .copy(alpha = (if (isDark) 0.18f else 0.14f) * glow)
-                        )
+                    } else null
+                    onDrawBehind {
+                        if (primaryGlassBrush != null && enabled) drawRect(brush = primaryGlassBrush)
+                        val intensity = pressAnim.value
+                        if (intensity > 0f && enabled) {
+                            if (lens != null) drawRect(brush = lens, alpha = intensity)
+                            else drawRect(color = tint, alpha = 0.14f * intensity)
+                        }
+                        if (topGlintBrush != null) {
+                            drawLine(
+                                brush = topGlintBrush,
+                                start = Offset(12f, 1.5f),
+                                end = Offset(size.width - 12f, 1.5f),
+                                strokeWidth = 1.4f
+                            )
+                        }
                     }
                 }
         ) {
@@ -522,7 +527,7 @@ fun CalculatorKey(
                         lineHeight = if (smallCorner) 10.sp else 10.5.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = foreground.copy(alpha = if (pressedState.value) 0.98f else 0.80f),
+                    color = foreground.copy(alpha = 0.84f),
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.TopEnd).padding(
                         top = if (smallCorner) 2.5.dp else 3.5.dp,

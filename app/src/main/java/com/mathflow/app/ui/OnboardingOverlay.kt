@@ -59,11 +59,15 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.currentLiquidPalette
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
@@ -72,34 +76,53 @@ import kotlin.math.abs
 
 enum class OnboardingStep(
     val stepNumber: Int,
-    val title: String,
-    val description: String,
-    val hint: String
+    private val titleRu: String,
+    private val titleEn: String,
+    private val descRu: String,
+    private val descEn: String,
+    private val hintRu: String,
+    private val hintEn: String
 ) {
     LIVE_SCRUB(
         stepNumber = 1,
-        title = "Живой пересчёт чисел",
-        description = "Удерживайте число в формуле полсекунды и потяните вправо или влево — ответ пересчитается на лету.",
-        hint = "Зажмите «15» в формуле и сдвиньте вправо"
+        titleRu = "Живой пересчёт чисел",
+        titleEn = "Live number scrubbing",
+        descRu = "Удерживайте число в формуле полсекунды и потяните вправо или влево — ответ пересчитается на лету.",
+        descEn = "Press and hold any number in the formula for half a second, then drag left or right to recalculate live.",
+        hintRu = "Зажмите «15» в формуле и сдвиньте вправо",
+        hintEn = "Hold “15” in the formula and drag right"
     ),
     PULL_HISTORY(
         stepNumber = 2,
-        title = "Быстрая история расчётов",
-        description = "Потяните карточку формулы вниз за верхнюю полоску, чтобы быстро вставить недавний результат.",
-        hint = "Потяните верхнюю карточку вниз"
+        titleRu = "Быстрая история расчётов",
+        titleEn = "Quick calculation history",
+        descRu = "Потяните карточку формулы вниз за верхнюю полоску, чтобы быстро вставить недавний результат.",
+        descEn = "Pull down the top handle of the display card to quickly insert a recent result.",
+        hintRu = "Потяните верхнюю карточку вниз",
+        hintEn = "Pull the top display card down"
     ),
     MODE_SLIDER(
         stepNumber = 3,
-        title = "Жидкий слайдер режимов",
-        description = "Коснитесь или проведите пальцем по капсуле режимов: Основные, Алгебра, Триг., Анализ.",
-        hint = "Переключите режим вверху клавиатуры"
+        titleRu = "Жидкий слайдер режимов",
+        titleEn = "Liquid mode slider",
+        descRu = "Коснитесь или проведите пальцем по капсуле режимов: Основные, Алгебра, Триг., Анализ.",
+        descEn = "Tap or swipe the mode pill to switch between Basic, Algebra, Trig, and Analysis.",
+        hintRu = "Переключите режим вверху клавиатуры",
+        hintEn = "Switch the mode above the keypad"
     ),
     SOLVE_AND_CHIPS(
         stepNumber = 4,
-        title = "Точный ответ и шаги решения",
-        description = "Нажмите «=», чтобы увидеть точную дробь с радикалом, десятичный вид и пошаговый разбор.",
-        hint = "Нажмите «=» или «Готово»"
+        titleRu = "Точный ответ и шаги решения",
+        titleEn = "Exact results & step-by-step",
+        descRu = "Нажмите «=», чтобы увидеть точную дробь с радикалом, десятичный вид и пошаговый разбор.",
+        descEn = "Tap “=” to view exact fractions with radicals, decimal approximations, and step-by-step solutions.",
+        hintRu = "Нажмите «=» или «Готово»",
+        hintEn = "Tap “=” or “Done”"
     );
+
+    val title: String get() = EngineStrings.t(titleRu, titleEn)
+    val description: String get() = EngineStrings.t(descRu, descEn)
+    val hint: String get() = EngineStrings.t(hintRu, hintEn)
 
     fun next(): OnboardingStep? = entries.getOrNull(ordinal + 1)
 }
@@ -211,10 +234,11 @@ fun OnboardingOverlay(
     Box(modifier = modifier.fillMaxSize()) {
         // Non-blocking translucent spotlight scrim using single EvenOdd Path.
         // Deliberately does NOT read infinite phaseState -> 0 full-screen redraws per second once spotlight settles!
+        val spotlightDesc = stringResource(R.string.onb_spotlight_cd, step.stepNumber, step.title)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = "Подсветка шага обучения ${step.stepNumber}: ${step.title}" }
+                .semantics { contentDescription = spotlightDesc }
         ) {
             scrimPath.reset()
             scrimPath.addRect(Rect(0f, 0f, size.width, size.height))
@@ -301,7 +325,7 @@ fun OnboardingOverlay(
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Шаг ${activeStep.stepNumber} из ${OnboardingStep.entries.size}",
+                                    text = stringResource(R.string.onb_step_counter, activeStep.stepNumber, OnboardingStep.entries.size),
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = primaryColor,
                                     fontWeight = FontWeight.SemiBold
@@ -334,7 +358,7 @@ fun OnboardingOverlay(
                             )
                         ) {
                             Text(
-                                text = if (stepCompleted) "Отлично! Переходим дальше…" else activeStep.hint,
+                                text = if (stepCompleted) stringResource(R.string.onb_step_done) else activeStep.hint,
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                                 color = if (stepCompleted) Color(0xFF28B463) else primaryColor,
                                 fontWeight = FontWeight.SemiBold,
@@ -350,7 +374,7 @@ fun OnboardingOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     TextButton(onClick = onSkipAll) {
-                        Text("Пропустить", color = colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.onb_skip), color = colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -383,9 +407,11 @@ fun OnboardingOverlay(
                             )
                         ) {
                             Text(
-                                text = if (isLast) "Готово" else "Далее",
+                                text = if (isLast) stringResource(R.string.common_done) else stringResource(R.string.onb_next),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

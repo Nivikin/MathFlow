@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.LiveSheetEngine
 import kotlinx.coroutines.flow.Flow
 
@@ -57,7 +58,7 @@ class LiveSheetRepository(private val dao: LiveSheetDao) {
         val seedLines = legacyLines?.takeIf { it.any { line -> line.isNotBlank() } }
             ?: LiveSheetEngine.BUILT_IN_PRESETS.first().lines
         val title = LiveSheetEngine.BUILT_IN_PRESETS.firstOrNull { it.lines == seedLines }?.title
-            ?: "Основной лист"
+            ?: EngineStrings.t("Основной лист", "Main sheet")
         return dao.insert(
             LiveSheetEntity(
                 title = title,
@@ -70,7 +71,7 @@ class LiveSheetRepository(private val dao: LiveSheetDao) {
 
     suspend fun createSheet(title: String, lines: List<String>): Long = dao.insert(
         LiveSheetEntity(
-            title = title.trim().ifEmpty { "Новый лист" },
+            title = title.trim().ifEmpty { EngineStrings.t("Новый лист", "New sheet") },
             linesSerialized = serializeLines(lines),
             isTemplate = false,
             updatedAt = System.currentTimeMillis()
@@ -79,7 +80,7 @@ class LiveSheetRepository(private val dao: LiveSheetDao) {
 
     suspend fun saveAsTemplate(title: String, lines: List<String>): Long = dao.insert(
         LiveSheetEntity(
-            title = title.trim().ifEmpty { "Мой шаблон" },
+            title = title.trim().ifEmpty { EngineStrings.t("Мой шаблон", "My template") },
             linesSerialized = serializeLines(lines),
             isTemplate = true,
             updatedAt = System.currentTimeMillis()

@@ -47,15 +47,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,9 +111,13 @@ import com.mathflow.app.input.MathSlotRef
 import com.mathflow.app.ui.components.LiquidTogglePill
 import kotlinx.coroutines.launch
 
+private val CalculatorSaver = Saver<CalculatorViewModel, String>(
+    save = { it.snapshotDocument() },
+    restore = { CalculatorViewModel(it) }
+)
+
 @Composable
 fun CalculatorScreen(
-    historyCount: Int,
     recentHistory: List<CalculationEntity> = emptyList(),
     lastHistoryAnswer: String? = null,
     settings: AppSettings,
@@ -142,8 +145,7 @@ fun CalculatorScreen(
     onboardingReplayNonce: Long = 0L,
     onCompleteOnboarding: () -> Unit = {}
 ) {
-    var savedDocumentEncoded by rememberSaveable { mutableStateOf("") }
-    val vm = remember { CalculatorViewModel(savedDocumentEncoded) }
+    val vm = rememberSaveable(saver = CalculatorSaver) { CalculatorViewModel() }
     var expandedKeyboardOpen by rememberSaveable { mutableStateOf(false) }
     var expandedTab by rememberSaveable { mutableStateOf(ExpandedKeyboardTab.ANALYSIS) }
     var historyDrawerOpen by rememberSaveable { mutableStateOf(false) }
@@ -276,11 +278,8 @@ fun CalculatorScreen(
     ) {
         vm.updateEnvironment(settings, lastHistoryAnswer, userVariables, appLanguage)
     }
-    SideEffect {
+    LaunchedEffect(vm.serializedExpression) {
         onExpressionUpdated(vm.serializedExpression)
-    }
-    LaunchedEffect(vm.encodedDocument) {
-        savedDocumentEncoded = vm.encodedDocument
     }
     LaunchedEffect(vm.isScrubbing) {
         onScrubbingChanged(vm.isScrubbing)
@@ -299,13 +298,6 @@ fun CalculatorScreen(
             onUpdate = { path, start, end, next -> vm.updateNumberScrub(path, start, end, next) },
             onEnd = { commit -> vm.endNumberScrub(commit) }
         )
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            vm.flushEncodedDocumentNow()
-            vm.flushPendingRecord(onSaveCalculation)
-        }
     }
 
     LaunchedEffect(restoredCalculation?.nonce) {
@@ -534,9 +526,11 @@ fun CalculatorScreen(
     }
     val isIncomplete = evaluated.validation.status == ExpressionStatus.INCOMPLETE && vm.errorMessage.isBlank()
     val continueInputHint = stringResource(R.string.calc_continue_input)
-    val displayResultText = vm.errorMessage.ifBlank {
-        if (activeDisplayRaw.isNotBlank()) MathDisplayFormatter.format(activeDisplayRaw, decSep, settings.groupingEnabled)
-        else evaluated.validation.message ?: if (evaluated.validation.status == ExpressionStatus.INCOMPLETE) continueInputHint else ""
+    val displayResultText = remember(vm.errorMessage, activeDisplayRaw, decSep, settings.groupingEnabled, evaluated.validation, continueInputHint) {
+        vm.errorMessage.ifBlank {
+            if (activeDisplayRaw.isNotBlank()) MathDisplayFormatter.format(activeDisplayRaw, decSep, settings.groupingEnabled)
+            else evaluated.validation.message ?: if (evaluated.validation.status == ExpressionStatus.INCOMPLETE) continueInputHint else ""
+        }
     }
 
     val performSmartPaste: () -> Unit = remember(context, triggerHaptic) {

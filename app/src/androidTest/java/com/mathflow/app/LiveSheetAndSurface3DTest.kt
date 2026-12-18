@@ -16,6 +16,7 @@ import com.mathflow.app.data.LiveSheetRepository
 import com.mathflow.app.ui.LiveSheetScreen
 import com.mathflow.app.ui.Surface3DScreen
 import com.mathflow.app.ui.theme.LocalLiquidPalette
+import com.mathflow.app.ui.theme.LocalizedAppContainer
 import com.mathflow.app.ui.theme.MathFlowTheme
 import com.mathflow.app.ui.theme.rememberLiquidVisualPalette
 import org.junit.Assert.assertTrue
@@ -49,17 +50,19 @@ class LiveSheetAndSurface3DTest {
         )
 
         composeRule.setContent {
-            MathFlowTheme(settings = AppSettings()) {
-                val palette = rememberLiquidVisualPalette(isDark = false, isAmoled = false)
-                CompositionLocalProvider(LocalLiquidPalette provides palette) {
-                    LiveSheetScreen(
-                        angleMode = "DEG",
-                        precision = 8,
-                        decimalSeparator = ',',
-                        userVariables = emptyMap(),
-                        sheets = listOf(sheet1, sheet2),
-                        onClose = {}
-                    )
+            LocalizedAppContainer(appLanguageSetting = "RU") {
+                MathFlowTheme(settings = AppSettings(appLanguage = "RU")) {
+                    val palette = rememberLiquidVisualPalette(isDark = false, isAmoled = false)
+                    CompositionLocalProvider(LocalLiquidPalette provides palette) {
+                        LiveSheetScreen(
+                            angleMode = "DEG",
+                            precision = 8,
+                            decimalSeparator = ',',
+                            userVariables = emptyMap(),
+                            sheets = listOf(sheet1, sheet2),
+                            onClose = {}
+                        )
+                    }
                 }
             }
         }
@@ -84,23 +87,25 @@ class LiveSheetAndSurface3DTest {
     }
 
     @Test
-    fun surface3DScreen_selectsSpherePresetAndEnablesZSlice() {
+    fun surface3DScreen_selectsSpherePresetAndEnablesZSliceInEnglish() {
         composeRule.setContent {
-            MathFlowTheme(settings = AppSettings()) {
-                val palette = rememberLiquidVisualPalette(isDark = true, isAmoled = false)
-                CompositionLocalProvider(LocalLiquidPalette provides palette) {
-                    Surface3DScreen(
-                        angleMode = "RAD",
-                        decimalSeparator = ',',
-                        onClose = {}
-                    )
+            LocalizedAppContainer(appLanguageSetting = "EN") {
+                MathFlowTheme(settings = AppSettings(appLanguage = "EN")) {
+                    val palette = rememberLiquidVisualPalette(isDark = true, isAmoled = false)
+                    CompositionLocalProvider(LocalLiquidPalette provides palette) {
+                        Surface3DScreen(
+                            angleMode = "RAD",
+                            decimalSeparator = '.',
+                            onClose = {}
+                        )
+                    }
                 }
             }
         }
 
-        composeRule.onAllNodesWithText("Сфера +").onFirst().performClick()
+        composeRule.onAllNodesWithText("Sphere +").onFirst().performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("Срез z").onFirst().assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithText("Slice z").onFirst().assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 8_000) {
             composeRule.onAllNodesWithText("z₀ =", substring = true).fetchSemanticsNodes().isNotEmpty()
         }

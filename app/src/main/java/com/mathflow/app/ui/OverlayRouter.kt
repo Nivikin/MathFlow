@@ -75,7 +75,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.LiveSheetRepository
 import com.mathflow.app.data.CalculationDatabase
-import com.mathflow.app.data.CalculationEntity
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.data.CalculationRepository
 import com.mathflow.app.data.CrashReportManager
@@ -107,7 +106,7 @@ internal fun OverlayRouter(
     userVariableRepository: UserVariableRepository,
     settings: AppSettings,
     userVariables: Map<String, UserVariable>,
-    history: List<CalculationEntity>,
+    lastHistoryAnswer: String?,
     onCloseTopOverlay: () -> Unit,
     onPushOverlay: (AppOverlay) -> Unit,
     onInsertToCalculator: (String) -> Unit,
@@ -165,7 +164,7 @@ internal fun OverlayRouter(
             angleMode = settings.angleMode,
             precision = settings.precision,
             decimalSeparator = settings.decimalSeparatorChar,
-            lastAnswer = history.firstOrNull { it.calculationType != "ALGEBRA" }?.result,
+            lastAnswer = lastHistoryAnswer,
             onSaveVariable = { variable ->
                 scope.launch { userVariableRepository.saveVariable(variable) }
             },

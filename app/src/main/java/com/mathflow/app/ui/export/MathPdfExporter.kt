@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import androidx.core.graphics.toColorInt
+import com.mathflow.app.engine.EngineStrings
 import java.io.File
 import java.io.FileOutputStream
 
@@ -187,7 +188,10 @@ object MathPdfExporter {
                     }
                 }
                 canvas.drawText(
-                    "MathFlow (офлайн) · стр. ${pagePlan.pageNumber}/${pages.size}",
+                    EngineStrings.t(
+                        "MathFlow (офлайн) · стр. ${pagePlan.pageNumber}/${pages.size}",
+                        "MathFlow (offline) · p. ${pagePlan.pageNumber}/${pages.size}"
+                    ),
                     MARGIN_PT,
                     A4_HEIGHT_PT - 24f,
                     detailPaint
@@ -211,7 +215,7 @@ object MathPdfExporter {
                 putExtra(Intent.EXTRA_SUBJECT, "MathFlow — $title")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Экспорт PDF MathFlow"))
+            context.startActivity(Intent.createChooser(shareIntent, EngineStrings.t("Экспорт PDF MathFlow", "Export MathFlow PDF")))
             true
         } finally {
             pdf.close()

@@ -13,6 +13,31 @@ import kotlin.test.assertTrue
 
 class DatabaseMigrationTest {
 
+    @Test
+    fun migrationToSixKeepsFavoritesAndExistingDocuments() {
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { st ->
+                extractInitSqlStatements(4).forEach { st.execute(it) }
+                val db = jdbcAsSupportDb(conn)
+                CalculationDatabase.MIGRATION_4_5.migrate(db)
+                st.execute("INSERT INTO calculations (expression,result,createdAt,angleMode,calculationType,isFavorite,encodedDocument) VALUES ('1/3','≈ 0.33',1,'DEG','BASIC',1,'doc')")
+                st.execute("INSERT INTO live_sheets (title,linesSerialized,isTemplate,updatedAt) VALUES ('test','1/3',0,1)")
+                CalculationDatabase.MIGRATION_5_6.migrate(db)
+                st.executeQuery("SELECT * FROM calculations").use { row ->
+                    assertTrue(row.next())
+                    assertEquals(1, row.getInt("isFavorite"))
+                    assertEquals("doc", row.getString("encodedDocument"))
+                    assertEquals("≈ 0.33", row.getString("result"))
+                    assertNull(row.getString("scalarAnswer"))
+                }
+                st.executeQuery("SELECT linesSerialized FROM live_sheets").use { row ->
+                    assertTrue(row.next())
+                    assertEquals("1/3", row.getString(1))
+                }
+            }
+        }
+    }
+
     private fun resolveSchemaFile(version: Int): File {
         val candidates = listOf(
             File("schemas/com.mathflow.app.data.CalculationDatabase/$version.json"),

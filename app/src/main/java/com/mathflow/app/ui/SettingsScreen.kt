@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import com.mathflow.app.ui.components.LiquidSegmentedSlider
 import com.mathflow.app.ui.components.MathFlowTopBar
 import com.mathflow.app.ui.components.LiquidTogglePill
 import com.mathflow.app.ui.theme.AccentPalette
+import com.mathflow.app.ui.theme.AppLocaleManager
 import com.mathflow.app.ui.theme.resolveColorScheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,7 +92,7 @@ fun SettingsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             MathFlowTopBar(
-                title = "Настройки",
+                title = stringResource(R.string.settings_title),
                 onBack = onBack
             )
         }
@@ -103,13 +105,35 @@ fun SettingsScreen(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Section 1: Appearance & Themes (One UI 9 live mini-previews + Liquid slider)
-            SettingsGroup(title = "Тема и цвета", description = "Стиль Samsung One UI 9") {
+            // Language section (instant switch on Android 26+ + LocaleManager sync on API 33+)
+            SettingsGroup(
+                title = stringResource(R.string.settings_lang_group),
+                description = stringResource(R.string.settings_lang_desc)
+            ) {
                 SegmentedPillRow(
                     options = listOf(
-                        "SYSTEM" to "Система",
-                        "LIGHT" to "Светлая",
-                        "DARK" to "Тёмная",
+                        "SYSTEM" to stringResource(R.string.settings_lang_system),
+                        "RU" to stringResource(R.string.settings_lang_ru),
+                        "EN" to stringResource(R.string.settings_lang_en)
+                    ),
+                    selectedValue = settings.appLanguage,
+                    onSelect = { langId ->
+                        AppLocaleManager.syncSystemApplicationLocales(context, langId)
+                        scope.launch { settingsRepository.setAppLanguage(langId) }
+                    }
+                )
+            }
+
+            // Section 1: Appearance & Themes (One UI 9 live mini-previews + Liquid slider)
+            SettingsGroup(
+                title = stringResource(R.string.settings_theme_group),
+                description = stringResource(R.string.settings_theme_desc)
+            ) {
+                SegmentedPillRow(
+                    options = listOf(
+                        "SYSTEM" to stringResource(R.string.settings_theme_system),
+                        "LIGHT" to stringResource(R.string.settings_theme_light),
+                        "DARK" to stringResource(R.string.settings_theme_dark),
                         "AMOLED" to "AMOLED"
                     ),
                     selectedValue = settings.themeMode,
@@ -121,9 +145,9 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        "SYSTEM" to "Системная",
-                        "LIGHT" to "Светлая",
-                        "DARK" to "Тёмная",
+                        "SYSTEM" to stringResource(R.string.settings_theme_system_tile),
+                        "LIGHT" to stringResource(R.string.settings_theme_light),
+                        "DARK" to stringResource(R.string.settings_theme_dark),
                         "AMOLED" to "AMOLED"
                     ).forEach { (modeId, label) ->
                         val previewColors = resolveColorScheme(
@@ -148,7 +172,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Цветовой акцент",
+                    stringResource(R.string.settings_accent_color),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -196,8 +220,8 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(8.dp))
                 SettingsSwitchRow(
-                    title = "Динамические цвета (Material You)",
-                    subtitle = if (dynamicSupported) "Адаптация под обои системы" else "Доступно на Android 12+",
+                    title = stringResource(R.string.settings_dynamic_color_title),
+                    subtitle = if (dynamicSupported) stringResource(R.string.settings_dynamic_color_sub_ok) else stringResource(R.string.settings_dynamic_color_sub_old),
                     checked = settings.dynamicColor && dynamicSupported,
                     enabled = dynamicSupported,
                     onCheckedChange = { enabled ->
@@ -207,9 +231,12 @@ fun SettingsScreen(
             }
 
             // Section 2: Calculations
-            SettingsGroup(title = "Вычисления", description = "Единицы углов и формат чисел") {
+            SettingsGroup(
+                title = stringResource(R.string.settings_calc_group),
+                description = stringResource(R.string.settings_calc_desc)
+            ) {
                 Text(
-                    "Единица измерения углов",
+                    stringResource(R.string.settings_angle_unit),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -222,7 +249,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Формат чисел",
+                    stringResource(R.string.settings_number_format),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -235,34 +262,37 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Точность округления (знаков)",
+                    stringResource(R.string.settings_precision),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
                 SegmentedPillRow(
-                    options = listOf(2 to "2", 4 to "4", 6 to "6", 8 to "8", 10 to "10"),
+                    options = listOf(2 to "2", 4 to "4", 6 to "6", 8 to "8", 10 to "10", 12 to "12", 15 to "15"),
                     selectedValue = settings.precision,
                     onSelect = { value -> scope.launch { settingsRepository.setPrecision(value) } }
                 )
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Десятичный разделитель",
+                    stringResource(R.string.settings_decimal_sep),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
                 SegmentedPillRow(
-                    options = listOf("," to "Запятая (0,6)", "." to "Точка (0.6)"),
+                    options = listOf(
+                        "," to stringResource(R.string.settings_decimal_comma),
+                        "." to stringResource(R.string.settings_decimal_dot)
+                    ),
                     selectedValue = settings.decimalSeparator,
                     onSelect = { value -> scope.launch { settingsRepository.setDecimalSeparator(value) } }
                 )
 
                 Spacer(Modifier.height(10.dp))
                 SettingsSwitchRow(
-                    title = "Разделители разрядов",
-                    subtitle = "Группировка длинных чисел (123 456)",
+                    title = stringResource(R.string.settings_grouping_title),
+                    subtitle = stringResource(R.string.settings_grouping_sub),
                     checked = settings.groupingEnabled,
                     enabled = true,
                     onCheckedChange = { enabled ->
@@ -271,8 +301,8 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = "Повтор операции по «=»",
-                    subtitle = "2 + 3 = 5, повторное «=» → 8 → 11",
+                    title = stringResource(R.string.settings_repeat_eq_title),
+                    subtitle = stringResource(R.string.settings_repeat_eq_sub),
                     checked = settings.repeatEqualsEnabled,
                     enabled = true,
                     onCheckedChange = { enabled ->
@@ -281,8 +311,8 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = "Приоритет неявного умножения",
-                    subtitle = if (settings.implicitMultHigherPrecedence) "6 ÷ 2(1+2) = 1 (как в учебниках)" else "6 ÷ 2(1+2) = 9 (слева направо)",
+                    title = stringResource(R.string.settings_implicit_mult_title),
+                    subtitle = if (settings.implicitMultHigherPrecedence) stringResource(R.string.settings_implicit_mult_high) else stringResource(R.string.settings_implicit_mult_ltr),
                     checked = settings.implicitMultHigherPrecedence,
                     enabled = true,
                     onCheckedChange = { enabled ->
@@ -292,10 +322,13 @@ fun SettingsScreen(
             }
 
             // Section 3: Keyboard & Ergonomics
-            SettingsGroup(title = "Клавиатура и отклик", description = "Эргономика одной руки") {
+            SettingsGroup(
+                title = stringResource(R.string.settings_kb_group),
+                description = stringResource(R.string.settings_kb_desc)
+            ) {
                 SettingsSwitchRow(
-                    title = "Тактильная отдача клавиш",
-                    subtitle = "Виброотклик при нажатии",
+                    title = stringResource(R.string.settings_haptics_title),
+                    subtitle = stringResource(R.string.settings_haptics_sub),
                     checked = settings.hapticsEnabled,
                     enabled = true,
                     onCheckedChange = { enabled ->
@@ -304,8 +337,8 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 SettingsSwitchRow(
-                    title = "Звук нажатия клавиш",
-                    subtitle = "Тихий системный клик при вводе",
+                    title = stringResource(R.string.settings_sound_title),
+                    subtitle = stringResource(R.string.settings_sound_sub),
                     checked = settings.soundEnabled,
                     enabled = true,
                     onCheckedChange = { enabled ->
@@ -314,31 +347,34 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Высота клавиатуры",
+                    stringResource(R.string.settings_kb_height),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
                 SegmentedPillRow(
                     options = listOf(
-                        "COMPACT" to "Компактная",
-                        "STANDARD" to "Стандартная",
-                        "LARGE" to "Крупная"
+                        "COMPACT" to stringResource(R.string.settings_kb_compact),
+                        "STANDARD" to stringResource(R.string.settings_kb_standard),
+                        "LARGE" to stringResource(R.string.settings_kb_large)
                     ),
                     selectedValue = settings.keypadHeightMode,
                     onSelect = { value -> scope.launch { settingsRepository.setKeypadHeightMode(value) } }
                 )
             }
 
-            SettingsGroup(title = "О приложении", description = "Автономная работа без сети и слежения") {
+            SettingsGroup(
+                title = stringResource(R.string.settings_about_group),
+                description = stringResource(R.string.settings_about_desc)
+            ) {
                 Text(
-                    "MathFlow работает полностью офлайн на устройстве и не запрашивает разрешение на интернет.",
+                    stringResource(R.string.settings_about_offline_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Версия ${BuildConfig.VERSION_NAME} · One UI 9 Edition",
+                    stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -349,7 +385,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Повторить обучение")
+                    Text(stringResource(R.string.settings_replay_onboarding), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val savedCrash = crashReport
                 if (savedCrash != null) {
@@ -365,7 +401,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                "Сохранён офлайн-отчёт о последнем сбое",
+                                stringResource(R.string.settings_crash_saved),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -381,7 +417,7 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Отправить отчёт", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.settings_crash_send), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 TextButton(
                                     onClick = {
@@ -394,7 +430,7 @@ fun SettingsScreen(
                                         contentColor = MaterialTheme.colorScheme.error
                                     )
                                 ) {
-                                    Text("Удалить")
+                                    Text(stringResource(R.string.common_delete), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -547,10 +583,12 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        val onLabel = stringResource(R.string.common_on)
+        val offLabel = stringResource(R.string.common_off)
         LiquidTogglePill(
             options = listOf(false, true),
             selected = checked,
-            label = { if (it) "Вкл" else "Выкл" },
+            label = { if (it) onLabel else offLabel },
             onSelect = { target ->
                 if (enabled && target != checked) {
                     onCheckedChange(target)

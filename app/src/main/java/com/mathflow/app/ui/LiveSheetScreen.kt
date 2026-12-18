@@ -46,13 +46,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mathflow.app.R
 import com.mathflow.app.data.LiveSheetEntity
 import com.mathflow.app.engine.AngleMode
 import com.mathflow.app.engine.CompiledGraphSpec
@@ -99,9 +102,10 @@ fun LiveSheetScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
-    val copyController = rememberCopyController("MathFlow Лист")
+    val copyController = rememberCopyController(stringResource(R.string.sheet_clip_label))
     val angle = AngleMode.fromCode(angleMode)
 
     var nextId by remember { mutableLongStateOf(100L) }
@@ -147,7 +151,8 @@ fun LiveSheetScreen(
     val activeSheet = remember(sheets, activeSheetId) {
         sheets.firstOrNull { it.id == activeSheetId }
     }
-    val activeTitle = activeSheet?.title ?: "Живой лист"
+    val defaultSheetTitle = stringResource(R.string.sheet_title)
+    val activeTitle = activeSheet?.title ?: defaultSheetTitle
 
     // Debounced persistence into Room (active sheet) or legacy fallback
     LaunchedEffect(lines, activeSheetId) {
@@ -192,12 +197,12 @@ fun LiveSheetScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 MathFlowTopBar(
-                    title = "Живой лист",
+                    title = stringResource(R.string.sheet_title),
                     onBack = onClose,
                     actions = {
                         if (lastValidResult != null) {
                             LiquidHeaderActionPill(
-                                text = "В кальк.",
+                                text = stringResource(R.string.sheet_to_calc),
                                 emphasized = true,
                                 onClick = {
                                     val scalar = evaluated.lastOrNull { !it.isError && it.numericValue != null }
@@ -214,18 +219,18 @@ fun LiveSheetScreen(
                                 val sections = evaluated.mapIndexedNotNull { idx, row ->
                                     if (row.text.isBlank()) null
                                     else PdfSection(
-                                        heading = "Строка ${idx + 1}",
+                                        heading = resources.getString(R.string.sheet_pdf_row, idx + 1),
                                         body = if (row.displayResult.isBlank() || row.isError) row.text else "${row.text}  =  ${row.displayResult}",
-                                        detail = if (row.isError) "Ошибка: ${row.displayResult}" else null
+                                        detail = if (row.isError) resources.getString(R.string.sheet_pdf_error, row.displayResult) else null
                                     )
                                 }
                                 MathPdfExporter.shareVectorPdf(
                                     context = context,
                                     fileName = "mathflow_sheet.pdf",
                                     title = activeTitle,
-                                    subtitle = "Живой лист MathFlow · Углы: $angleMode",
+                                    subtitle = resources.getString(R.string.sheet_pdf_subtitle, angleMode),
                                     sections = sections,
-                                    footer = lastValidResult?.let { "Итоговый результат: $it" }
+                                    footer = lastValidResult?.let { resources.getString(R.string.sheet_pdf_footer, it) }
                                 )
                             }
                         )
@@ -239,12 +244,12 @@ fun LiveSheetScreen(
                                     context = context,
                                     title = activeTitle,
                                     lines = cardLines,
-                                    highlightFooter = lastValidResult?.let { "Итого: $it" }
+                                    highlightFooter = lastValidResult?.let { resources.getString(R.string.sheet_card_total, it) }
                                 )
                             }
                         )
                         LiquidHeaderActionPill(
-                            text = "Копир.",
+                            text = stringResource(R.string.sheet_copy_short),
                             onClick = { copyText(LiveSheetEngine.exportPlainText(evaluated)) }
                         )
                     }
@@ -292,16 +297,18 @@ fun LiveSheetScreen(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val num = sheets.size + 1
-                            onCreateSheet("Лист $num", listOf("a = 10", "f(x) = a * sin(x)"))
+                            onCreateSheet(resources.getString(R.string.sheet_default_name_num, num), listOf("a = 10", "f(x) = a * sin(x)"))
                         },
                         shape = RoundedCornerShape(999.dp),
                         color = colorScheme.secondaryContainer,
                         contentColor = colorScheme.onSecondaryContainer
                     ) {
                         Text(
-                            text = "+ Лист",
+                            text = stringResource(R.string.sheet_new_btn),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                         )
                     }
@@ -316,9 +323,11 @@ fun LiveSheetScreen(
                         contentColor = colorScheme.onSurfaceVariant
                     ) {
                         Text(
-                            text = "★ В шаблон",
+                            text = stringResource(R.string.sheet_to_template_btn),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
@@ -352,6 +361,7 @@ fun LiveSheetScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(" = ", " + ", " - ", " * ", " / ", "^", "f(x) = ", "sin(x)", "hypot(", "sqrt(", "%", "; ", "(", ")", "π", "e").forEach { tok ->
+                        val insertTokDesc = stringResource(R.string.sheet_insert_token_cd, tok)
                         Surface(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -363,7 +373,7 @@ fun LiveSheetScreen(
                             shape = RoundedCornerShape(10.dp),
                             color = colorScheme.secondaryContainer.copy(alpha = 0.65f),
                             contentColor = colorScheme.onSecondaryContainer,
-                            modifier = Modifier.semantics { contentDescription = "Вставить $tok в строку" }
+                            modifier = Modifier.semantics { contentDescription = insertTokDesc }
                         ) {
                             Text(
                                 text = tok.trim(),
@@ -405,7 +415,7 @@ fun LiveSheetScreen(
                                             lines = next
                                         },
                                         singleLine = true,
-                                        placeholder = { Text("Напр.: I = U / R или f(x) = a*sin(x)") },
+                                        placeholder = { Text(stringResource(R.string.sheet_row_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -437,12 +447,13 @@ fun LiveSheetScreen(
                                                 else -> 0.5
                                             }
                                         }
+                                        val dragDesc = stringResource(R.string.sheet_scrub_cd, varName)
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
                                             color = colorScheme.secondaryContainer.copy(alpha = 0.72f),
                                             contentColor = colorScheme.onSecondaryContainer,
                                             modifier = Modifier
-                                                .semantics { contentDescription = "Потяните влево или вправо, чтобы менять значение $varName" }
+                                                .semantics { contentDescription = dragDesc }
                                                 .pointerInput(row.id, varName, baseVal, stepSize) {
                                                     var dragAccum = 0f
                                                     var curVal = baseVal
@@ -471,9 +482,11 @@ fun LiveSheetScreen(
                                                 }
                                         ) {
                                             Text(
-                                                text = "⇄ тяните $varName",
+                                                text = stringResource(R.string.sheet_drag_var, varName),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                                             )
                                         }
@@ -487,7 +500,7 @@ fun LiveSheetScreen(
                                     ) {
                                         if (row.inlineGraphExpression != null) {
                                             LiquidHeaderActionPill(
-                                                text = "Открыть 2D →",
+                                                text = stringResource(R.string.sheet_open_2d),
                                                 height = 30.dp,
                                                 onClick = { onOpenGraph(row.inlineGraphExpression) }
                                             )
@@ -539,7 +552,7 @@ fun LiveSheetScreen(
                                 .padding(bottom = 12.dp)
                                 .height(48.dp)
                         ) {
-                            Text("+ Добавить строку", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.sheet_add_row), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -555,12 +568,12 @@ fun LiveSheetScreen(
     if (renameDialogOpen && activeSheet != null) {
         AlertDialog(
             onDismissRequest = { renameDialogOpen = false },
-            title = { Text("Настройки листа") },
+            title = { Text(stringResource(R.string.sheet_settings_dialog_title)) },
             text = {
                 OutlinedTextField(
                     value = dialogTitleInput,
                     onValueChange = { dialogTitleInput = it.take(48) },
-                    label = { Text("Название листа") },
+                    label = { Text(stringResource(R.string.sheet_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -569,7 +582,7 @@ fun LiveSheetScreen(
                 Button(onClick = {
                     onRenameSheet(activeSheet.id, dialogTitleInput)
                     renameDialogOpen = false
-                }) { Text("Сохранить") }
+                }) { Text(stringResource(R.string.common_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -578,10 +591,10 @@ fun LiveSheetScreen(
                             onDeleteSheet(activeSheet.id)
                             renameDialogOpen = false
                         }) {
-                            Text("Удалить", color = colorScheme.error)
+                            Text(stringResource(R.string.common_delete), color = colorScheme.error)
                         }
                     }
-                    OutlinedButton(onClick = { renameDialogOpen = false }) { Text("Отмена") }
+                    OutlinedButton(onClick = { renameDialogOpen = false }) { Text(stringResource(R.string.common_cancel)) }
                 }
             }
         )
@@ -590,12 +603,12 @@ fun LiveSheetScreen(
     if (templateDialogOpen) {
         AlertDialog(
             onDismissRequest = { templateDialogOpen = false },
-            title = { Text("Сохранить как шаблон") },
+            title = { Text(stringResource(R.string.sheet_save_template_title)) },
             text = {
                 OutlinedTextField(
                     value = dialogTitleInput,
                     onValueChange = { dialogTitleInput = it.take(48) },
-                    label = { Text("Имя шаблона") },
+                    label = { Text(stringResource(R.string.sheet_template_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -604,10 +617,10 @@ fun LiveSheetScreen(
                 Button(onClick = {
                     onSaveAsTemplate(dialogTitleInput, lines.map { it.text })
                     templateDialogOpen = false
-                }) { Text("Сохранить") }
+                }) { Text(stringResource(R.string.common_save)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { templateDialogOpen = false }) { Text("Отмена") }
+                OutlinedButton(onClick = { templateDialogOpen = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

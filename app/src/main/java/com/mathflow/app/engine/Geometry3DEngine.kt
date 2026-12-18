@@ -432,7 +432,7 @@ object Geometry3DEngine {
         decimalSeparator: Char = ',',
         precision: Int = 6
     ): Geometry3DOutcome {
-        val capPrec = precision.coerceIn(2, 10)
+        val capPrec = precision.coerceIn(2, 15)
         for (f in mode.fields) {
             val v = inputs[f.key]
             if (v == null || !v.isFinite() || v <= 0.0) {
@@ -1110,12 +1110,12 @@ object Geometry3DEngine {
 
     fun formatDecimal(value: Double, decimalSeparator: Char = ',', precision: Int = 6): String {
         if (!value.isFinite()) return "—"
-        if (abs(value) < 1e-12) return "0"
+        if (value == 0.0) return "0"
         val formatted = if (abs(value) >= 1e12 || abs(value) < 1e-4) {
-            String.format(Locale.ROOT, "%.${precision.coerceIn(2, 8)}g", value)
+            String.format(Locale.ROOT, "%.${precision.coerceIn(2, 15)}g", value)
         } else {
             BigDecimal.valueOf(value)
-                .setScale(precision.coerceIn(2, 8), RoundingMode.HALF_UP)
+                .setScale(precision.coerceIn(2, 15), RoundingMode.HALF_UP)
                 .stripTrailingZeros()
                 .toPlainString()
         }

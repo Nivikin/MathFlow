@@ -123,6 +123,7 @@ object NumericExpressionEngine {
                     precision = request.precision,
                     exactDisplay = if (request.numberFormatMode == NumberFormatMode.NORM) exactTrig.display else null,
                     isExactDecimal = exactTrig.isExactDecimal && request.numberFormatMode == NumberFormatMode.NORM,
+                    exactAnswer = exactTrig.display,
                     steps = steps
                 )
             } else {
@@ -136,6 +137,7 @@ object NumericExpressionEngine {
                             MathResult.ApproximateScalar(
                                 value = dMode,
                                 formatted = formatted,
+                                exactAnswer = value.value.toString(),
                                 precision = request.precision,
                                 steps = NumericStepGenerator.generateSteps(
                                     tree = effectiveTree,
@@ -201,6 +203,11 @@ object NumericExpressionEngine {
             ?.takeIf { it.isNotEmpty() }
             ?: return null
         val trimmed = normalizeScientificNotation(raw)
+        if (lastAnswer.trimStart().startsWith("≈")) {
+            trimmed.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
+                return NumericValue.Approximate(it)
+            }
+        }
         val parts = trimmed.split('/')
         if (parts.size == 2) {
             val rational = runCatching {
@@ -975,7 +982,8 @@ object LocalMathEngine : MathEngine {
         lastAnswer: String? = null
     ): MathResult? = runCatching {
         val cleaned = if (lastAnswer != null && expression.contains("ans", ignoreCase = true)) {
-            expression.replace(Regex("(?<![a-zA-Z])ans(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE), "($lastAnswer)")
+            val scalar = lastAnswer.removePrefix("≈").trim()
+            expression.replace(Regex("(?<![a-zA-Z])ans(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE), "($scalar)")
         } else expression
         val parsed = ExpressionParser(cleaned, userVariables.keys).parse()
         val expanded = if (userVariables.isEmpty()) parsed else UserVariableManager.expandTree(parsed, userVariables)

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,7 +119,7 @@ fun VariablesScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
-                title = "Переменные",
+                title = stringResource(R.string.vars_title),
                 onBack = onClose,
                 actions = {
                     if (variables.isNotEmpty()) {
@@ -131,14 +132,14 @@ fun VariablesScreen(
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_delete),
-                                contentDescription = "Очистить все переменные",
+                                contentDescription = stringResource(R.string.vars_clear_all_cd),
                                 tint = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                     LiquidHeaderActionPill(
-                        text = if (editorOpen) "Скрыть" else "+ Добавить",
+                        text = if (editorOpen) stringResource(R.string.common_hide) else stringResource(R.string.vars_add_btn),
                         emphasized = !editorOpen,
                         onClick = {
                             if (!editorOpen) {
@@ -169,7 +170,7 @@ fun VariablesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "Новая или существующая переменная",
+                                    text = stringResource(R.string.vars_editor_heading),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -183,7 +184,7 @@ fun VariablesScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = "Имя",
+                                            text = stringResource(R.string.vars_name_label),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Medium,
@@ -213,7 +214,7 @@ fun VariablesScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = "Значение",
+                                            text = stringResource(R.string.vars_value_label),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Medium,
@@ -225,7 +226,7 @@ fun VariablesScreen(
                                             onValueChange = { exprInput = it },
                                             placeholder = {
                                                 Text(
-                                                    text = "220 или 3+4i",
+                                                    text = stringResource(R.string.vars_value_placeholder),
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis
@@ -247,7 +248,7 @@ fun VariablesScreen(
                                         contentColor = colorScheme.onTertiaryContainer
                                     ) {
                                         Text(
-                                            text = "Приоритет над физ. константой ${overrideSpec.symbol} (${overrideSpec.name})",
+                                            text = stringResource(R.string.vars_override_const_hint, overrideSpec.symbol, overrideSpec.name),
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
@@ -299,7 +300,7 @@ fun VariablesScreen(
                                         enabled = evaluation is UserVariableEvaluation.Valid,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Сохранить")
+                                        Text(stringResource(R.string.common_save), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (variables.isEmpty()) {
                                         OutlinedButton(
@@ -311,7 +312,7 @@ fun VariablesScreen(
                                                 editorOpen = false
                                             }
                                         ) {
-                                            Text("Пример U, R, Z")
+                                            Text(stringResource(R.string.vars_example_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -333,12 +334,12 @@ fun VariablesScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Блокнот пока пуст",
+                                    text = stringResource(R.string.vars_empty_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Сохраняйте параметры расчётов вроде U = 220, R = 44 или Z = 3 + 4i — они будут автоматически подставляться в числовых и комплексных формулах, но не затронут решение алгебраических уравнений.",
+                                    text = stringResource(R.string.vars_empty_body),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colorScheme.onSurfaceVariant
                                 )
@@ -411,8 +412,10 @@ fun VariablesScreen(
                                         color = colorScheme.surfaceVariant
                                     ) {
                                         Text(
-                                            text = "Изм.",
+                                            text = stringResource(R.string.vars_edit_short),
                                             style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
@@ -425,7 +428,7 @@ fun VariablesScreen(
                                     ) {
                                         Icon(
                                             painterResource(R.drawable.ic_delete),
-                                            contentDescription = "Удалить ${variable.name}",
+                                            contentDescription = stringResource(R.string.vars_delete_cd, variable.name),
                                             tint = colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -444,7 +447,7 @@ fun VariablesScreen(
                                                 contentColor = colorScheme.onSecondaryContainer
                                             ) {
                                                 Text(
-                                                    text = "Комплексное",
+                                                    text = stringResource(R.string.vars_complex_badge),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
@@ -457,7 +460,7 @@ fun VariablesScreen(
                                                 contentColor = colorScheme.onTertiaryContainer
                                             ) {
                                                 Text(
-                                                    text = "Перекрывает константу ${constOverride.symbol}",
+                                                    text = stringResource(R.string.vars_override_badge, constOverride.symbol),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )

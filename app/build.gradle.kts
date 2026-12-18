@@ -26,7 +26,7 @@ fun parseVersionCodeFromSemver(versionName: String): Int {
 val resolvedVersionName = (project.findProperty("versionName") as String?)
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: "3.4.0"
+    ?: "3.5.0"
 val resolvedVersionCode = (project.findProperty("versionCode") as String?)
     ?.toIntOrNull()
     ?: parseVersionCodeFromSemver(resolvedVersionName)
@@ -42,6 +42,9 @@ val hasPropsFile = keystorePropsFile.exists()
 val isCi = System.getenv("CI") == "true"
 val releaseTaskRequested = gradle.startParameter.taskNames.any {
     it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+}
+val bundleTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("bundle", ignoreCase = true)
 }
 
 fun resolveStoreFile(path: String): File {
@@ -65,6 +68,18 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
+    dependenciesInfo {
+        // Required for reproducible F-Droid / IzzyOnDroid builds (no encrypted Play metadata block)
+        includeInApk = false
+        includeInBundle = false
     }
 
     sourceSets {
@@ -124,12 +139,17 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            val defaultReleaseAbis = if (bundleTaskRequested) {
+                listOf("arm64-v8a", "armeabi-v7a")
+            } else {
+                listOf("arm64-v8a")
+            }
             val configuredAbis = (project.findProperty("releaseAbis") as String?)
                 ?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.takeIf { it.isNotEmpty() }
-                ?: listOf("arm64-v8a")
+                ?: defaultReleaseAbis
             ndk {
                 abiFilters += configuredAbis
             }
@@ -177,6 +197,11 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+tasks.withType<org.gradle.api.tasks.bundling.AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 dependencies {

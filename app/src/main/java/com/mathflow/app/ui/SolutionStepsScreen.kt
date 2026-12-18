@@ -57,8 +57,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -68,11 +70,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.MathDisplayFormatter
 import com.mathflow.app.engine.SolutionStep
 import com.mathflow.app.export.MathLatexExporter
@@ -91,9 +95,11 @@ import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private enum class StepWalkthroughMode(val label: String) {
-    ALL("Все шаги"),
-    INTERACTIVE("По шагам")
+private enum class StepWalkthroughMode(private val labelRu: String, private val labelEn: String) {
+    ALL("Все шаги", "All steps"),
+    INTERACTIVE("По шагам", "Step-by-step");
+
+    val label: String get() = EngineStrings.t(labelRu, labelEn)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -106,6 +112,7 @@ fun SolutionStepsScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
     val reduceMotion = LocalReduceMotion.current
@@ -165,7 +172,7 @@ fun SolutionStepsScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             MathFlowTopBar(
-                title = "Ход решения",
+                title = stringResource(R.string.steps_title),
                 onBack = onClose,
                 actions = {
                     if (copiedFlag) {
@@ -174,7 +181,7 @@ fun SolutionStepsScreen(
                             color = colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "Скопировано",
+                                text = stringResource(R.string.common_copied),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -199,11 +206,11 @@ fun SolutionStepsScreen(
                         text = "PDF",
                         onClick = {
                             val sections = buildList {
-                                add(PdfSection("Исходное выражение", MathDisplayFormatter.format(expression, decimalSeparator)))
+                                add(PdfSection(resources.getString(R.string.steps_pdf_source), MathDisplayFormatter.format(expression, decimalSeparator)))
                                 steps.forEachIndexed { idx, s ->
                                     add(
                                         PdfSection(
-                                            heading = "Шаг ${idx + 1}. ${s.title}",
+                                            heading = resources.getString(R.string.steps_pdf_step_heading, idx + 1, s.title),
                                             body = MathDisplayFormatter.format(s.formula, decimalSeparator),
                                             detail = s.explanation
                                         )
@@ -213,10 +220,10 @@ fun SolutionStepsScreen(
                             MathPdfExporter.shareVectorPdf(
                                 context = context,
                                 fileName = "mathflow_solution.pdf",
-                                title = "Ход решения",
-                                subtitle = "MathFlow · пошаговый разбор",
+                                title = resources.getString(R.string.steps_title),
+                                subtitle = resources.getString(R.string.steps_pdf_subtitle),
                                 sections = sections,
-                                footer = "Ответ: ${MathDisplayFormatter.format(result, decimalSeparator)}"
+                                footer = resources.getString(R.string.steps_export_answer, MathDisplayFormatter.format(result, decimalSeparator))
                             )
                         }
                     )
@@ -224,16 +231,16 @@ fun SolutionStepsScreen(
                         text = "PNG",
                         onClick = {
                             val cardLines = buildList {
-                                add("Задача: ${MathDisplayFormatter.format(expression, decimalSeparator)}")
+                                add(resources.getString(R.string.steps_card_task, MathDisplayFormatter.format(expression, decimalSeparator)))
                                 steps.forEachIndexed { idx, s ->
                                     add("${idx + 1}. ${s.title}: ${MathDisplayFormatter.format(s.formula, decimalSeparator)}")
                                 }
                             }
                             MathCardExporter.shareResultCard(
                                 context = context,
-                                title = "Ход решения",
+                                title = resources.getString(R.string.steps_title),
                                 lines = cardLines,
-                                highlightFooter = "Ответ: ${MathDisplayFormatter.format(result, decimalSeparator)}"
+                                highlightFooter = resources.getString(R.string.steps_export_answer, MathDisplayFormatter.format(result, decimalSeparator))
                             )
                         }
                     )
@@ -270,6 +277,8 @@ fun SolutionStepsScreen(
             ) {
                 if (formattedExpression.isNotBlank()) {
                     item(key = "source_expr") {
+                        val givenDesc = stringResource(R.string.steps_given_cd, formattedExpression)
+                        val copyExprLabel = stringResource(R.string.steps_copy_expr_label)
                         AnimatedStepReveal(staggerDelayMs = 0L, reduceMotion = reduceMotion) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
@@ -278,10 +287,10 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
-                                    .semantics { contentDescription = "Дано: $formattedExpression. Нажмите, чтобы скопировать" }
+                                    .semantics { contentDescription = givenDesc }
                                     .combinedClickable(
                                         onClick = { copyFormulaQuietly(formattedExpression) },
-                                        onLongClickLabel = "Скопировать выражение",
+                                        onLongClickLabel = copyExprLabel,
                                         onLongClick = { copyFormulaQuietly(formattedExpression) }
                                     )
                             ) {
@@ -290,7 +299,7 @@ fun SolutionStepsScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Дано",
+                                        text = stringResource(R.string.steps_given_label),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.SemiBold
@@ -363,6 +372,8 @@ fun SolutionStepsScreen(
                             }
 
                             // Step card
+                            val stepCardDesc = stringResource(R.string.steps_item_cd, index + 1, steps.size, step.title, formulaText)
+                            val copyStepLabel = stringResource(R.string.steps_copy_step_label)
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = if (isFocused) {
@@ -378,14 +389,14 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .semantics { contentDescription = "Шаг ${index + 1} из ${steps.size}: ${step.title}, $formulaText" }
+                                    .semantics { contentDescription = stepCardDesc }
                                     .combinedClickable(
                                         onClick = {
                                             if (explanationText != null) {
                                                 expandedHints[index] = !(expandedHints[index] ?: (index == 0))
                                             }
                                         },
-                                        onLongClickLabel = "Скопировать шаг",
+                                        onLongClickLabel = copyStepLabel,
                                         onLongClick = { copyFormulaQuietly(formulaText) }
                                     )
                             ) {
@@ -407,7 +418,7 @@ fun SolutionStepsScreen(
                                         )
                                         if (explanationText != null && !isFocused) {
                                             Text(
-                                                text = if (hintOpen) "Скрыть" else "Почему?",
+                                                text = if (hintOpen) stringResource(R.string.common_hide) else stringResource(R.string.steps_why),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold,
@@ -454,6 +465,8 @@ fun SolutionStepsScreen(
                 if (formattedResult.isNotBlank() && showFinalAnswer) {
                     item(key = "final_result") {
                         val finalDelay = if (walkthroughMode == StepWalkthroughMode.INTERACTIVE) 40L else (steps.size + 1) * 55L
+                        val finalDesc = stringResource(R.string.steps_final_answer_cd, formattedResult)
+                        val copyAnswerLabel = stringResource(R.string.steps_copy_answer_label)
                         AnimatedStepReveal(staggerDelayMs = finalDelay, reduceMotion = reduceMotion) {
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
@@ -462,10 +475,10 @@ fun SolutionStepsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(22.dp))
-                                    .semantics { contentDescription = "Итоговый ответ: $formattedResult. Нажмите, чтобы скопировать" }
+                                    .semantics { contentDescription = finalDesc }
                                     .combinedClickable(
                                         onClick = { copyFormulaQuietly(formattedResult) },
-                                        onLongClickLabel = "Скопировать ответ",
+                                        onLongClickLabel = copyAnswerLabel,
                                         onLongClick = { copyFormulaQuietly(formattedResult) }
                                     )
                             ) {
@@ -474,7 +487,7 @@ fun SolutionStepsScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Ответ",
+                                        text = stringResource(R.string.steps_answer_label),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = colorScheme.primary
@@ -530,13 +543,13 @@ fun SolutionStepsScreen(
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_arrow_left),
-                                contentDescription = "Предыдущий шаг",
+                                contentDescription = stringResource(R.string.steps_prev_cd),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
 
                         Text(
-                            text = "Шаг ${activeStepIdx + 1} из ${steps.size}",
+                            text = stringResource(R.string.onb_step_counter, activeStepIdx + 1, steps.size),
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
                             color = colorScheme.onSurface,
@@ -556,7 +569,11 @@ fun SolutionStepsScreen(
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                         ) {
-                            Text(if (activeStepIdx < steps.lastIndex) "Следующий шаг" else "Готово")
+                            Text(
+                                if (activeStepIdx < steps.lastIndex) stringResource(R.string.steps_next) else stringResource(R.string.common_done),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -824,9 +841,7 @@ private fun InequalityNumberLineView(
         }
         map.entries.sortedBy { it.key }
     }
-    val summary = remember(intervals) {
-        "Числовая прямая с решением неравенства (${intervals.size} интервал.)"
-    }
+    val summary = stringResource(R.string.steps_number_line_cd, intervals.size)
 
     Canvas(
         modifier = modifier

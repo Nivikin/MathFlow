@@ -7,6 +7,7 @@ object HistoryFilter {
         favoritesOnly: Boolean
     ): List<CalculationEntity> {
         val trimmed = query.trim()
+        if (trimmed.isEmpty() && !favoritesOnly) return items
         return items.filter { item ->
             (!favoritesOnly || item.isFavorite) && (
                 trimmed.isEmpty() ||

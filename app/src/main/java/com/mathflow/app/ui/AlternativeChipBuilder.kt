@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.mathflow.app.data.AppSettings
 import com.mathflow.app.data.CalculationRecord
 import com.mathflow.app.engine.AngleMode
+import com.mathflow.app.engine.EngineStrings
 import com.mathflow.app.engine.AsyncCalculationExecutor
 import com.mathflow.app.engine.BinaryExpression
 import com.mathflow.app.engine.BinaryOperator
@@ -116,9 +117,9 @@ internal object AlternativeChipBuilder {
                     }
                     val exactFormatted = MathDisplayFormatter.format(result.value, decimalSeparator)
                     if (exactFormatted.length <= 42) {
-                        out += AlternativeChip("Точно: $exactFormatted", exactFormatted, togglesFormat = true, preferDecimal = true)
+                        out += AlternativeChip(EngineStrings.t("Точно: $exactFormatted", "Exact: $exactFormatted"), exactFormatted, togglesFormat = true, preferDecimal = true)
                     } else {
-                        out += AlternativeChip("Копировать точно (${result.value.length} симв.)", exactFormatted)
+                        out += AlternativeChip(EngineStrings.t("Копировать точно (${result.value.length} симв.)", "Copy exact (${result.value.length} chars)"), exactFormatted)
                     }
                 } else if ('/' in result.value) {
                     val formattedFrac = MathDisplayFormatter.format(result.value, decimalSeparator)
@@ -131,7 +132,7 @@ internal object AlternativeChipBuilder {
                         val formattedDec = MathDisplayFormatter.format(rawSecondary, decimalSeparator)
                         out += AlternativeChip(formattedDec, formattedDec, togglesFormat = true, preferDecimal = true)
                         if ('(' in rawSecondary) {
-                            RationalDisplay.roundedDecimalFor(result.value, decimalSeparator)?.let { rounded ->
+                            RationalDisplay.roundedDecimalFor(result.value, decimalSeparator, precision)?.let { rounded ->
                                 val cleanRounded = MathDisplayFormatter.format(rounded, decimalSeparator)
                                 out += AlternativeChip(cleanRounded, cleanRounded)
                             }
@@ -146,7 +147,7 @@ internal object AlternativeChipBuilder {
                 if (approxBd != null) {
                     MathDisplayFormatter.formatEngineeringSi(approxBd, decimalSeparator)?.let { eng ->
                         out += AlternativeChip(
-                            label = if (showEngPrimary) "Обычн." else "ENG · $eng",
+                            label = if (showEngPrimary) EngineStrings.t("Обычн.", "Normal") else "ENG · $eng",
                             copyValue = eng,
                             togglesEng = true
                         )
@@ -157,9 +158,9 @@ internal object AlternativeChipBuilder {
                 if (rawInt != null && kotlin.math.abs(rawInt) in 2L..1_000_000_000_000L) {
                     val factors = NumberTheoryHelper.primeFactorizationDisplay(rawInt)
                     if (factors != null) {
-                        out += AlternativeChip("Множ.: $factors", factors)
+                        out += AlternativeChip(EngineStrings.t("Множ.: $factors", "Factors: $factors"), factors)
                     } else if (rawInt > 1L && rawInt <= 1_000_000L && NumberTheoryHelper.isPrime(rawInt)) {
-                        out += AlternativeChip("Простое число", rawInt.toString())
+                        out += AlternativeChip(EngineStrings.t("Простое число", "Prime number"), rawInt.toString())
                     }
                     if (kotlin.math.abs(rawInt) in 10L..1_000_000_000L) {
                         val hex = NumberTheoryHelper.formatBase(rawInt, 16)
@@ -193,7 +194,7 @@ internal object AlternativeChipBuilder {
                 }
                 MathDisplayFormatter.formatEngineeringSi(result.value, decimalSeparator)?.let { eng ->
                     out += AlternativeChip(
-                        label = if (showEngPrimary) "Обычн." else "ENG · $eng",
+                        label = if (showEngPrimary) EngineStrings.t("Обычн.", "Normal") else "ENG · $eng",
                         copyValue = eng,
                         togglesEng = true
                     )
@@ -210,7 +211,7 @@ internal object AlternativeChipBuilder {
                 result.alternateVariableSolutions.forEach { (altVar, altSummary) ->
                     val formattedAlt = MathDisplayFormatter.format(altSummary, decimalSeparator)
                     out += AlternativeChip(
-                        label = "Для $altVar: $formattedAlt",
+                        label = EngineStrings.t("Для $altVar: $formattedAlt", "For $altVar: $formattedAlt"),
                         copyValue = formattedAlt,
                         targetVariable = altVar
                     )
@@ -226,11 +227,11 @@ internal object AlternativeChipBuilder {
                 }
                 result.normalizedEquation?.let {
                     val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                    out += AlternativeChip("Норм.: $clean", clean)
+                    out += AlternativeChip(EngineStrings.t("Норм.: $clean", "Norm.: $clean"), clean)
                 }
                 result.factorizedForm?.let {
                     val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                    out += AlternativeChip("Множ.: $clean", clean)
+                    out += AlternativeChip(EngineStrings.t("Множ.: $clean", "Factors: $clean"), clean)
                 }
                 result.discriminant?.let {
                     val clean = MathDisplayFormatter.format(it, decimalSeparator)
@@ -248,7 +249,7 @@ internal object AlternativeChipBuilder {
                 }
                 result.normalizedExpression?.let {
                     val clean = MathDisplayFormatter.format(it, decimalSeparator)
-                    out += AlternativeChip("Норм.: $clean", clean)
+                    out += AlternativeChip(EngineStrings.t("Норм.: $clean", "Norm.: $clean"), clean)
                 }
                 out
             }
@@ -299,8 +300,8 @@ internal object AlternativeChipBuilder {
                 val exactText = result.rows.formatMatrixText(decimalSeparator)
                 val decText = result.decimalRows?.formatMatrixText(decimalSeparator)
                 if (decText != null && decText != exactText) {
-                    out += AlternativeChip("Дроби", exactText, togglesFormat = true, preferDecimal = false)
-                    out += AlternativeChip("Десятичные", decText, togglesFormat = true, preferDecimal = true)
+                    out += AlternativeChip(EngineStrings.t("Дроби", "Fractions"), exactText, togglesFormat = true, preferDecimal = false)
+                    out += AlternativeChip(EngineStrings.t("Десятичные", "Decimals"), decText, togglesFormat = true, preferDecimal = true)
                 }
                 result.determinant?.let { d ->
                     val clean = MathDisplayFormatter.format(d, decimalSeparator)
@@ -320,8 +321,8 @@ internal object AlternativeChipBuilder {
                 val exactVec = "(${result.components.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
                 val decVec = "(${result.decimalComponents.joinToString("; ") { MathDisplayFormatter.format(it, decimalSeparator) }})"
                 if (decVec != exactVec) {
-                    out += AlternativeChip("Дроби", exactVec, togglesFormat = true, preferDecimal = false)
-                    out += AlternativeChip("Десятичные", decVec, togglesFormat = true, preferDecimal = true)
+                    out += AlternativeChip(EngineStrings.t("Дроби", "Fractions"), exactVec, togglesFormat = true, preferDecimal = false)
+                    out += AlternativeChip(EngineStrings.t("Десятичные", "Decimals"), decVec, togglesFormat = true, preferDecimal = true)
                 }
                 result.norm?.let { n ->
                     val cleanN = MathDisplayFormatter.format(n, decimalSeparator)
@@ -355,7 +356,7 @@ internal object AlternativeChipBuilder {
                     list.add(
                         insertIdx++,
                         AlternativeChip(
-                            label = "Запомнить $varName = $cleanVal",
+                            label = EngineStrings.t("Запомнить $varName = $cleanVal", "Save $varName = $cleanVal"),
                             copyValue = "",
                             saveVariable = UserVariable(
                                 name = varName,
@@ -369,10 +370,10 @@ internal object AlternativeChipBuilder {
             }
         }
         if (stepsList.size >= 2) {
-            list.add(insertIdx++, AlternativeChip("Ход решения (${stepsList.size})", "", opensSteps = true))
+            list.add(insertIdx++, AlternativeChip(EngineStrings.t("Ход решения (${stepsList.size})", "Steps (${stepsList.size})"), "", opensSteps = true))
         }
         if (canShowGraphFor(serializedExpression, result)) {
-            list.add(insertIdx, AlternativeChip("График", "", opensGraph = true))
+            list.add(insertIdx, AlternativeChip(EngineStrings.t("График", "Graph"), "", opensGraph = true))
         }
         val activeNorm = normalizeChipCompare(MathDisplayFormatter.format(activePrimaryDisplay, decimalSeparator))
         return list
@@ -402,7 +403,9 @@ internal object AlternativeChipBuilder {
         if (validation.status != ExpressionStatus.DOMAIN_ERROR) return emptyList()
         val msg = validation.message.orEmpty()
         if (!msg.contains("вещественного корня", ignoreCase = true) &&
-            !msg.contains("корень из отриц", ignoreCase = true)
+            !msg.contains("корень из отриц", ignoreCase = true) &&
+            !msg.contains("real root", ignoreCase = true) &&
+            !msg.contains("root of a negative", ignoreCase = true)
         ) return emptyList()
         val angle = AngleMode.fromCode(angleMode)
         val res = LocalMathEngine.evaluateComplexExpression(
@@ -417,7 +420,7 @@ internal object AlternativeChipBuilder {
         val formatted = MathDisplayFormatter.format(primaryRaw, decimalSeparator)
         return listOf(
             AlternativeChip(
-                label = "Посчитать с i → $formatted",
+                label = EngineStrings.t("Посчитать с i → $formatted", "Compute with i → $formatted"),
                 copyValue = formatted,
                 evaluateComplexRealRoot = true
             )

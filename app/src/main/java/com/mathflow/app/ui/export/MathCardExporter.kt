@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.toColorInt
+import com.mathflow.app.engine.EngineStrings
 import java.io.File
 import java.io.FileOutputStream
 
@@ -47,7 +48,7 @@ object MathCardExporter {
             putExtra(Intent.EXTRA_SUBJECT, "MathFlow — $title")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Поделиться карточкой MathFlow"))
+        context.startActivity(Intent.createChooser(shareIntent, EngineStrings.t("Поделиться карточкой MathFlow", "Share MathFlow card")))
         true
     }.getOrDefault(false)
 
@@ -96,7 +97,7 @@ object MathCardExporter {
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("MathFlow · офлайн", 96f, 114f, badgePaint)
+        canvas.drawText(EngineStrings.t("MathFlow · офлайн", "MathFlow · offline"), 96f, 114f, badgePaint)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE

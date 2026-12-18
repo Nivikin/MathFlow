@@ -56,6 +56,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import com.mathflow.app.R
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.semantics.contentDescription
@@ -172,10 +174,13 @@ fun MathFieldView(
         }
     }
 
+    val resultDesc = stringResource(R.string.mf_result_desc, serializedText)
+    val emptyDesc = stringResource(R.string.mf_input_empty_desc)
+    val exprDesc = stringResource(R.string.mf_expr_desc, serializedText)
     val rootModifier = if (readOnly) {
         modifier
             .semantics {
-                if (serializedText.isNotBlank()) contentDescription = "Результат: $serializedText"
+                if (serializedText.isNotBlank()) contentDescription = resultDesc
             }
             .nestedScroll(blockPagerHorizontalConflict)
             .horizontalFadingEdge(scrollState, fadeWidth = 14.dp, fadeColor = fadeColor)
@@ -185,7 +190,7 @@ fun MathFieldView(
             .fillMaxWidth()
             .defaultMinSize(minHeight = if (compact) 34.dp else 44.dp)
             .semantics {
-                contentDescription = if (serializedText.isBlank()) "Поле ввода выражения" else "Выражение: $serializedText"
+                contentDescription = if (serializedText.isBlank()) emptyDesc else exprDesc
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -212,7 +217,7 @@ fun MathFieldView(
                         CursorBar(height = if (compact) 24.dp else 28.dp, cursorKey = "empty")
                     }
                     Text(
-                        text = "Введите выражение",
+                        text = stringResource(R.string.mf_placeholder),
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 21.sp else 23.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                     )

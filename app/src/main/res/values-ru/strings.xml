@@ -1,0 +1,578 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shortcuts & Quick Settings -->
+    <string name="shortcut_converter_short">Конвертер</string>
+    <string name="shortcut_converter_long">Конвертер единиц</string>
+    <string name="shortcut_finance_short">Финансы</string>
+    <string name="shortcut_finance_long">Финансы и кредиты</string>
+    <string name="shortcut_geometry3d_short">3D-фигуры</string>
+    <string name="shortcut_geometry3d_long">3D-геометрия</string>
+    <string name="qs_tile_label">MathFlow</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_clear">Очистить</string>
+    <string name="common_copied">Скопировано</string>
+    <string name="common_crash_dialog_body">При прошлом запуске MathFlow неожиданно закрылся. Офлайн-отчёт сохранён локально (интернет не используется). Поделиться им?</string>
+    <string name="common_crash_dialog_title">Обнаружен прошлый сбой</string>
+    <string name="common_delete">Удалить</string>
+    <string name="common_done">Готово</string>
+    <string name="common_hide">Скрыть</string>
+    <string name="common_off">Выкл</string>
+    <string name="common_on">Вкл</string>
+    <string name="common_save">Сохранить</string>
+    <string name="common_send_report">Отправить отчёт</string>
+    <string name="common_settings">Настройки</string>
+
+    <!-- Navigation -->
+    <string name="nav_calc_short">Кальк.</string>
+    <string name="nav_calculator">Калькулятор</string>
+    <string name="nav_history">История</string>
+    <string name="nav_studio_short">Студия</string>
+    <string name="nav_tools">Инструменты</string>
+
+    <!-- Calculator -->
+    <string name="calc_algebra_short">Алгебра</string>
+    <string name="calc_continue_input">Продолжите ввод…</string>
+    <string name="calc_copy_answer">Копировать ответ</string>
+    <string name="calc_copy_form">Копировать форму</string>
+    <string name="calc_formula_scanner">Сканер формул</string>
+    <string name="calc_more">Ещё</string>
+    <string name="calc_paste">Вставить</string>
+    <string name="calc_quick_history">Быстрая история</string>
+    <string name="calc_recent_empty">Пока нет вычислений</string>
+    <string name="calc_recent_hint">Нажатие — вставить результат · Удержание — открыть выражение</string>
+    <string name="calc_recent_title">Последние расчёты</string>
+    <string name="calc_redo">Повторить</string>
+    <string name="calc_solve">Решить</string>
+    <string name="calc_undo">Отменить</string>
+
+    <!-- MathField -->
+    <string name="mf_add_row">+ строка</string>
+    <string name="mf_expr_desc">Выражение: %1$s</string>
+    <string name="mf_input_empty_desc">Пустое поле ввода формулы</string>
+    <string name="mf_mat_add_col">+стлб</string>
+    <string name="mf_mat_add_row">+стр</string>
+    <string name="mf_mat_rem_col">−стлб</string>
+    <string name="mf_mat_rem_row">−стр</string>
+    <string name="mf_placeholder">Введите выражение</string>
+    <string name="mf_result_desc">Результат: %1$s</string>
+
+    <!-- Onboarding -->
+    <string name="onb_next">Далее</string>
+    <string name="onb_skip">Пропустить</string>
+    <string name="onb_spotlight_cd">Шаг %1$d: %2$s</string>
+    <string name="onb_step_counter">Шаг %1$d из %2$d</string>
+    <string name="onb_step_done">Отлично! Переходим дальше…</string>
+
+    <!-- Settings -->
+    <string name="settings_about_desc">Автономная работа без сети и слежения</string>
+    <string name="settings_about_group">О приложении</string>
+    <string name="settings_about_offline_body">MathFlow работает полностью офлайн на устройстве и не запрашивает разрешение на интернет.</string>
+    <string name="settings_about_version">Версия %1$s · Offline Engineering Edition</string>
+    <string name="settings_accent_color">Цветовой акцент</string>
+    <string name="settings_angle_unit">Единица измерения углов</string>
+    <string name="settings_calc_desc">Единицы углов и формат чисел</string>
+    <string name="settings_calc_group">Вычисления</string>
+    <string name="settings_crash_saved">Сохранён офлайн-отчёт о последнем сбое</string>
+    <string name="settings_crash_send">Отправить отчёт</string>
+    <string name="settings_decimal_comma">Запятая (0,6)</string>
+    <string name="settings_decimal_dot">Точка (0.6)</string>
+    <string name="settings_decimal_sep">Десятичный разделитель</string>
+    <string name="settings_dynamic_color_sub_ok">Адаптация под обои системы</string>
+    <string name="settings_dynamic_color_sub_old">Доступно на Android 12+</string>
+    <string name="settings_dynamic_color_title">Динамические цвета (Material You)</string>
+    <string name="settings_grouping_sub">Группировка длинных чисел (123 456)</string>
+    <string name="settings_grouping_title">Разделители разрядов</string>
+    <string name="settings_haptics_sub">Виброотклик при нажатии</string>
+    <string name="settings_haptics_title">Тактильная отдача клавиш</string>
+    <string name="settings_implicit_mult_high">6 ÷ 2(1+2) = 1 (как в учебниках)</string>
+    <string name="settings_implicit_mult_ltr">6 ÷ 2(1+2) = 9 (слева направо)</string>
+    <string name="settings_implicit_mult_title">Приоритет неявного умножения</string>
+    <string name="settings_kb_compact">Компактная</string>
+    <string name="settings_kb_desc">Эргономика одной руки</string>
+    <string name="settings_kb_group">Клавиатура и отклик</string>
+    <string name="settings_kb_height">Высота клавиатуры</string>
+    <string name="settings_kb_large">Крупная</string>
+    <string name="settings_kb_standard">Стандартная</string>
+    <string name="settings_lang_desc">Язык интерфейса и математического движка</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_group">Язык</string>
+    <string name="settings_lang_ru">Русский</string>
+    <string name="settings_lang_system">Система</string>
+    <string name="settings_number_format">Формат чисел</string>
+    <string name="settings_precision">Точность округления (знаков)</string>
+    <string name="settings_repeat_eq_sub">2 + 3 = 5, повторное «=» → 8 → 11</string>
+    <string name="settings_repeat_eq_title">Повтор операции по «=»</string>
+    <string name="settings_replay_onboarding">Повторить обучение</string>
+    <string name="settings_sound_sub">Тихий системный клик при вводе</string>
+    <string name="settings_sound_title">Звук нажатия клавиш</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_theme_desc">Оформление и цветовая палитра</string>
+    <string name="settings_theme_group">Тема и цвета</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_system">Система</string>
+    <string name="settings_theme_system_tile">Системная</string>
+    <string name="settings_title">Настройки</string>
+
+    <!-- History -->
+    <string name="history_clear_cd">Очистить историю</string>
+    <string name="history_clear_dialog_body">Все сохранённые вычисления будут удалены.</string>
+    <string name="history_clear_dialog_title">Очистить историю?</string>
+    <string name="history_clear_search_cd">Очистить поиск</string>
+    <string name="history_empty_body">Решённые примеры будут появляться здесь</string>
+    <string name="history_empty_title">Пока пусто</string>
+    <string name="history_favorite_cd">Избранное</string>
+    <string name="history_filter_all">Все (%1$d)</string>
+    <string name="history_filter_favorites">Избранное (%1$d)</string>
+    <string name="history_not_found_fav">В избранном пока нет подходящих записей</string>
+    <string name="history_not_found_query">Попробуйте изменить поисковый запрос</string>
+    <string name="history_not_found_title">Ничего не найдено</string>
+    <string name="history_open_calc">Открыть калькулятор</string>
+    <string name="history_search_hint">Поиск по выражению или ответу</string>
+    <string name="history_title">История</string>
+
+    <!-- Variables -->
+    <string name="vars_add_btn">+ Добавить</string>
+    <string name="vars_clear_all_cd">Очистить все переменные</string>
+    <string name="vars_complex_badge">Комплексное</string>
+    <string name="vars_delete_cd">Удалить %1$s</string>
+    <string name="vars_edit_short">Изм.</string>
+    <string name="vars_editor_heading">Новая или существующая переменная</string>
+    <string name="vars_empty_body">Сохраняйте параметры расчётов вроде U = 220, R = 44 или Z = 3 + 4i — они будут автоматически подставляться в числовых и комплексных формулах, но не затронут решение алгебраических уравнений.</string>
+    <string name="vars_empty_title">Блокнот пока пуст</string>
+    <string name="vars_example_btn">Пример U, R, Z</string>
+    <string name="vars_name_label">Имя</string>
+    <string name="vars_override_badge">Перекрывает константу %1$s</string>
+    <string name="vars_override_const_hint">Приоритет над физ. константой %1$s (%2$s)</string>
+    <string name="vars_title">Переменные</string>
+    <string name="vars_value_label">Значение</string>
+    <string name="vars_value_placeholder">220 или 3+4i</string>
+
+    <!-- Tools Hub -->
+    <string name="hub_cd_clear_search">Очистить поиск</string>
+    <string name="hub_cd_settings">Настройки</string>
+    <string name="hub_fn_clamp_desc">Ограничить [min, max]</string>
+    <string name="hub_fn_cross_desc">Векторное произведение</string>
+    <string name="hub_fn_defint_desc">Определённый интеграл</string>
+    <string name="hub_fn_det_desc">Определитель матрицы</string>
+    <string name="hub_fn_diff_desc">Символьная производная</string>
+    <string name="hub_fn_dot_desc">Скалярное произведение</string>
+    <string name="hub_fn_gcd_desc">Наибольший общий делитель</string>
+    <string name="hub_fn_gcd_title">НОД</string>
+    <string name="hub_fn_hypot_desc">Гипотенуза √(a²+b²)</string>
+    <string name="hub_fn_int_desc">Неопределённый интеграл</string>
+    <string name="hub_fn_lcm_desc">Наименьшее общее кратное</string>
+    <string name="hub_fn_lcm_title">НОК</string>
+    <string name="hub_fn_lerp_desc">Линейная интерполяция</string>
+    <string name="hub_fn_limit_desc">Предел функции</string>
+    <string name="hub_fn_log2_desc">Двоичный логарифм</string>
+    <string name="hub_fn_mod_desc">Остаток от деления</string>
+    <string name="hub_fn_ncr_desc">Сочетания C(n,k)</string>
+    <string name="hub_fn_npr_desc">Размещения P(n,k)</string>
+    <string name="hub_fn_prod_desc">Конечное произведение</string>
+    <string name="hub_fn_sum_desc">Конечная сумма ряда</string>
+    <string name="hub_hero_scanner_subtitle">Камера, галерея и рукопись офлайн</string>
+    <string name="hub_hero_scanner_title">Сканер формул</string>
+    <string name="hub_insert_2d_template">Вставить 2D-шаблон</string>
+    <string name="hub_open_in_converter">Открыть в конвертере</string>
+    <string name="hub_search_empty">По запросу «%1$s» ничего не найдено</string>
+    <string name="hub_search_placeholder">Поиск студий, единиц, функций…</string>
+    <string name="hub_section_converter">Конвертер единиц</string>
+    <string name="hub_section_engineering">Инженерия и быт</string>
+    <string name="hub_section_geometry_math">Геометрия и анализ</string>
+    <string name="hub_section_insert_calc">Вставить в калькулятор</string>
+    <string name="hub_section_interactive">Интерактивные студии</string>
+    <string name="hub_section_studios_and_tools">Студии и инструменты</string>
+    <string name="hub_tile_analysis_subtitle">∂/∂x, ∇f, ОДУ, Тейлор</string>
+    <string name="hub_tile_analysis_title">Высший анализ</string>
+    <string name="hub_tile_bitwise_subtitle">HEX / BIN / OCT · 64-бит</string>
+    <string name="hub_tile_bitwise_title">Битовый BASE-N</string>
+    <string name="hub_tile_converter_subtitle">25 категорий · 160+ единиц</string>
+    <string name="hub_tile_converter_title">Конвертер единиц</string>
+    <string name="hub_tile_finance_subtitle">Кредиты, вклады, НДС</string>
+    <string name="hub_tile_finance_title">Финансы</string>
+    <string name="hub_tile_geo2d_subtitle">Треугольники и 2×2-матрицы</string>
+    <string name="hub_tile_geo2d_title">2D-геометрия</string>
+    <string name="hub_tile_geo3d_subtitle">Фигуры, развёртки, формулы</string>
+    <string name="hub_tile_geo3d_title">3D-геометрия</string>
+    <string name="hub_tile_graph_subtitle">2D-графики, корни, таблица</string>
+    <string name="hub_tile_graph_title">2D-график</string>
+    <string name="hub_tile_live_sheet_subtitle">Связанные строки и графики</string>
+    <string name="hub_tile_live_sheet_title">Живой лист</string>
+    <string name="hub_tile_scanner_subtitle">CoMER офлайн OCR</string>
+    <string name="hub_tile_stats_subtitle">Выборки, регрессия, тесты</string>
+    <string name="hub_tile_stats_title">Статистика</string>
+    <string name="hub_tile_surface3d_subtitle">3D z(x, y) и срез z₀</string>
+    <string name="hub_tile_surface3d_title">3D-поверхности</string>
+    <string name="hub_tile_trig_subtitle">Тригонометрический круг</string>
+    <string name="hub_tile_trig_title">Тригонометрия</string>
+    <string name="hub_tile_vars_saved">Сохранено: %1$d</string>
+    <string name="hub_tile_vars_subtitle">Переменные и комплексные</string>
+    <string name="hub_tile_vars_title">Переменные</string>
+    <string name="hub_title">Студия</string>
+
+    <!-- Live Sheet -->
+    <string name="sheet_add_row">+ Добавить строку</string>
+    <string name="sheet_card_total">Итого: %1$s</string>
+    <string name="sheet_clip_label">MathFlow Лист</string>
+    <string name="sheet_copy_short">Копир.</string>
+    <string name="sheet_default_name_num">Лист %1$d</string>
+    <string name="sheet_drag_var">⇄ тяните %1$s</string>
+    <string name="sheet_insert_token_cd">Вставить %1$s</string>
+    <string name="sheet_name_label">Название листа</string>
+    <string name="sheet_new_btn">+ Лист</string>
+    <string name="sheet_open_2d">Открыть 2D →</string>
+    <string name="sheet_pdf_error">Ошибка: %1$s</string>
+    <string name="sheet_pdf_footer">Итоговый результат: %1$s</string>
+    <string name="sheet_pdf_row">Строка %1$d</string>
+    <string name="sheet_pdf_subtitle">Живой лист MathFlow · Углы: %1$s</string>
+    <string name="sheet_row_placeholder">Напр.: I = U / R или f(x) = a*sin(x)</string>
+    <string name="sheet_save_template_title">Сохранить как шаблон</string>
+    <string name="sheet_scrub_cd">Потяните по горизонтали, чтобы изменить %1$s</string>
+    <string name="sheet_settings_dialog_title">Настройки листа</string>
+    <string name="sheet_template_name_label">Имя шаблона</string>
+    <string name="sheet_title">Живой лист</string>
+    <string name="sheet_to_calc">В кальк.</string>
+    <string name="sheet_to_template_btn">★ В шаблон</string>
+
+    <!-- Solution Steps -->
+    <string name="steps_answer_label">Ответ</string>
+    <string name="steps_card_task">Задача: %1$s</string>
+    <string name="steps_copy_answer_label">Копировать ответ</string>
+    <string name="steps_copy_expr_label">Копировать выражение</string>
+    <string name="steps_copy_step_label">Копировать шаг</string>
+    <string name="steps_export_answer">Ответ: %1$s</string>
+    <string name="steps_final_answer_cd">Итоговый ответ: %1$s</string>
+    <string name="steps_given_cd">Дано: %1$s</string>
+    <string name="steps_given_label">Дано</string>
+    <string name="steps_item_cd">Шаг %1$d из %2$d: %3$s. %4$s</string>
+    <string name="steps_next">Следующий шаг</string>
+    <string name="steps_number_line_cd">Числовая прямая с решением неравенства (%1$d интервал.)</string>
+    <string name="steps_pdf_source">Исходное выражение</string>
+    <string name="steps_pdf_step_heading">Шаг %1$d. %2$s</string>
+    <string name="steps_pdf_subtitle">MathFlow · пошаговый разбор</string>
+    <string name="steps_prev_cd">Предыдущий шаг</string>
+    <string name="steps_title">Ход решения</string>
+    <string name="steps_why">Почему?</string>
+
+    <!-- 2D Graph -->
+    <string name="graph_action_done">Готово</string>
+    <string name="graph_action_reset">Сброс</string>
+    <string name="graph_add_function">+ Функция</string>
+    <string name="graph_cd_animate_param">Анимировать параметр</string>
+    <string name="graph_cd_canvas">Полотно 2D-графика</string>
+    <string name="graph_cd_function">График %1$s</string>
+    <string name="graph_cd_pause">Пауза анимации</string>
+    <string name="graph_empty_hint">Введите функцию от x для построения графика</string>
+    <string name="graph_legend_model">Модель</string>
+    <string name="graph_legend_points">Точки (%1$d)</string>
+    <string name="graph_plot_error">Не удалось построить график</string>
+    <string name="graph_point_intersection">Пересечение</string>
+    <string name="graph_point_max">Максимум</string>
+    <string name="graph_point_min">Минимум</string>
+    <string name="graph_point_point">Ось Y</string>
+    <string name="graph_point_root">Корень</string>
+    <string name="graph_table_end">Конец</string>
+    <string name="graph_table_start">Начало</string>
+    <string name="graph_table_step">Шаг</string>
+    <string name="graph_tangent_off">Касат.</string>
+    <string name="graph_tangent_on">Касат. ●</string>
+    <string name="graph_title_default">2D-график</string>
+    <string name="graph_title_derivative">f(x) и f\'(x)</string>
+    <string name="graph_title_multi">График (%1$d функц.)</string>
+    <string name="graph_title_parametric">Параметрическая кривая</string>
+    <string name="graph_undefined">не определено</string>
+
+    <!-- 3D Surfaces -->
+    <string name="s3d_cd_surface">3D-поверхность z = %1$s на %2$s</string>
+    <string name="s3d_computing">Расчёт поверхности…</string>
+    <string name="s3d_mode_fill">Заливка</string>
+    <string name="s3d_mode_wireframe">Сетка</string>
+    <string name="s3d_range_tap_hint">z ∈ [%1$s; %2$s] · Крутите пальцем</string>
+    <string name="s3d_slice_z">Срез z</string>
+    <string name="s3d_title">3D-поверхности</string>
+
+    <!-- 3D Geometry -->
+    <string name="g3d_action_copy">Копировать</string>
+    <string name="g3d_all_metrics">Все характеристики</string>
+    <string name="g3d_base_label">Основание</string>
+    <string name="g3d_cd_model">Интерактивная 3D-модель: %1$s</string>
+    <string name="g3d_copied">Скопировано</string>
+    <string name="g3d_drag_hint">Крутите пальцем</string>
+    <string name="g3d_fold">Свернуть</string>
+    <string name="g3d_given_label">Дано:</string>
+    <string name="g3d_insert_area">S в кальк.</string>
+    <string name="g3d_insert_volume">V в кальк.</string>
+    <string name="g3d_kpi_surface_area">Площадь Sполн</string>
+    <string name="g3d_kpi_volume">Объём V</string>
+    <string name="g3d_net_progress">Развёртка · %1$d%%</string>
+    <string name="g3d_reset_view">Сброс</string>
+    <string name="g3d_title">3D-геометрия</string>
+    <string name="g3d_toggle_dimensions">Размеры</string>
+    <string name="g3d_unfold">Развернуть</string>
+
+    <!-- 2D Geometry -->
+    <string name="g2d_angles_summary">Углы: α = %1$s°, β = %2$s°, γ = %3$s°</string>
+    <string name="g2d_cd_animate_transform">Анимировать преобразование</string>
+    <string name="g2d_cd_matrix_transform">Линейное преобразование 2×2 (%1$d%%)</string>
+    <string name="g2d_cd_pause">Пауза</string>
+    <string name="g2d_cd_triangle">Треугольник со сторонами %1$s, %2$s, %3$s</string>
+    <string name="g2d_eigenvalues">Собственные значения: %1$s</string>
+    <string name="g2d_err_invalid_triangle">Невозможно построить треугольник с такими параметрами</string>
+    <string name="g2d_err_param1">Проверьте параметр 1</string>
+    <string name="g2d_err_param2">Проверьте параметр 2</string>
+    <string name="g2d_err_param3">Проверьте параметр 3</string>
+    <string name="g2d_live_drawing">Живой чертёж</string>
+    <string name="g2d_metric_area">Площадь S</string>
+    <string name="g2d_metric_height_median">h_c / m_c</string>
+    <string name="g2d_metric_perimeter">Периметр P</string>
+    <string name="g2d_metric_radii">r / R</string>
+    <string name="g2d_steps">Шаги</string>
+    <string name="g2d_title">2D-геометрия</string>
+    <string name="g2d_triangle_steps_expr">Треугольник (%1$s, %2$s, %3$s)</string>
+
+    <!-- Trigonometry -->
+    <string name="trig_cd_unit_circle">Тригонометрический круг: %1$s (%2$s), sin = %3$s, cos = %4$s</string>
+    <string name="trig_insert_angle">Вставить угол в калькулятор</string>
+    <string name="trig_rad_value">%1$s рад</string>
+    <string name="trig_sin_roots">sin(x) = %1$s на %2$s: %3$s</string>
+    <string name="trig_tap_to_copy">Нажмите на значение, чтобы скопировать</string>
+    <string name="trig_title">Тригонометрия</string>
+    <string name="trig_undefined">не определено</string>
+
+    <!-- Bitwise -->
+    <string name="bit_cell_desc">Бит %1$d: %2$s</string>
+    <string name="bit_clear_reg">Очистить %1$s</string>
+    <string name="bit_erase">⌫ Стереть</string>
+    <string name="bit_insert_calc">Вставить %1$s в калькулятор</string>
+    <string name="bit_title">Битовый BASE-N</string>
+
+    <!-- Converter -->
+    <string name="conv_all_units_count">Все единицы (%1$d)</string>
+    <string name="conv_back">Назад</string>
+    <string name="conv_clear_search">Очистить поиск</string>
+    <string name="conv_close_search">Закрыть поиск</string>
+    <string name="conv_copied">Скопировано</string>
+    <string name="conv_copy_value">Копировать значение</string>
+    <string name="conv_pace_km">мин/км</string>
+    <string name="conv_pace_mi">мин/милю</string>
+    <string name="conv_search_category">Поиск категории</string>
+    <string name="conv_search_placeholder">Категория или единица…</string>
+    <string name="conv_swap_units">Поменять единицы местами</string>
+    <string name="conv_title">Конвертер единиц</string>
+    <string name="conv_to_calc_short">В кальк.</string>
+
+    <!-- Advanced Analysis -->
+    <string name="adv_check_expression">Проверьте выражение</string>
+    <string name="adv_check_ode_params">Проверьте параметры ОДУ</string>
+    <string name="adv_compare_on_graph">Сравнить на 2D-графике</string>
+    <string name="adv_copy">Копировать</string>
+    <string name="adv_copy_label">MathFlow Анализ</string>
+    <string name="adv_err_step">Некорректный шаг h</string>
+    <string name="adv_err_taylor_center">Некорректная точка разложения x₀</string>
+    <string name="adv_err_x0">Некорректное начальное x₀</string>
+    <string name="adv_err_x1">Некорректное конечное x₁</string>
+    <string name="adv_err_y0">Некорректное начальное y₀</string>
+    <string name="adv_final_x1">Конец x₁</string>
+    <string name="adv_func_x">Функция f(x)</string>
+    <string name="adv_func_xyz">Функция f(x, y, z)</string>
+    <string name="adv_gradient_label">Градиент ∇f</string>
+    <string name="adv_insert_symbol_cd">Вставить %1$s</string>
+    <string name="adv_ode_plot_cd">Траектория ОДУ y\' = %1$s (%2$s), итог %3$s</string>
+    <string name="adv_ode_points_count">Рассчитано точек: %1$d</string>
+    <string name="adv_partial_derivative_label">Частная производная ∂f/∂%1$s</string>
+    <string name="adv_show_grad_steps">Шаги градиента</string>
+    <string name="adv_solution_steps">Шаги</string>
+    <string name="adv_step_h">Шаг h</string>
+    <string name="adv_steps">Шаги</string>
+    <string name="adv_taylor_center">Точка x₀</string>
+    <string name="adv_taylor_failed">Не удалось разложить в ряд в этой точке</string>
+    <string name="adv_taylor_order">Порядок многочлена n</string>
+    <string name="adv_taylor_poly_title">Многочлен Тейлора P_%1$d(x)</string>
+    <string name="adv_title">Высший анализ</string>
+    <string name="adv_var_partial">Переменная</string>
+    <string name="adv_vars_grad">Перем. градиента</string>
+
+    <!-- Statistics & Inference -->
+    <string name="stats_add_point">+ Добавить точку</string>
+    <string name="stats_check_input">Проверьте входные данные</string>
+    <string name="stats_check_points_hint">Введите минимум 2 корректные точки (x, y)</string>
+    <string name="stats_clear">Очистить</string>
+    <string name="stats_computing">Вычисление…</string>
+    <string name="stats_confidence_interval">%1$s%% ДИ для %2$s: [%3$s; %4$s]</string>
+    <string name="stats_dist_plot_cd">График распределения для %1$s, p-значение = %2$s</string>
+    <string name="stats_enter_numbers_hint">Введите числа через пробел или запятую</string>
+    <string name="stats_err_enter_mu0">Введите корректное μ₀</string>
+    <string name="stats_expected_freq">Ожидаемые частоты (необязательно)</string>
+    <string name="stats_fail_reject_h0">Нет оснований отвергнуть H₀ (p ≥ α)</string>
+    <string name="stats_hypothesis_testing">Проверка гипотез</string>
+    <string name="stats_inference_subtitle">%1$s · расчёт p-value и ДИ</string>
+    <string name="stats_metric_count">Объём n</string>
+    <string name="stats_metric_mean">Среднее x̄</string>
+    <string name="stats_metric_median">Медиана</string>
+    <string name="stats_metric_min_max">Мин / Макс</string>
+    <string name="stats_metric_mode">Мода</string>
+    <string name="stats_metric_pop_sd">СКО ген. σ</string>
+    <string name="stats_metric_pop_var">Дисп. ген. σ²</string>
+    <string name="stats_metric_sample_sd">СКО выб. s</string>
+    <string name="stats_metric_sample_var">Дисп. выб. s²</string>
+    <string name="stats_metric_sum">Сумма ∑x</string>
+    <string name="stats_null_mean">Нулевое среднее μ₀</string>
+    <string name="stats_numbers_placeholder">12, 15, 14, 18, 16…</string>
+    <string name="stats_observed_freq">Наблюдаемые частоты</string>
+    <string name="stats_open_graph">Открыть на 2D-графике</string>
+    <string name="stats_reject_h0">Отвергаем H₀ (p &lt; α)</string>
+    <string name="stats_sample_1">Выборка 1</string>
+    <string name="stats_sample_1_cd">Значения выборки 1</string>
+    <string name="stats_sample_2">Выборка 2</string>
+    <string name="stats_sample_2_cd">Значения выборки 2</string>
+    <string name="stats_sample_cd">Ввод числовой выборки</string>
+    <string name="stats_sample_placeholder">10, 12, 15, 14, 18…</string>
+    <string name="stats_sample_x">Выборка X</string>
+    <string name="stats_select_test_cd">Выбран критерий: %1$s</string>
+    <string name="stats_shaded_pvalue">Закрашенная область: p-значение</string>
+    <string name="stats_statistic_label">Статистика %1$s</string>
+    <string name="stats_tab_descriptive">Описательная</string>
+    <string name="stats_tab_hypotheses">Гипотезы</string>
+    <string name="stats_tab_regression">Регрессия</string>
+    <string name="stats_title">Статистика</string>
+
+    <!-- Finance -->
+    <string name="fin_actual_term">Фактический срок</string>
+    <string name="fin_amount_excl_vat">Сумма без НДС</string>
+    <string name="fin_amount_incl_vat">Сумма с НДС</string>
+    <string name="fin_back">Назад</string>
+    <string name="fin_capitalization">Капитализация</string>
+    <string name="fin_collapse">Свернуть</string>
+    <string name="fin_configure">Настроить</string>
+    <string name="fin_copied_banner">Расчёт скопирован в буфер</string>
+    <string name="fin_copy">Копировать</string>
+    <string name="fin_copy_amount_excl_vat">Без НДС: %1$s</string>
+    <string name="fin_copy_amount_incl_vat">С НДС: %1$s</string>
+    <string name="fin_copy_calculation_desc">Скопировать итог расчёта</string>
+    <string name="fin_copy_early_savings">Экономия от досрочного: %1$s</string>
+    <string name="fin_copy_effective_discount">Итоговая скидка: %1$s</string>
+    <string name="fin_copy_effective_yield">Эффективная доходность: %1$s</string>
+    <string name="fin_copy_final_balance">Итоговая сумма: %1$s</string>
+    <string name="fin_copy_final_price">Итоговая цена: %1$s</string>
+    <string name="fin_copy_interest_earned">Начислено процентов: %1$s</string>
+    <string name="fin_copy_label">MathFlow Финансы</string>
+    <string name="fin_copy_monthly_payment">Ежемесячный платёж: %1$s</string>
+    <string name="fin_copy_overpayment">Переплата: %1$s (%2$s)</string>
+    <string name="fin_copy_term">Срок: %1$s</string>
+    <string name="fin_copy_total_contributed">Всего внесено: %1$s</string>
+    <string name="fin_copy_total_payment">Всего к возврату: %1$s</string>
+    <string name="fin_copy_vat_line">НДС (%1$s): %2$s</string>
+    <string name="fin_copy_you_save">Экономия: %1$s</string>
+    <string name="fin_discount_percent" formatted="false">Скидка, %</string>
+    <string name="fin_discounted_price">Цена со скидкой</string>
+    <string name="fin_down_payment">Первоначальный взнос</string>
+    <string name="fin_down_payment_exceeds">Взнос не может превышать стоимость объекта</string>
+    <string name="fin_early_benefit_banner">Экономия %1$s · Срок %2$s (−%3$d мес.)</string>
+    <string name="fin_early_repayment">Досрочное погашение</string>
+    <string name="fin_early_savings_short">−%1$s · −%2$d мес.</string>
+    <string name="fin_early_subtitle">Ежемесячная доплата или разовый взнос</string>
+    <string name="fin_effective_yield">Эффективная доходность</string>
+    <string name="fin_extra_discount_percent" formatted="false">Доп. скидка, %</string>
+    <string name="fin_extra_monthly">Ежемесячно сверху</string>
+    <string name="fin_final_balance_title">Итоговая сумма</string>
+    <string name="fin_hide">Скрыть</string>
+    <string name="fin_in_month_num">В месяце №</string>
+    <string name="fin_initial_amount">Начальная сумма</string>
+    <string name="fin_interest">Проценты</string>
+    <string name="fin_interest_income">Доход по процентам</string>
+    <string name="fin_invalid_deposit_input">Введите корректную сумму, срок и ставку вклада</string>
+    <string name="fin_invalid_discount_input">Введите корректную цену и процент скидки</string>
+    <string name="fin_invalid_loan_input">Введите корректную сумму, срок и ставку кредита</string>
+    <string name="fin_invalid_vat_input">Введите корректную сумму и ставку НДС</string>
+    <string name="fin_loan_amount">Сумма кредита</string>
+    <string name="fin_monthly_payment">Ежемесячный платёж</string>
+    <string name="fin_monthly_payment_range">Платёж (первый → последний)</string>
+    <string name="fin_monthly_topup">Ежемесячное пополнение</string>
+    <string name="fin_onetime_payment">Разовый платёж</string>
+    <string name="fin_original_price">Исходная цена</string>
+    <string name="fin_overpayment">Переплата</string>
+    <string name="fin_payment_schedule">График платежей</string>
+    <string name="fin_principal">Основной долг</string>
+    <string name="fin_property_price">Стоимость недвижимости</string>
+    <string name="fin_rate_percent" formatted="false">Ставка, %</string>
+    <string name="fin_savings">Экономия</string>
+    <string name="fin_schedule_deposit_breakdown">Взносы %1$s · Проц. +%2$s</string>
+    <string name="fin_schedule_loan_breakdown">Долг %1$s · Проц. %2$s</string>
+    <string name="fin_schedule_loan_extra"> · Доср. %1$s</string>
+    <string name="fin_schedule_month">Месяц %1$d</string>
+    <string name="fin_schedule_remaining_balance">Остаток: %1$s</string>
+    <string name="fin_schedule_year">Год %1$d</string>
+    <string name="fin_show">Показать</string>
+    <string name="fin_suffix_months_short">мес</string>
+    <string name="fin_suffix_years_short">лет</string>
+    <string name="fin_term">Срок</string>
+    <string name="fin_title">Финансы</string>
+    <string name="fin_to_calculator">В кальк.</string>
+    <string name="fin_to_pay">К оплате</string>
+    <string name="fin_total_contributions">Всего внесено</string>
+    <string name="fin_total_discount">Итоговая скидка</string>
+    <string name="fin_total_payment">Всего к возврату</string>
+    <string name="fin_vat_amount_rate">НДС (%1$s)</string>
+    <string name="fin_vat_rate_percent" formatted="false">Ставка НДС, %</string>
+    <string name="fin_yield_table">График начислений</string>
+    <string name="fin_you_save">Ваша экономия</string>
+    <string name="fin_your_contributions">Ваши взносы</string>
+
+    <!-- Scanner & Handwriting -->
+    <string name="scan_back">Назад</string>
+    <string name="scan_flash_on">Включить вспышку</string>
+    <string name="scan_flash_off">Выключить вспышку</string>
+    <string name="scan_camera_hint">Тап — фокус · Щипок — зум · Потяните рамку</string>
+    <string name="scan_camera_unavailable_title">Камера недоступна</string>
+    <string name="scan_camera_unavailable_device">Камера недоступна на этом устройстве</string>
+    <string name="scan_pick_from_gallery">Выбрать фото из галереи</string>
+    <string name="scan_live_preview_hint">Предпросмотр · нажмите для решения</string>
+    <string name="scan_solve">Решить</string>
+    <string name="scan_gallery">Галерея</string>
+    <string name="scan_error_model_load">Не удалось загрузить офлайн-модель распознавания</string>
+    <string name="scan_error_recognition">Ошибка распознавания: %1$s</string>
+    <string name="scan_error_try_again">попробуйте ещё раз</string>
+    <string name="scan_error_not_recognized">Формула не распознана. Поднесите камеру ближе или введите вручную ниже.</string>
+    <string name="scan_error_open_image">Не удалось открыть выбранное изображение</string>
+    <string name="scan_error_capture_frame">Не удалось получить кадр с камеры</string>
+    <string name="scan_error_capture">Ошибка съёмки</string>
+    <string name="scan_formula_scanner_title">Сканер формул</string>
+    <string name="scan_offline_recognition_title">Распознавание формул офлайн</string>
+    <string name="scan_camera_permission_desc">Камера используется только для съёмки формул. Распознавание дробей, степеней, логарифмов, уравнений и систем выполняется локально на устройстве без интернета.</string>
+    <string name="scan_camera_permission_denied">Доступ к камере не выдан. Вы можете разрешить его в настройках или выбрать фото из галереи.</string>
+    <string name="scan_allow_camera">Разрешить камеру</string>
+    <string name="scan_recognizing_formula">Распознаю формулу…</string>
+    <string name="scan_handwriting_title">Рукописный ввод (CoMER офлайн)</string>
+    <string name="scan_handwriting_hint">Напишите дробь, корень, степень или уравнение пальцем ниже</string>
+    <string name="scan_handwriting_canvas_desc">Поле рукописного ввода математической формулы</string>
+    <string name="scan_handwriting_placeholder">Пишите здесь пальцем…</string>
+    <string name="scan_undo">Отменить</string>
+    <string name="scan_clear">Очистить</string>
+    <string name="scan_graph">График</string>
+    <string name="scan_review_title">Проверка</string>
+    <string name="scan_retake">Переснять</string>
+    <string name="scan_photo">Фото</string>
+    <string name="scan_captured_image_desc">Снимок формулы</string>
+    <string name="scan_apply_crop">Применить кроп</string>
+    <string name="scan_cancel">Отмена</string>
+    <string name="scan_crop">Обрезать</string>
+    <string name="scan_rotate_90">Повернуть 90°</string>
+    <string name="scan_invert">Инверсия</string>
+    <string name="scan_crop_hint">Потяните углы или рамку прямо на фото, затем нажмите «Применить кроп»</string>
+    <string name="scan_kind_linear_system">Система уравнений</string>
+    <string name="scan_kind_equation">Уравнение</string>
+    <string name="scan_kind_expression">Выражение</string>
+    <string name="scan_kind_invalid">Проверьте формулу</string>
+    <string name="scan_hide_latex">Скрыть LaTeX</string>
+    <string name="scan_latex">LaTeX</string>
+    <string name="scan_formula_field_label">Формула (можно поправить)</string>
+    <string name="scan_alternatives_prefix">Или:</string>
+    <string name="scan_preview_quick_answer">Предпросмотр и быстрый ответ</string>
+    <string name="scan_equality_true">%1$s = %2$s · Верно</string>
+    <string name="scan_equality_false">%1$s ≠ %2$s · Неверно</string>
+    <string name="scan_fix_formula_above">Поправьте запись формулы выше</string>
+    <string name="scan_solve_in_calculator">Решить в калькуляторе</string>
+</resources>

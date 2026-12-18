@@ -3,6 +3,7 @@ package com.mathflow.app.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import com.mathflow.app.R
+import com.mathflow.app.engine.EngineStrings
 
 enum class KeypadKeyRole {
     DIGIT,
@@ -12,47 +13,63 @@ enum class KeypadKeyRole {
     PRIMARY_GLASS
 }
 
-enum class ExpandedKeyboardTab(val label: String) {
-    ANALYSIS("Анализ"),
-    TRIG("Триг."),
-    MATRICES("Матрицы"),
-    SYMBOLS("Символы")
+enum class ExpandedKeyboardTab(private val labelRu: String, private val labelEn: String) {
+    ANALYSIS("Анализ", "Analysis"),
+    TRIG("Триг.", "Trig"),
+    MATRICES("Матрицы", "Matrices"),
+    SYMBOLS("Символы", "Symbols");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
-internal enum class TrigSubTab(val label: String) {
-    TRIG("Триг. / Обр."),
-    HYP("Гиперб.")
+internal enum class TrigSubTab(private val labelRu: String, private val labelEn: String) {
+    TRIG("Триг. / Обр.", "Trig / Inv"),
+    HYP("Гиперб.", "Hyperbolic");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
-internal enum class AnalysisSubTab(val label: String) {
-    CALCULUS("Матан"),
-    DISCRETE("Числа"),
-    PROB("Вероятн.")
+internal enum class AnalysisSubTab(private val labelRu: String, private val labelEn: String) {
+    CALCULUS("Матан", "Calculus"),
+    DISCRETE("Числа", "Number"),
+    PROB("Вероятн.", "Prob");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
-internal enum class SymbolsSubTab(val label: String) {
-    LETTERS("abc / αβγ"),
-    CONSTANTS("Конст.")
+internal enum class SymbolsSubTab(private val labelRu: String, private val labelEn: String) {
+    LETTERS("abc / αβγ", "abc / αβγ"),
+    CONSTANTS("Конст.", "Const");
+
+    val label: String
+        get() = EngineStrings.t(labelRu, labelEn)
 }
 
 @Immutable
 data class KeypadSlotSpec(
     val id: String,
-    val label: String,
+    private val rawLabel: String,
     val secondaryLabel: String? = null,
     val longId: String? = null,
     val isComparisonMenu: Boolean = false,
-    @param:DrawableRes val iconRes: Int? = null
-)
+    @param:DrawableRes val iconRes: Int? = null,
+    private val enLabel: String? = null
+) {
+    val label: String
+        get() = if (enLabel != null) EngineStrings.t(rawLabel, enLabel) else rawLabel
+}
 
 internal val EDITING_ROW_KEYS = listOf(
-    KeypadSlotSpec(id = "←", label = "←", iconRes = R.drawable.ic_arrow_left),
-    KeypadSlotSpec(id = "→", label = "→", iconRes = R.drawable.ic_arrow_right),
-    KeypadSlotSpec(id = "(", label = "(", secondaryLabel = "()", longId = "()"),
-    KeypadSlotSpec(id = ")", label = ")", secondaryLabel = ";", longId = ";"),
-    KeypadSlotSpec(id = "a/b", label = "a/b"),
-    KeypadSlotSpec(id = "^", label = "^", secondaryLabel = "x²", longId = "x²"),
-    KeypadSlotSpec(id = "⌫", label = "⌫", iconRes = R.drawable.ic_backspace)
+    KeypadSlotSpec(id = "←", rawLabel = "←", iconRes = R.drawable.ic_arrow_left),
+    KeypadSlotSpec(id = "→", rawLabel = "→", iconRes = R.drawable.ic_arrow_right),
+    KeypadSlotSpec(id = "(", rawLabel = "(", secondaryLabel = "()", longId = "()"),
+    KeypadSlotSpec(id = ")", rawLabel = ")", secondaryLabel = ";", longId = ";"),
+    KeypadSlotSpec(id = "a/b", rawLabel = "a/b"),
+    KeypadSlotSpec(id = "^", rawLabel = "^", secondaryLabel = "x²", longId = "x²"),
+    KeypadSlotSpec(id = "⌫", rawLabel = "⌫", iconRes = R.drawable.ic_backspace)
 )
 
 internal val MAIN_KEYPAD_ROWS = listOf(
@@ -88,8 +105,8 @@ internal val EXPANDED_DISCRETE_ROWS = listOf(
     listOf(
         KeypadSlotSpec("ncr", "nCr"),
         KeypadSlotSpec("npr", "nPr"),
-        KeypadSlotSpec("gcd", "НОД"),
-        KeypadSlotSpec("lcm", "НОК")
+        KeypadSlotSpec("gcd", "НОД", enLabel = "GCD"),
+        KeypadSlotSpec("lcm", "НОК", enLabel = "LCM")
     ),
     listOf(
         KeypadSlotSpec("mod", "mod"),
@@ -191,7 +208,7 @@ internal val EXPANDED_SYMBOL_ROWS = listOf(
 
 internal val EXPANDED_MATRIX_ROWS = listOf(
     listOf(
-        KeypadSlotSpec("matrix", "Матрица"),
+        KeypadSlotSpec("matrix", "Матрица", enLabel = "Matrix"),
         KeypadSlotSpec("vec2", "vec₂", secondaryLabel = "vec₃", longId = "vec3"),
         KeypadSlotSpec("rref", "rref"),
         KeypadSlotSpec("det", "det")

@@ -52,10 +52,11 @@ class MainActivity : ComponentActivity() {
             val loadedSettings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
             var splashTimedOut by remember { mutableStateOf(false) }
 
-            LaunchedEffect(Unit) {
-                delay(120L)
-                splashTimedOut = true
-                isSettingsLoaded = true
+            if (loadedSettings == null) {
+                LaunchedEffect(Unit) {
+                    delay(120L)
+                    splashTimedOut = true
+                }
             }
 
             val settings = loadedSettings ?: AppSettings()

@@ -1,10 +1,578 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shortcut_converter_short">Конвертер</string>
-    <string name="shortcut_converter_long">Конвертер единиц</string>
-    <string name="shortcut_finance_short">Финансы</string>
-    <string name="shortcut_finance_long">Финансы и кредиты</string>
-    <string name="shortcut_geometry3d_short">3D-фигуры</string>
-    <string name="shortcut_geometry3d_long">3D-геометрия</string>
+    <!-- Shortcuts & Quick Settings -->
+    <string name="shortcut_converter_short">Converter</string>
+    <string name="shortcut_converter_long">Unit Converter</string>
+    <string name="shortcut_finance_short">Finance</string>
+    <string name="shortcut_finance_long">Finance &amp; Loans</string>
+    <string name="shortcut_geometry3d_short">3D Shapes</string>
+    <string name="shortcut_geometry3d_long">3D Geometry</string>
     <string name="qs_tile_label">MathFlow</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_copied">Copied</string>
+    <string name="common_crash_dialog_body">MathFlow closed unexpectedly on the previous launch. An offline diagnostic log was saved locally (no internet used). Would you like to share it?</string>
+    <string name="common_crash_dialog_title">Previous crash detected</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_done">Done</string>
+    <string name="common_hide">Hide</string>
+    <string name="common_off">Off</string>
+    <string name="common_on">On</string>
+    <string name="common_save">Save</string>
+    <string name="common_send_report">Share report</string>
+    <string name="common_settings">Settings</string>
+
+    <!-- Navigation -->
+    <string name="nav_calc_short">Calc</string>
+    <string name="nav_calculator">Calculator</string>
+    <string name="nav_history">History</string>
+    <string name="nav_studio_short">Studio</string>
+    <string name="nav_tools">Tools</string>
+
+    <!-- Calculator -->
+    <string name="calc_algebra_short">Algebra</string>
+    <string name="calc_continue_input">Continue typing…</string>
+    <string name="calc_copy_answer">Copy answer</string>
+    <string name="calc_copy_form">Copy form</string>
+    <string name="calc_formula_scanner">Formula scanner</string>
+    <string name="calc_more">More</string>
+    <string name="calc_paste">Paste</string>
+    <string name="calc_quick_history">Quick history</string>
+    <string name="calc_recent_empty">No calculations yet</string>
+    <string name="calc_recent_hint">Tap to insert result · Long-press to open expression</string>
+    <string name="calc_recent_title">Recent calculations</string>
+    <string name="calc_redo">Redo</string>
+    <string name="calc_solve">Solve</string>
+    <string name="calc_undo">Undo</string>
+
+    <!-- MathField -->
+    <string name="mf_add_row">+ row</string>
+    <string name="mf_expr_desc">Expression: %1$s</string>
+    <string name="mf_input_empty_desc">Empty formula input field</string>
+    <string name="mf_mat_add_col">+col</string>
+    <string name="mf_mat_add_row">+row</string>
+    <string name="mf_mat_rem_col">−col</string>
+    <string name="mf_mat_rem_row">−row</string>
+    <string name="mf_placeholder">Enter expression</string>
+    <string name="mf_result_desc">Result: %1$s</string>
+
+    <!-- Onboarding -->
+    <string name="onb_next">Next</string>
+    <string name="onb_skip">Skip</string>
+    <string name="onb_spotlight_cd">Step %1$d: %2$s</string>
+    <string name="onb_step_counter">Step %1$d of %2$d</string>
+    <string name="onb_step_done">Great! Moving on…</string>
+
+    <!-- Settings -->
+    <string name="settings_about_desc" formatted="false">100% offline with zero tracking</string>
+    <string name="settings_about_group">About</string>
+    <string name="settings_about_offline_body">MathFlow runs completely offline on your device and does not request internet permission.</string>
+    <string name="settings_about_version">Version %1$s · Offline Engineering Edition</string>
+    <string name="settings_accent_color">Accent color</string>
+    <string name="settings_angle_unit">Angle unit</string>
+    <string name="settings_calc_desc">Angle units and number formatting</string>
+    <string name="settings_calc_group">Calculations</string>
+    <string name="settings_crash_saved">Offline crash report saved locally</string>
+    <string name="settings_crash_send">Share report</string>
+    <string name="settings_decimal_comma">Comma (0,6)</string>
+    <string name="settings_decimal_dot">Dot (0.6)</string>
+    <string name="settings_decimal_sep">Decimal separator</string>
+    <string name="settings_dynamic_color_sub_ok">Adapt to system wallpaper</string>
+    <string name="settings_dynamic_color_sub_old">Available on Android 12+</string>
+    <string name="settings_dynamic_color_title">Dynamic colors (Material You)</string>
+    <string name="settings_grouping_sub">Group long numbers (123 456)</string>
+    <string name="settings_grouping_title">Digit grouping</string>
+    <string name="settings_haptics_sub">Vibration feedback on key press</string>
+    <string name="settings_haptics_title">Haptic key feedback</string>
+    <string name="settings_implicit_mult_high">6 ÷ 2(1+2) = 1 (textbook style)</string>
+    <string name="settings_implicit_mult_ltr">6 ÷ 2(1+2) = 9 (left to right)</string>
+    <string name="settings_implicit_mult_title">Implicit multiplication priority</string>
+    <string name="settings_kb_compact">Compact</string>
+    <string name="settings_kb_desc">One-handed ergonomics</string>
+    <string name="settings_kb_group">Keypad &amp; feedback</string>
+    <string name="settings_kb_height">Keypad height</string>
+    <string name="settings_kb_large">Large</string>
+    <string name="settings_kb_standard">Standard</string>
+    <string name="settings_lang_desc">Interface and engine language</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_group">Language</string>
+    <string name="settings_lang_ru">Русский</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_number_format">Number format</string>
+    <string name="settings_precision">Rounding precision (digits)</string>
+    <string name="settings_repeat_eq_sub">2 + 3 = 5, press = again → 8 → 11</string>
+    <string name="settings_repeat_eq_title">Repeat operation on \"=\"</string>
+    <string name="settings_replay_onboarding">Replay tutorial</string>
+    <string name="settings_sound_sub">Subtle system click on input</string>
+    <string name="settings_sound_title">Key press sound</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_desc">Appearance and accent palette</string>
+    <string name="settings_theme_group">Theme &amp; colors</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_system_tile">System</string>
+    <string name="settings_title">Settings</string>
+
+    <!-- History -->
+    <string name="history_clear_cd">Clear history</string>
+    <string name="history_clear_dialog_body">All saved calculations will be removed.</string>
+    <string name="history_clear_dialog_title">Clear history?</string>
+    <string name="history_clear_search_cd">Clear search</string>
+    <string name="history_empty_body">Solved expressions will appear here</string>
+    <string name="history_empty_title">Empty for now</string>
+    <string name="history_favorite_cd">Favorite</string>
+    <string name="history_filter_all">All (%1$d)</string>
+    <string name="history_filter_favorites">Favorites (%1$d)</string>
+    <string name="history_not_found_fav">No matching entries in favorites yet</string>
+    <string name="history_not_found_query">Try changing your search query</string>
+    <string name="history_not_found_title">Nothing found</string>
+    <string name="history_open_calc">Open calculator</string>
+    <string name="history_search_hint">Search expression or result</string>
+    <string name="history_title">History</string>
+
+    <!-- Variables -->
+    <string name="vars_add_btn">+ Add</string>
+    <string name="vars_clear_all_cd">Clear all variables</string>
+    <string name="vars_complex_badge">Complex</string>
+    <string name="vars_delete_cd">Delete %1$s</string>
+    <string name="vars_edit_short">Edit</string>
+    <string name="vars_editor_heading">New or existing variable</string>
+    <string name="vars_empty_body">Save calculation parameters like U = 220, R = 44, or Z = 3 + 4i — they will be substituted automatically in numeric and complex formulas without affecting algebraic equations.</string>
+    <string name="vars_empty_title">Notebook is empty</string>
+    <string name="vars_example_btn">Example U, R, Z</string>
+    <string name="vars_name_label">Name</string>
+    <string name="vars_override_badge">Overrides constant %1$s</string>
+    <string name="vars_override_const_hint">Takes priority over constant %1$s (%2$s)</string>
+    <string name="vars_title">Variables</string>
+    <string name="vars_value_label">Value</string>
+    <string name="vars_value_placeholder">220 or 3+4i</string>
+
+    <!-- Tools Hub -->
+    <string name="hub_cd_clear_search">Clear search</string>
+    <string name="hub_cd_settings">Settings</string>
+    <string name="hub_fn_clamp_desc">Clamp value to [min, max]</string>
+    <string name="hub_fn_cross_desc">Vector cross product</string>
+    <string name="hub_fn_defint_desc">Definite integral (area)</string>
+    <string name="hub_fn_det_desc">Matrix determinant</string>
+    <string name="hub_fn_diff_desc">Symbolic derivative</string>
+    <string name="hub_fn_dot_desc">Vector dot product</string>
+    <string name="hub_fn_gcd_desc">Greatest common divisor</string>
+    <string name="hub_fn_gcd_title">GCD</string>
+    <string name="hub_fn_hypot_desc">Hypotenuse √(a²+b²)</string>
+    <string name="hub_fn_int_desc">Indefinite integral</string>
+    <string name="hub_fn_lcm_desc">Least common multiple</string>
+    <string name="hub_fn_lcm_title">LCM</string>
+    <string name="hub_fn_lerp_desc">Linear interpolation</string>
+    <string name="hub_fn_limit_desc">Function limit</string>
+    <string name="hub_fn_log2_desc">Binary logarithm</string>
+    <string name="hub_fn_mod_desc">Division remainder</string>
+    <string name="hub_fn_ncr_desc">Combinations C(n,k)</string>
+    <string name="hub_fn_npr_desc">Permutations P(n,k)</string>
+    <string name="hub_fn_prod_desc">Finite product</string>
+    <string name="hub_fn_sum_desc">Finite series sum</string>
+    <string name="hub_hero_scanner_subtitle">Camera, gallery, and handwriting offline</string>
+    <string name="hub_hero_scanner_title">Formula Scanner</string>
+    <string name="hub_insert_2d_template">Insert 2D template</string>
+    <string name="hub_open_in_converter">Open in converter</string>
+    <string name="hub_search_empty">No tools or functions matched \"%1$s\"</string>
+    <string name="hub_search_placeholder">Search tools, units, functions…</string>
+    <string name="hub_section_converter">Unit Converter</string>
+    <string name="hub_section_engineering">Engineering &amp; Everyday</string>
+    <string name="hub_section_geometry_math">Geometry &amp; Analysis</string>
+    <string name="hub_section_insert_calc">Insert into calculator</string>
+    <string name="hub_section_interactive">Interactive Studios</string>
+    <string name="hub_section_studios_and_tools">Studios &amp; Tools</string>
+    <string name="hub_tile_analysis_subtitle">∂/∂x, ∇f, ODE, Taylor</string>
+    <string name="hub_tile_analysis_title">Advanced Analysis</string>
+    <string name="hub_tile_bitwise_subtitle">HEX / BIN / OCT · 64-bit</string>
+    <string name="hub_tile_bitwise_title">Bitwise BASE-N</string>
+    <string name="hub_tile_converter_subtitle">25 categories · 160+ units</string>
+    <string name="hub_tile_converter_title">Unit Converter</string>
+    <string name="hub_tile_finance_subtitle">Loans, deposits, VAT</string>
+    <string name="hub_tile_finance_title">Finance</string>
+    <string name="hub_tile_geo2d_subtitle">Triangles &amp; 2×2 transforms</string>
+    <string name="hub_tile_geo2d_title">2D Geometry</string>
+    <string name="hub_tile_geo3d_subtitle">Solids, nets &amp; formulas</string>
+    <string name="hub_tile_geo3d_title">3D Geometry</string>
+    <string name="hub_tile_graph_subtitle">2D plots, roots &amp; table</string>
+    <string name="hub_tile_graph_title">2D Graph</string>
+    <string name="hub_tile_live_sheet_subtitle">Linked notes &amp; mini-plots</string>
+    <string name="hub_tile_live_sheet_title">Live Sheet</string>
+    <string name="hub_tile_scanner_subtitle">CoMER offline OCR</string>
+    <string name="hub_tile_stats_subtitle">Stats, regression &amp; tests</string>
+    <string name="hub_tile_stats_title">Statistics</string>
+    <string name="hub_tile_surface3d_subtitle">3D z(x, y) &amp; contour slice</string>
+    <string name="hub_tile_surface3d_title">3D Surfaces</string>
+    <string name="hub_tile_trig_subtitle">Interactive unit circle</string>
+    <string name="hub_tile_trig_title">Trigonometry</string>
+    <string name="hub_tile_vars_saved">Saved: %1$d</string>
+    <string name="hub_tile_vars_subtitle">Custom variables &amp; Z</string>
+    <string name="hub_tile_vars_title">Variables</string>
+    <string name="hub_title">Studio</string>
+
+    <!-- Live Sheet -->
+    <string name="sheet_add_row">+ Add row</string>
+    <string name="sheet_card_total">Total: %1$s</string>
+    <string name="sheet_clip_label">MathFlow Sheet</string>
+    <string name="sheet_copy_short">Copy</string>
+    <string name="sheet_default_name_num">Sheet %1$d</string>
+    <string name="sheet_drag_var">⇄ drag %1$s</string>
+    <string name="sheet_insert_token_cd">Insert %1$s</string>
+    <string name="sheet_name_label">Sheet title</string>
+    <string name="sheet_new_btn">+ Sheet</string>
+    <string name="sheet_open_2d">Open 2D →</string>
+    <string name="sheet_pdf_error">Error: %1$s</string>
+    <string name="sheet_pdf_footer">Final result: %1$s</string>
+    <string name="sheet_pdf_row">Row %1$d</string>
+    <string name="sheet_pdf_subtitle">MathFlow Live Sheet · Angles: %1$s</string>
+    <string name="sheet_row_placeholder">e.g. I = U / R or f(x) = a*sin(x)</string>
+    <string name="sheet_save_template_title">Save as template</string>
+    <string name="sheet_scrub_cd">Drag horizontally to change %1$s</string>
+    <string name="sheet_settings_dialog_title">Sheet settings</string>
+    <string name="sheet_template_name_label">Template name</string>
+    <string name="sheet_title">Live Sheet</string>
+    <string name="sheet_to_calc">To calc</string>
+    <string name="sheet_to_template_btn">★ Template</string>
+
+    <!-- Solution Steps -->
+    <string name="steps_answer_label">Answer</string>
+    <string name="steps_card_task">Problem: %1$s</string>
+    <string name="steps_copy_answer_label">Copy answer</string>
+    <string name="steps_copy_expr_label">Copy expression</string>
+    <string name="steps_copy_step_label">Copy step</string>
+    <string name="steps_export_answer">Answer: %1$s</string>
+    <string name="steps_final_answer_cd">Final answer: %1$s</string>
+    <string name="steps_given_cd">Given: %1$s</string>
+    <string name="steps_given_label">Given</string>
+    <string name="steps_item_cd">Step %1$d of %2$d: %3$s. %4$s</string>
+    <string name="steps_next">Next step</string>
+    <string name="steps_number_line_cd">Number line with inequality solution (intervals: %1$d)</string>
+    <string name="steps_pdf_source">Original expression</string>
+    <string name="steps_pdf_step_heading">Step %1$d. %2$s</string>
+    <string name="steps_pdf_subtitle">MathFlow · step-by-step solution</string>
+    <string name="steps_prev_cd">Previous step</string>
+    <string name="steps_title">Solution Steps</string>
+    <string name="steps_why">Why?</string>
+
+    <!-- 2D Graph -->
+    <string name="graph_action_done">Done</string>
+    <string name="graph_action_reset">Reset</string>
+    <string name="graph_add_function">+ Function</string>
+    <string name="graph_cd_animate_param">Animate parameter</string>
+    <string name="graph_cd_canvas">2D graph canvas</string>
+    <string name="graph_cd_function">Graph of %1$s</string>
+    <string name="graph_cd_pause">Pause animation</string>
+    <string name="graph_empty_hint">Enter a function of x to plot</string>
+    <string name="graph_legend_model">Model</string>
+    <string name="graph_legend_points">Points (%1$d)</string>
+    <string name="graph_plot_error">Cannot plot this expression</string>
+    <string name="graph_point_intersection">Intersection</string>
+    <string name="graph_point_max">Local max</string>
+    <string name="graph_point_min">Local min</string>
+    <string name="graph_point_point">Y-intercept</string>
+    <string name="graph_point_root">Root</string>
+    <string name="graph_table_end">End</string>
+    <string name="graph_table_start">Start</string>
+    <string name="graph_table_step">Step</string>
+    <string name="graph_tangent_off">Tangent</string>
+    <string name="graph_tangent_on">Tangent ●</string>
+    <string name="graph_title_default">2D Graph</string>
+    <string name="graph_title_derivative">f(x) and f\'(x)</string>
+    <string name="graph_title_multi">Graph (curves: %1$d)</string>
+    <string name="graph_title_parametric">Parametric curve</string>
+    <string name="graph_undefined">undefined</string>
+
+    <!-- 3D Surfaces -->
+    <string name="s3d_cd_surface">3D surface z = %1$s on %2$s</string>
+    <string name="s3d_computing">Computing surface…</string>
+    <string name="s3d_mode_fill">Fill</string>
+    <string name="s3d_mode_wireframe">Wireframe</string>
+    <string name="s3d_range_tap_hint">z ∈ [%1$s; %2$s] · Drag to rotate</string>
+    <string name="s3d_slice_z">Slice z</string>
+    <string name="s3d_title">3D Surfaces</string>
+
+    <!-- 3D Geometry -->
+    <string name="g3d_action_copy">Copy</string>
+    <string name="g3d_all_metrics">All properties</string>
+    <string name="g3d_base_label">Base</string>
+    <string name="g3d_cd_model">Interactive 3D model: %1$s</string>
+    <string name="g3d_copied">Copied</string>
+    <string name="g3d_drag_hint">Drag to rotate</string>
+    <string name="g3d_fold">Fold</string>
+    <string name="g3d_given_label">Given:</string>
+    <string name="g3d_insert_area">Area → calc</string>
+    <string name="g3d_insert_volume">Vol → calc</string>
+    <string name="g3d_kpi_surface_area">Surface area</string>
+    <string name="g3d_kpi_volume">Volume V</string>
+    <string name="g3d_net_progress">Net · %1$d%%</string>
+    <string name="g3d_reset_view">Reset</string>
+    <string name="g3d_title">3D Geometry</string>
+    <string name="g3d_toggle_dimensions">Labels</string>
+    <string name="g3d_unfold">Unfold</string>
+
+    <!-- 2D Geometry -->
+    <string name="g2d_angles_summary">Angles: α = %1$s°, β = %2$s°, γ = %3$s°</string>
+    <string name="g2d_cd_animate_transform">Animate transformation</string>
+    <string name="g2d_cd_matrix_transform">2×2 linear transformation (%1$d%%)</string>
+    <string name="g2d_cd_pause">Pause</string>
+    <string name="g2d_cd_triangle">Triangle with sides %1$s, %2$s, %3$s</string>
+    <string name="g2d_eigenvalues">Eigenvalues: %1$s</string>
+    <string name="g2d_err_invalid_triangle">Cannot form a triangle with these values</string>
+    <string name="g2d_err_param1">Check parameter 1</string>
+    <string name="g2d_err_param2">Check parameter 2</string>
+    <string name="g2d_err_param3">Check parameter 3</string>
+    <string name="g2d_live_drawing">Live diagram</string>
+    <string name="g2d_metric_area">Area S</string>
+    <string name="g2d_metric_height_median">h_c / m_c</string>
+    <string name="g2d_metric_perimeter">Perimeter P</string>
+    <string name="g2d_metric_radii">r / R</string>
+    <string name="g2d_steps">Steps</string>
+    <string name="g2d_title">2D Geometry</string>
+    <string name="g2d_triangle_steps_expr">Triangle (%1$s, %2$s, %3$s)</string>
+
+    <!-- Trigonometry -->
+    <string name="trig_cd_unit_circle">Unit circle: %1$s (%2$s), sin = %3$s, cos = %4$s</string>
+    <string name="trig_insert_angle">Insert angle into calculator</string>
+    <string name="trig_rad_value">%1$s rad</string>
+    <string name="trig_sin_roots">sin(x) = %1$s on %2$s: %3$s</string>
+    <string name="trig_tap_to_copy">Tap any value to copy</string>
+    <string name="trig_title">Trigonometry</string>
+    <string name="trig_undefined">undefined</string>
+
+    <!-- Bitwise -->
+    <string name="bit_cell_desc">Bit %1$d: %2$s</string>
+    <string name="bit_clear_reg">Clear %1$s</string>
+    <string name="bit_erase">⌫ Erase</string>
+    <string name="bit_insert_calc">Insert %1$s into calculator</string>
+    <string name="bit_title">Bitwise BASE-N</string>
+
+    <!-- Converter -->
+    <string name="conv_all_units_count">All units (%1$d)</string>
+    <string name="conv_back">Back</string>
+    <string name="conv_clear_search">Clear search</string>
+    <string name="conv_close_search">Close search</string>
+    <string name="conv_copied">Copied</string>
+    <string name="conv_copy_value">Copy value</string>
+    <string name="conv_pace_km">min/km</string>
+    <string name="conv_pace_mi">min/mi</string>
+    <string name="conv_search_category">Search category</string>
+    <string name="conv_search_placeholder">Category or unit…</string>
+    <string name="conv_swap_units">Swap units</string>
+    <string name="conv_title">Unit Converter</string>
+    <string name="conv_to_calc_short">To calc</string>
+
+    <!-- Advanced Analysis -->
+    <string name="adv_check_expression">Check the expression</string>
+    <string name="adv_check_ode_params">Check ODE parameters</string>
+    <string name="adv_compare_on_graph">Compare on 2D graph</string>
+    <string name="adv_copy">Copy</string>
+    <string name="adv_copy_label">MathFlow Analysis</string>
+    <string name="adv_err_step">Invalid step h</string>
+    <string name="adv_err_taylor_center">Invalid expansion point x₀</string>
+    <string name="adv_err_x0">Invalid initial x₀</string>
+    <string name="adv_err_x1">Invalid final x₁</string>
+    <string name="adv_err_y0">Invalid initial y₀</string>
+    <string name="adv_final_x1">End x₁</string>
+    <string name="adv_func_x">Function f(x)</string>
+    <string name="adv_func_xyz">Function f(x, y, z)</string>
+    <string name="adv_gradient_label">Gradient ∇f</string>
+    <string name="adv_insert_symbol_cd">Insert %1$s</string>
+    <string name="adv_ode_plot_cd">ODE trajectory y\' = %1$s (%2$s), final value %3$s</string>
+    <string name="adv_ode_points_count">Points computed: %1$d</string>
+    <string name="adv_partial_derivative_label">Partial derivative ∂f/∂%1$s</string>
+    <string name="adv_show_grad_steps">Gradient steps</string>
+    <string name="adv_solution_steps">Steps</string>
+    <string name="adv_step_h">Step h</string>
+    <string name="adv_steps">Steps</string>
+    <string name="adv_taylor_center">Center x₀</string>
+    <string name="adv_taylor_failed">Cannot expand series at this point</string>
+    <string name="adv_taylor_order">Polynomial degree n</string>
+    <string name="adv_taylor_poly_title">Taylor polynomial P_%1$d(x)</string>
+    <string name="adv_title">Advanced Analysis</string>
+    <string name="adv_var_partial">Variable</string>
+    <string name="adv_vars_grad">Gradient vars</string>
+
+    <!-- Statistics & Inference -->
+    <string name="stats_add_point">+ Add point</string>
+    <string name="stats_check_input">Check input data</string>
+    <string name="stats_check_points_hint">Enter at least 2 valid (x, y) points</string>
+    <string name="stats_clear">Clear</string>
+    <string name="stats_computing">Computing…</string>
+    <string name="stats_confidence_interval">%1$s%% CI for %2$s: [%3$s; %4$s]</string>
+    <string name="stats_dist_plot_cd">Distribution plot for %1$s, p-value = %2$s</string>
+    <string name="stats_enter_numbers_hint">Enter numbers separated by space or comma</string>
+    <string name="stats_err_enter_mu0">Enter a valid null mean μ₀</string>
+    <string name="stats_expected_freq">Expected frequencies (optional)</string>
+    <string name="stats_fail_reject_h0">Fail to reject H₀ (p ≥ α)</string>
+    <string name="stats_hypothesis_testing">Hypothesis testing</string>
+    <string name="stats_inference_subtitle">%1$s · local p-value &amp; CI</string>
+    <string name="stats_metric_count">Count n</string>
+    <string name="stats_metric_mean">Mean x̄</string>
+    <string name="stats_metric_median">Median</string>
+    <string name="stats_metric_min_max">Min / Max</string>
+    <string name="stats_metric_mode">Mode</string>
+    <string name="stats_metric_pop_sd">Pop. SD σ</string>
+    <string name="stats_metric_pop_var">Pop. var σ²</string>
+    <string name="stats_metric_sample_sd">Sample SD s</string>
+    <string name="stats_metric_sample_var">Sample var s²</string>
+    <string name="stats_metric_sum">Sum ∑x</string>
+    <string name="stats_null_mean">Null mean μ₀</string>
+    <string name="stats_numbers_placeholder">12, 15, 14, 18, 16…</string>
+    <string name="stats_observed_freq">Observed frequencies</string>
+    <string name="stats_open_graph">Open on 2D graph</string>
+    <string name="stats_reject_h0">Reject H₀ (p &lt; α)</string>
+    <string name="stats_sample_1">Sample 1</string>
+    <string name="stats_sample_1_cd">Sample 1 values</string>
+    <string name="stats_sample_2">Sample 2</string>
+    <string name="stats_sample_2_cd">Sample 2 values</string>
+    <string name="stats_sample_cd">Sample data input</string>
+    <string name="stats_sample_placeholder">10, 12, 15, 14, 18…</string>
+    <string name="stats_sample_x">Sample X</string>
+    <string name="stats_select_test_cd">Selected test: %1$s</string>
+    <string name="stats_shaded_pvalue">Shaded area: p-value</string>
+    <string name="stats_statistic_label">Statistic %1$s</string>
+    <string name="stats_tab_descriptive">Descriptive</string>
+    <string name="stats_tab_hypotheses">Tests</string>
+    <string name="stats_tab_regression">Regression</string>
+    <string name="stats_title">Statistics</string>
+
+    <!-- Finance -->
+    <string name="fin_actual_term">Actual term</string>
+    <string name="fin_amount_excl_vat">Amount excl. VAT</string>
+    <string name="fin_amount_incl_vat">Amount incl. VAT</string>
+    <string name="fin_back">Back</string>
+    <string name="fin_capitalization">Compounding</string>
+    <string name="fin_collapse">Collapse</string>
+    <string name="fin_configure">Configure</string>
+    <string name="fin_copied_banner">Calculation copied to clipboard</string>
+    <string name="fin_copy">Copy</string>
+    <string name="fin_copy_amount_excl_vat">Excl. VAT: %1$s</string>
+    <string name="fin_copy_amount_incl_vat">Incl. VAT: %1$s</string>
+    <string name="fin_copy_calculation_desc">Copy calculation summary</string>
+    <string name="fin_copy_early_savings">Early repayment savings: %1$s</string>
+    <string name="fin_copy_effective_discount">Effective discount: %1$s</string>
+    <string name="fin_copy_effective_yield">Effective yield: %1$s</string>
+    <string name="fin_copy_final_balance">Final balance: %1$s</string>
+    <string name="fin_copy_final_price">Final price: %1$s</string>
+    <string name="fin_copy_interest_earned">Interest earned: %1$s</string>
+    <string name="fin_copy_label">MathFlow Finance</string>
+    <string name="fin_copy_monthly_payment">Monthly payment: %1$s</string>
+    <string name="fin_copy_overpayment">Overpayment: %1$s (%2$s)</string>
+    <string name="fin_copy_term">Term: %1$s</string>
+    <string name="fin_copy_total_contributed">Total contributed: %1$s</string>
+    <string name="fin_copy_total_payment">Total payment: %1$s</string>
+    <string name="fin_copy_vat_line">VAT (%1$s): %2$s</string>
+    <string name="fin_copy_you_save">Savings: %1$s</string>
+    <string name="fin_discount_percent" formatted="false">Discount, %</string>
+    <string name="fin_discounted_price">Discounted price</string>
+    <string name="fin_down_payment">Down payment</string>
+    <string name="fin_down_payment_exceeds">Down payment cannot exceed property price</string>
+    <string name="fin_early_benefit_banner">Saved %1$s · New term %2$s (−%3$d mo)</string>
+    <string name="fin_early_repayment">Early repayment</string>
+    <string name="fin_early_savings_short">−%1$s · −%2$d mo</string>
+    <string name="fin_early_subtitle">Monthly extra or one-time prepayment</string>
+    <string name="fin_effective_yield">Effective yield</string>
+    <string name="fin_extra_discount_percent" formatted="false">Extra discount, %</string>
+    <string name="fin_extra_monthly">Extra monthly payment</string>
+    <string name="fin_final_balance_title">Final balance</string>
+    <string name="fin_hide">Hide</string>
+    <string name="fin_in_month_num">In month #</string>
+    <string name="fin_initial_amount">Initial amount</string>
+    <string name="fin_interest">Interest</string>
+    <string name="fin_interest_income">Interest income</string>
+    <string name="fin_invalid_deposit_input">Enter valid deposit amount, term, and rate</string>
+    <string name="fin_invalid_discount_input">Enter a valid price and discount percentage</string>
+    <string name="fin_invalid_loan_input">Enter valid loan amount, term, and interest rate</string>
+    <string name="fin_invalid_vat_input">Enter a valid amount and VAT rate</string>
+    <string name="fin_loan_amount">Loan amount</string>
+    <string name="fin_monthly_payment">Monthly payment</string>
+    <string name="fin_monthly_payment_range">Monthly payment (first → last)</string>
+    <string name="fin_monthly_topup">Monthly contribution</string>
+    <string name="fin_onetime_payment">One-time prepayment</string>
+    <string name="fin_original_price">Original price</string>
+    <string name="fin_overpayment">Overpayment</string>
+    <string name="fin_payment_schedule">Payment schedule</string>
+    <string name="fin_principal">Principal</string>
+    <string name="fin_property_price">Property price</string>
+    <string name="fin_rate_percent" formatted="false">Rate, %</string>
+    <string name="fin_savings">Savings</string>
+    <string name="fin_schedule_deposit_breakdown">Contrib. %1$s · Int. +%2$s</string>
+    <string name="fin_schedule_loan_breakdown">Principal %1$s · Interest %2$s</string>
+    <string name="fin_schedule_loan_extra"> · Extra %1$s</string>
+    <string name="fin_schedule_month">Month %1$d</string>
+    <string name="fin_schedule_remaining_balance">Balance: %1$s</string>
+    <string name="fin_schedule_year">Year %1$d</string>
+    <string name="fin_show">Show</string>
+    <string name="fin_suffix_months_short">mo</string>
+    <string name="fin_suffix_years_short">yr</string>
+    <string name="fin_term">Term</string>
+    <string name="fin_title">Finance</string>
+    <string name="fin_to_calculator">To calc</string>
+    <string name="fin_to_pay">To pay</string>
+    <string name="fin_total_contributions">Total contributed</string>
+    <string name="fin_total_discount">Total discount</string>
+    <string name="fin_total_payment">Total payment</string>
+    <string name="fin_vat_amount_rate">VAT (%1$s)</string>
+    <string name="fin_vat_rate_percent" formatted="false">VAT rate, %</string>
+    <string name="fin_yield_table">Growth schedule</string>
+    <string name="fin_you_save">You save</string>
+    <string name="fin_your_contributions">Contributions</string>
+
+    <!-- Scanner & Handwriting -->
+    <string name="scan_back">Back</string>
+    <string name="scan_flash_on">Turn on flash</string>
+    <string name="scan_flash_off">Turn off flash</string>
+    <string name="scan_camera_hint">Tap to focus · Pinch to zoom · Drag frame</string>
+    <string name="scan_camera_unavailable_title">Camera unavailable</string>
+    <string name="scan_camera_unavailable_device">Camera is unavailable on this device</string>
+    <string name="scan_pick_from_gallery">Choose photo from gallery</string>
+    <string name="scan_live_preview_hint">Preview · tap to solve</string>
+    <string name="scan_solve">Solve</string>
+    <string name="scan_gallery">Gallery</string>
+    <string name="scan_error_model_load">Failed to load the offline recognition model</string>
+    <string name="scan_error_recognition">Recognition error: %1$s</string>
+    <string name="scan_error_try_again">please try again</string>
+    <string name="scan_error_not_recognized">Formula not recognized. Move the camera closer or enter it manually below.</string>
+    <string name="scan_error_open_image">Could not open the selected image</string>
+    <string name="scan_error_capture_frame">Failed to capture frame from camera</string>
+    <string name="scan_error_capture">Capture error</string>
+    <string name="scan_formula_scanner_title">Formula Scanner</string>
+    <string name="scan_offline_recognition_title">Offline formula recognition</string>
+    <string name="scan_camera_permission_desc">The camera is used only to capture formulas. Recognition of fractions, powers, logarithms, equations, and systems runs locally on your device without internet.</string>
+    <string name="scan_camera_permission_denied">Camera permission was not granted. You can allow it in Settings or choose a photo from the gallery.</string>
+    <string name="scan_allow_camera">Allow camera</string>
+    <string name="scan_recognizing_formula">Recognizing formula…</string>
+    <string name="scan_handwriting_title">Handwriting input (CoMER offline)</string>
+    <string name="scan_handwriting_hint">Write a fraction, root, power, or equation with your finger below</string>
+    <string name="scan_handwriting_canvas_desc">Handwriting canvas for mathematical formula input</string>
+    <string name="scan_handwriting_placeholder">Write here with your finger…</string>
+    <string name="scan_undo">Undo</string>
+    <string name="scan_clear">Clear</string>
+    <string name="scan_graph">Graph</string>
+    <string name="scan_review_title">Review</string>
+    <string name="scan_retake">Retake</string>
+    <string name="scan_photo">Photo</string>
+    <string name="scan_captured_image_desc">Captured formula image</string>
+    <string name="scan_apply_crop">Apply crop</string>
+    <string name="scan_cancel">Cancel</string>
+    <string name="scan_crop">Crop</string>
+    <string name="scan_rotate_90">Rotate 90°</string>
+    <string name="scan_invert">Invert</string>
+    <string name="scan_crop_hint">Drag the corners or frame directly on the photo, then tap \"Apply crop\"</string>
+    <string name="scan_kind_linear_system">System of equations</string>
+    <string name="scan_kind_equation">Equation</string>
+    <string name="scan_kind_expression">Expression</string>
+    <string name="scan_kind_invalid">Check formula</string>
+    <string name="scan_hide_latex">Hide LaTeX</string>
+    <string name="scan_latex">LaTeX</string>
+    <string name="scan_formula_field_label">Formula (editable)</string>
+    <string name="scan_alternatives_prefix">Or:</string>
+    <string name="scan_preview_quick_answer">Preview and quick answer</string>
+    <string name="scan_equality_true">%1$s = %2$s · True</string>
+    <string name="scan_equality_false">%1$s ≠ %2$s · False</string>
+    <string name="scan_fix_formula_above">Please fix the formula above</string>
+    <string name="scan_solve_in_calculator">Solve in calculator</string>
 </resources>

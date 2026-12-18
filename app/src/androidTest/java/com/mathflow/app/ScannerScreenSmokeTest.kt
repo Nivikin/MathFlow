@@ -13,6 +13,7 @@ import com.mathflow.app.data.AppSettings
 import com.mathflow.app.ui.scanner.ScanReviewContent
 import com.mathflow.app.ui.scanner.ScannerPermissionView
 import com.mathflow.app.ui.theme.LocalLiquidPalette
+import com.mathflow.app.ui.theme.LocalizedAppContainer
 import com.mathflow.app.ui.theme.MathFlowTheme
 import com.mathflow.app.ui.theme.rememberLiquidVisualPalette
 import org.junit.Assert.assertTrue
@@ -29,15 +30,17 @@ class ScannerScreenSmokeTest {
     @Test
     fun scannerPermissionView_rendersCleanCyrillicWithoutMojibake() {
         composeRule.setContent {
-            MathFlowTheme(settings = AppSettings()) {
-                val palette = rememberLiquidVisualPalette(isDark = false, isAmoled = false)
-                CompositionLocalProvider(LocalLiquidPalette provides palette) {
-                    ScannerPermissionView(
-                        permissionRequested = false,
-                        onRequestCamera = {},
-                        onPickGallery = {},
-                        onClose = {}
-                    )
+            LocalizedAppContainer(appLanguageSetting = "RU") {
+                MathFlowTheme(settings = AppSettings(appLanguage = "RU")) {
+                    val palette = rememberLiquidVisualPalette(isDark = false, isAmoled = false)
+                    CompositionLocalProvider(LocalLiquidPalette provides palette) {
+                        ScannerPermissionView(
+                            permissionRequested = false,
+                            onRequestCamera = {},
+                            onPickGallery = {},
+                            onClose = {}
+                        )
+                    }
                 }
             }
         }
@@ -48,39 +51,41 @@ class ScannerScreenSmokeTest {
     }
 
     @Test
-    fun scanReviewPanel_renders2DPreviewEqualityBadgeAndQuickFixOperators() {
+    fun scanReviewPanel_renders2DPreviewEqualityBadgeAndQuickFixOperatorsInEnglish() {
         val sampleBmp = createBitmap(240, 80)
         composeRule.setContent {
-            MathFlowTheme(settings = AppSettings()) {
-                val palette = rememberLiquidVisualPalette(isDark = true, isAmoled = false)
-                CompositionLocalProvider(LocalLiquidPalette provides palette) {
-                    ScanReviewContent(
-                        bitmap = sampleBmp,
-                        ocrResult = null,
-                        editableFormula = "log(5; 25) = 2",
-                        onFormulaChange = {},
-                        latexText = "\\log_{5}(25) = 2",
-                        onLatexChange = {},
-                        isProcessing = false,
-                        statusError = null,
-                        angleMode = "DEG",
-                        precision = 8,
-                        decimalSeparator = ',',
-                        onRetake = {},
-                        onCropAndRescan = { _, _, _, _ -> },
-                        onRotateAndRescan = {},
-                        onInvertAndRescan = {},
-                        onPickGallery = {},
-                        onClose = {},
-                        onSendToCalculator = { _, _ -> },
-                        onOpenGraph = {}
-                    )
+            LocalizedAppContainer(appLanguageSetting = "EN") {
+                MathFlowTheme(settings = AppSettings(appLanguage = "EN")) {
+                    val palette = rememberLiquidVisualPalette(isDark = true, isAmoled = false)
+                    CompositionLocalProvider(LocalLiquidPalette provides palette) {
+                        ScanReviewContent(
+                            bitmap = sampleBmp,
+                            ocrResult = null,
+                            editableFormula = "log(5; 25) = 2",
+                            onFormulaChange = {},
+                            latexText = "\\log_{5}(25) = 2",
+                            onLatexChange = {},
+                            isProcessing = false,
+                            statusError = null,
+                            angleMode = "DEG",
+                            precision = 8,
+                            decimalSeparator = '.',
+                            onRetake = {},
+                            onCropAndRescan = { _, _, _, _ -> },
+                            onRotateAndRescan = {},
+                            onInvertAndRescan = {},
+                            onPickGallery = {},
+                            onClose = {},
+                            onSendToCalculator = { _, _ -> },
+                            onOpenGraph = {}
+                        )
+                    }
                 }
             }
         }
 
-        composeRule.onNodeWithText("Предпросмотр и быстрый ответ").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Верно", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Preview and quick answer").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("True", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithText("+").onFirst().assertExists()
         composeRule.onAllNodesWithText("*").onFirst().assertExists()
         composeRule.onAllNodesWithText("=").onFirst().assertExists()

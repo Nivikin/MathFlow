@@ -89,6 +89,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -158,6 +159,7 @@ fun CameraScanScreen(
     onOpenGraph: (expression: String) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -256,7 +258,7 @@ fun CameraScanScreen(
             }
             if (ocrEngine == null) {
                 statusError = ocrEngineLoad.exceptionOrNull()?.localizedMessage
-                    ?: context.getString(R.string.scan_error_model_load)
+                    ?: resources.getString(R.string.scan_error_model_load)
                 isProcessing = false
                 return@launch
             }
@@ -266,9 +268,9 @@ fun CameraScanScreen(
                 }
                 ocrEngine.recognize(gray)
             }.onFailure { err ->
-                statusError = context.getString(
+                statusError = resources.getString(
                     R.string.scan_error_recognition,
-                    err.localizedMessage ?: context.getString(R.string.scan_error_try_again)
+                    err.localizedMessage ?: resources.getString(R.string.scan_error_try_again)
                 )
             }.getOrNull()
             ocrResult = result
@@ -283,7 +285,7 @@ fun CameraScanScreen(
                 recognized
             }
             if (editableFormula.isBlank()) {
-                statusError = context.getString(R.string.scan_error_not_recognized)
+                statusError = resources.getString(R.string.scan_error_not_recognized)
             }
             isProcessing = false
         }
@@ -301,7 +303,7 @@ fun CameraScanScreen(
                     processBitmapForOcr(decoded)
                 } else {
                     isProcessing = false
-                    statusError = context.getString(R.string.scan_error_open_image)
+                    statusError = resources.getString(R.string.scan_error_open_image)
                 }
             }
         }
@@ -737,14 +739,14 @@ fun CameraScanScreen(
                                                         processBitmapForOcr(cropped)
                                                     } else {
                                                         isProcessing = false
-                                                        statusError = context.getString(R.string.scan_error_capture_frame)
+                                                        statusError = resources.getString(R.string.scan_error_capture_frame)
                                                     }
                                                 }
                                             }
 
                                             override fun onError(exception: ImageCaptureException) {
                                                 isProcessing = false
-                                                statusError = exception.localizedMessage ?: context.getString(R.string.scan_error_capture)
+                                                statusError = exception.localizedMessage ?: resources.getString(R.string.scan_error_capture)
                                             }
                                         }
                                     )

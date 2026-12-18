@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ import com.mathflow.app.ui.components.FullMotionDurationScale
 import com.mathflow.app.ui.components.LocalReduceMotion
 import com.mathflow.app.ui.theme.liquidGlassSurfaceColor
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -259,17 +261,23 @@ fun LiquidGlassNavBar(
         }
     }
 
-    // Lazy AGSL shader compilation after the very first frame is drawn (zero startup overhead).
+    // Keep the existing gradient fallback while AGSL compiles off the UI thread.
     var api33Shader by remember { mutableStateOf<Any?>(null) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !reduceMotion) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            api33Shader = RuntimeShader(LIQUID_GLASS_LENS_AGSL)
+            api33Shader = withContext(Dispatchers.Default) {
+                try {
+                    RuntimeShader(LIQUID_GLASS_LENS_AGSL)
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
         }
     }
 
     val fractionProvider: () -> Float = remember(navigator) { { navigator.progressFraction() } }
-    val stretchProvider: () -> Float = remember {
+    val stretchProvider: () -> Float = remember(reduceMotion) {
         { if (reduceMotion) 0f else if (liveStretch > 0f) liveStretch else stretchAnim.value }
     }
 
@@ -384,7 +392,7 @@ fun LiquidGlassNavBar(
                 val activeTint = if (isDark) colorScheme.onPrimaryContainer else colorScheme.primary
                 val idleTint = colorScheme.onSurfaceVariant
                 LiquidNavTab(
-                    label = "Калькулятор",
+                    label = stringResource(R.string.nav_calculator),
                     iconRes = R.drawable.ic_calculate,
                     index = 0,
                     selectedTint = activeTint,
@@ -398,7 +406,7 @@ fun LiquidGlassNavBar(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 LiquidNavTab(
-                    label = "Инструменты",
+                    label = stringResource(R.string.nav_tools),
                     iconRes = R.drawable.ic_tools,
                     index = 1,
                     selectedTint = activeTint,
@@ -412,7 +420,7 @@ fun LiquidGlassNavBar(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 LiquidNavTab(
-                    label = "История",
+                    label = stringResource(R.string.nav_history),
                     iconRes = R.drawable.ic_history,
                     index = 2,
                     selectedTint = activeTint,
@@ -532,6 +540,9 @@ private fun Modifier.liquidGlassLensFallback(
     val strokePx = 1.dp.toPx()
     val fillTop = lensTint
     val fillBottom = lensTint.copy(alpha = (lensTint.alpha * 0.84f).coerceIn(0f, 1f))
+    val fillBrush = Brush.verticalGradient(listOf(fillTop, fillBottom))
+    val edgeBrush = Brush.verticalGradient(listOf(edgeTop, edgeBottom))
+    val edgeStroke = Stroke(width = strokePx)
     val maxFrac = (tabCount - 1).toFloat()
 
     onDrawBehind {
@@ -550,26 +561,18 @@ private fun Modifier.liquidGlassLensFallback(
         val cr = CornerRadius(halfH, halfH)
 
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(fillTop, fillBottom),
-                startY = top,
-                endY = top + lensH
-            ),
+            brush = fillBrush,
             topLeft = Offset(left, top),
             size = Size(lensW, lensH),
             cornerRadius = cr
         )
 
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(edgeTop, edgeBottom),
-                startY = top,
-                endY = top + lensH
-            ),
+            brush = edgeBrush,
             topLeft = Offset(left, top),
             size = Size(lensW, lensH),
             cornerRadius = cr,
-            style = Stroke(width = strokePx)
+            style = edgeStroke
         )
     }
 }
